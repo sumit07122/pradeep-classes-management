@@ -17,6 +17,8 @@ export const feesService = {
   async getFeeRecords(filters?: {
     status?: FeeStatus | "all";
     query?: string;
+    startDate?: string;
+    endDate?: string;
   }): Promise<{ data: FeeRecord[]; error?: string; isDemo: boolean }> {
     if (!isSupabaseConfigured || !supabase) {
       return { data: [], error: "Database service is not configured.", isDemo: false };
@@ -62,6 +64,14 @@ export const feesService = {
 
       if (filters?.status && filters.status !== "all") {
         queryBuilder = queryBuilder.eq("status", filters.status);
+      }
+
+      if (filters?.startDate) {
+        queryBuilder = queryBuilder.gte("created_at", filters.startDate);
+      }
+
+      if (filters?.endDate) {
+        queryBuilder = queryBuilder.lte("created_at", `${filters.endDate}T23:59:59`);
       }
 
       const { data, error } = await queryBuilder;

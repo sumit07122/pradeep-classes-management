@@ -525,15 +525,12 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
               </Button>
             </div>
 
-            {/* Assistance & Administration Desk (Only for non-management students/teachers who haven't changed password yet) */}
-            {!isManagement &&
+            {/* Assistance & Administration Desk (Strictly for student/teacher accounts who have NOT changed default password) */}
+            {(role === "student" || role === "teacher") &&
+              !isManagement &&
               !isOwner &&
               !isAdmin &&
               !isSuperAdmin &&
-              role !== "owner" &&
-              role !== "admin" &&
-              role !== "super_admin" &&
-              role !== "accountant" &&
               !user?.email?.toLowerCase().includes("admin@") &&
               !hasChangedPassword && (
               <div className="mt-4 p-3.5 bg-amber-50/80 border border-amber-200/90 rounded-xl flex items-start gap-3 text-xs text-amber-900 relative">

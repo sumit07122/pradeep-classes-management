@@ -64,13 +64,22 @@ export async function getFinancialDashboard(
 /**
  * Fetch direct institute incomes (books, registration fees, other income)
  */
-export async function getIncomes(): Promise<InstituteIncome[]> {
+export async function getIncomes(filters?: { startDate?: string; endDate?: string }): Promise<InstituteIncome[]> {
   const supabase = getSupabase();
-  const { data, error } = await supabase
+  let query = supabase
     .from("institute_incomes")
     .select("*")
     .eq("institute_id", INSTITUTE_ID)
     .order("income_date", { ascending: false });
+
+  if (filters?.startDate) {
+    query = query.gte("income_date", filters.startDate);
+  }
+  if (filters?.endDate) {
+    query = query.lte("income_date", filters.endDate);
+  }
+
+  const { data, error } = await query;
 
   if (error) {
     console.error("Error fetching institute incomes:", error);
@@ -173,13 +182,22 @@ export async function deleteIncome(id: string): Promise<void> {
 /**
  * Fetch institute operational expenses
  */
-export async function getExpenses(): Promise<InstituteExpense[]> {
+export async function getExpenses(filters?: { startDate?: string; endDate?: string }): Promise<InstituteExpense[]> {
   const supabase = getSupabase();
-  const { data, error } = await supabase
+  let query = supabase
     .from("institute_expenses")
     .select("*")
     .eq("institute_id", INSTITUTE_ID)
     .order("expense_date", { ascending: false });
+
+  if (filters?.startDate) {
+    query = query.gte("expense_date", filters.startDate);
+  }
+  if (filters?.endDate) {
+    query = query.lte("expense_date", filters.endDate);
+  }
+
+  const { data, error } = await query;
 
   if (error) {
     console.error("Error fetching institute expenses:", error);

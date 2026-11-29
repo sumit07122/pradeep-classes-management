@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, IndianRupee, FileText, CheckCircle2, MessageSquare } from 'lucide-react';
+import { Search, IndianRupee, FileText, CheckCircle2, MessageSquare, Calendar } from 'lucide-react';
 import { Badge, Button } from '../common';
 import type { FeeRecord, FeeStatus } from '../../types/fees';
 
@@ -9,6 +9,10 @@ interface FeeRecordTableProps {
   onStatusFilterChange: (status: FeeStatus | 'all') => void;
   searchTerm: string;
   onSearchChange: (q: string) => void;
+  startDate?: string;
+  endDate?: string;
+  onStartDateChange?: (d: string) => void;
+  onEndDateChange?: (d: string) => void;
   onCollectPayment: (record: FeeRecord) => void;
   onViewReceipt: (record: FeeRecord) => void;
   onViewHistory?: (record: FeeRecord) => void;
@@ -22,6 +26,10 @@ export const FeeRecordTable: React.FC<FeeRecordTableProps> = ({
   onStatusFilterChange,
   searchTerm,
   onSearchChange,
+  startDate = "",
+  endDate = "",
+  onStartDateChange,
+  onEndDateChange,
   onCollectPayment,
   onViewReceipt,
   onViewHistory,
@@ -58,16 +66,67 @@ export const FeeRecordTable: React.FC<FeeRecordTableProps> = ({
           ))}
         </div>
 
-        {/* Search Field */}
-        <div className="relative max-w-xs w-full">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search by student, admission, receipt..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#16466f]"
-          />
+        {/* Date Filters & Search Field */}
+        <div className="flex flex-wrap items-center gap-2">
+          {onStartDateChange && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs shadow-2xs">
+              <Calendar size={13} className="text-[#102f50]" />
+              <span className="text-[10px] uppercase font-bold text-slate-400">From</span>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => onStartDateChange(e.target.value)}
+                className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                title="Filter records from date"
+              />
+              {startDate && (
+                <button
+                  type="button"
+                  onClick={() => onStartDateChange("")}
+                  className="text-slate-400 hover:text-slate-600 font-bold ml-1 text-xs"
+                  title="Clear start date"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          )}
+
+          {onEndDateChange && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs shadow-2xs">
+              <Calendar size={13} className="text-[#102f50]" />
+              <span className="text-[10px] uppercase font-bold text-slate-400">To</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => onEndDateChange(e.target.value)}
+                className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                title="Filter records to date"
+              />
+              {endDate && (
+                <button
+                  type="button"
+                  onClick={() => onEndDateChange("")}
+                  className="text-slate-400 hover:text-slate-600 font-bold ml-1 text-xs"
+                  title="Clear end date"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Search Field */}
+          <div className="relative max-w-xs w-full">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Search by student, admission, receipt..."
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#16466f]"
+            />
+          </div>
         </div>
       </div>
 

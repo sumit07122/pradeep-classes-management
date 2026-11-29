@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
+  Calendar,
 } from "lucide-react";
 import { Button, Modal } from "../components/common";
 import { ExpenseModal } from "../components/finance/ExpenseModal";
@@ -76,6 +77,8 @@ export const Expenses: React.FC = () => {
   const [isAddIncomeOpen, setIsAddIncomeOpen] = useState(false);
 
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
+  const [filterStartDate, setFilterStartDate] = useState("");
+  const [filterEndDate, setFilterEndDate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -83,7 +86,10 @@ export const Expenses: React.FC = () => {
     try {
       setExpenseLoading(true);
       setError(null);
-      const data = await getExpenses();
+      const data = await getExpenses({
+        startDate: filterStartDate || undefined,
+        endDate: filterEndDate || undefined,
+      });
       setExpenses(data);
     } catch (err: any) {
       console.error("Error loading expenses:", err);
@@ -97,7 +103,10 @@ export const Expenses: React.FC = () => {
     try {
       setIncomeLoading(true);
       setError(null);
-      const data = await getIncomes();
+      const data = await getIncomes({
+        startDate: filterStartDate || undefined,
+        endDate: filterEndDate || undefined,
+      });
       setIncomes(data);
     } catch (err: any) {
       console.error("Error loading incomes:", err);
@@ -110,7 +119,7 @@ export const Expenses: React.FC = () => {
   useEffect(() => {
     fetchExpenses();
     fetchIncomes();
-  }, []);
+  }, [filterStartDate, filterEndDate]);
 
   const handleViewReceipt = async (url: string) => {
     try {
@@ -334,6 +343,50 @@ export const Expenses: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                <Calendar size={13} className="text-[#102f50]" />
+                <span className="text-[10px] uppercase font-bold text-slate-400">From</span>
+                <input
+                  type="date"
+                  value={filterStartDate}
+                  onChange={(e) => setFilterStartDate(e.target.value)}
+                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                  title="Filter expenses from date"
+                />
+                {filterStartDate && (
+                  <button
+                    type="button"
+                    onClick={() => setFilterStartDate("")}
+                    className="text-slate-400 hover:text-slate-600 font-bold ml-1 text-xs"
+                    title="Clear from date"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                <Calendar size={13} className="text-[#102f50]" />
+                <span className="text-[10px] uppercase font-bold text-slate-400">To</span>
+                <input
+                  type="date"
+                  value={filterEndDate}
+                  onChange={(e) => setFilterEndDate(e.target.value)}
+                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                  title="Filter expenses to date"
+                />
+                {filterEndDate && (
+                  <button
+                    type="button"
+                    onClick={() => setFilterEndDate("")}
+                    className="text-slate-400 hover:text-slate-600 font-bold ml-1 text-xs"
+                    title="Clear to date"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+
               <select
                 value={selectedExpenseCat}
                 onChange={(e) => setSelectedExpenseCat(e.target.value)}
@@ -536,6 +589,50 @@ export const Expenses: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                <Calendar size={13} className="text-[#102f50]" />
+                <span className="text-[10px] uppercase font-bold text-slate-400">From</span>
+                <input
+                  type="date"
+                  value={filterStartDate}
+                  onChange={(e) => setFilterStartDate(e.target.value)}
+                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                  title="Filter incomes from date"
+                />
+                {filterStartDate && (
+                  <button
+                    type="button"
+                    onClick={() => setFilterStartDate("")}
+                    className="text-slate-400 hover:text-slate-600 font-bold ml-1 text-xs"
+                    title="Clear from date"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                <Calendar size={13} className="text-[#102f50]" />
+                <span className="text-[10px] uppercase font-bold text-slate-400">To</span>
+                <input
+                  type="date"
+                  value={filterEndDate}
+                  onChange={(e) => setFilterEndDate(e.target.value)}
+                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                  title="Filter incomes to date"
+                />
+                {filterEndDate && (
+                  <button
+                    type="button"
+                    onClick={() => setFilterEndDate("")}
+                    className="text-slate-400 hover:text-slate-600 font-bold ml-1 text-xs"
+                    title="Clear to date"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+
               <select
                 value={selectedIncomeCat}
                 onChange={(e) => setSelectedIncomeCat(e.target.value)}

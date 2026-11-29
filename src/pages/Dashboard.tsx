@@ -21,6 +21,9 @@ import {
   CreditCard,
   Smartphone,
   Banknote,
+  ChevronLeft,
+  ChevronRight,
+  ArrowRight,
 } from "lucide-react";
 import { StatCard, Button, LoadingSpinner, Badge, AlertNotice } from "../components/common";
 import { WhatsAppNotificationModal, type NotificationTarget } from "../components/whatsapp/WhatsAppNotificationModal";
@@ -30,12 +33,94 @@ import { feesService } from "../services/feesService";
 import { attendanceService } from "../services/attendanceService";
 import type { AttendanceDefaulter } from "../types";
 
+export type DashboardPeriod = "today" | "yesterday" | "week" | "month" | "session" | "custom";
+
 export const Dashboard: React.FC = () => {
   const { role, user } = useAuth();
   const [loading, setLoading] = useState(true);
 
-  // Period Filter: today, week, month, session
-  const [selectedPeriod, setSelectedPeriod] = useState<"today" | "week" | "month" | "session">("session");
+  // Period Filter: today, yesterday, week, month, session, custom
+  const todayStr = new Date().toLocaleDateString("en-CA");
+  const [selectedPeriod, setSelectedPeriod] = useState<DashboardPeriod>("today");
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+
+  const getPeriodInfo = () => {
+    const today = new Date().toLocaleDateString("en-CA");
+    const dToday = new Date();
+
+    if (selectedPeriod === "today") {
+      return {
+        startDate: today,
+        endDate: today,
+        periodLabel: "Today",
+        isHistorical: false,
+        isSingleDay: true,
+      };
+    }
+    if (selectedPeriod === "yesterday") {
+      const dYest = new Date();
+      dYest.setDate(dYest.getDate() - 1);
+      const yestStr = dYest.toLocaleDateString("en-CA");
+      return {
+        startDate: yestStr,
+        endDate: yestStr,
+        periodLabel: "Yesterday",
+        isHistorical: true,
+        isSingleDay: true,
+      };
+    }
+    if (selectedPeriod === "week") {
+      const dWeek = new Date();
+      dWeek.setDate(dWeek.getDate() - 6);
+      return {
+        startDate: dWeek.toLocaleDateString("en-CA"),
+        endDate: today,
+        periodLabel: "This Week",
+        isHistorical: true,
+        isSingleDay: false,
+      };
+    }
+    if (selectedPeriod === "month") {
+      const dMonth = new Date(dToday.getFullYear(), dToday.getMonth(), 1);
+      return {
+        startDate: dMonth.toLocaleDateString("en-CA"),
+        endDate: today,
+        periodLabel: "This Month",
+        isHistorical: true,
+        isSingleDay: false,
+      };
+    }
+    if (selectedPeriod === "session") {
+      return {
+        startDate: "2026-04-01",
+        endDate: "2027-03-31",
+        periodLabel: "Session 2026-27",
+        isHistorical: false,
+        isSingleDay: false,
+      };
+    }
+
+    // Custom single date
+    const target = selectedDate || today;
+    const isPast = target < today;
+    const dTarget = new Date(target + "T12:00:00");
+    const formatted = new Intl.DateTimeFormat("en-IN", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(dTarget);
+
+    return {
+      startDate: target,
+      endDate: target,
+      periodLabel: formatted,
+      isHistorical: isPast,
+      isSingleDay: true,
+    };
+  };
+
+  const periodInfo = getPeriodInfo();
 
   // Statistics
   const [studentCount, setStudentCount] = useState<number>(0);
@@ -87,7 +172,7 @@ export const Dashboard: React.FC = () => {
 
   useEffect(() => {
     loadDashboardMetrics();
-  }, [user, role, selectedPeriod]);
+  }, [user, role, selectedPeriod, selectedDate]);
 
   const loadDashboardMetrics = async () => {
     setLoading(true);
@@ -103,7 +188,9 @@ export const Dashboard: React.FC = () => {
     }
 
     try {
-      // 1. Live entity counts
+      const { startDate, endDate, isHistorical, isSingleDay } = getPeriodInfo();
+
+      // 1. Live entity counts (institute capacity metrics)
       const [
         { count: sCount },
         { count: tCount },
@@ -121,30 +208,26 @@ export const Dashboard: React.FC = () => {
       setStudentCount(sCount ?? 0);
       setTeacherCount(tCount ?? 0);
       setBatchCount(bCount ?? 0);
-      setFeeSummary({
-        total_billed: fSummary.total_billed,
-        total_collected: fSummary.total_collected,
-        total_pending: fSummary.total_pending,
-      });
       setDefaulters(defaultersRes.slice(0, 5));
 
-      // 2. Today's real attendance
-      const today = new Date().toISOString().split("T")[0];
-      const { data: todaySessions } = await supabase
+      // 2. Attendance for the selected period
+      const { data: periodSessions } = await supabase
         .from("attendance_sessions")
         .select(`
           id,
+          session_date,
           attendance_records ( status )
         `)
-        .eq("session_date", today);
+        .gte("session_date", startDate)
+        .lte("session_date", endDate);
 
-      if (todaySessions && todaySessions.length > 0) {
-        let p = 0;
-        let a = 0;
-        let l = 0;
-        let tot = 0;
+      let p = 0;
+      let a = 0;
+      let l = 0;
+      let tot = 0;
 
-        todaySessions.forEach((sess: any) => {
+      if (periodSessions && periodSessions.length > 0) {
+        periodSessions.forEach((sess: any) => {
           (sess.attendance_records || []).forEach((r: any) => {
             tot++;
             if (r.status === "present") p++;
@@ -152,13 +235,20 @@ export const Dashboard: React.FC = () => {
             else if (r.status === "late") l++;
           });
         });
-
         const pct = tot > 0 ? (p / tot) * 100 : 100;
         setTodayAttendance({ present: p, absent: a, late: l, total: tot, percentage: pct });
+      } else {
+        setTodayAttendance({
+          present: 0,
+          absent: 0,
+          late: 0,
+          total: 0,
+          percentage: isHistorical && isSingleDay ? 0 : 100,
+        });
       }
 
-      // 3. Recent payments
-      const { data: payments } = await supabase
+      // 3. Fee payments in selected period
+      const { data: periodPayments } = await supabase
         .from("fee_payments")
         .select(`
           id,
@@ -169,23 +259,66 @@ export const Dashboard: React.FC = () => {
           is_reversal,
           students ( full_name )
         `)
-        .order("created_at", { ascending: false })
-        .limit(5);
+        .gte("payment_date", startDate)
+        .lte("payment_date", endDate)
+        .eq("is_reversal", false)
+        .order("created_at", { ascending: false });
 
-      setRecentPayments(payments || []);
+      let cashSum = 0;
+      let upiSum = 0;
+      let bankSum = 0;
+      let periodCollected = 0;
 
-      // 4. Financials for Owner & Super Admin & Admin
+      (periodPayments || []).forEach((m: any) => {
+        const mode = (m.payment_mode || "").toLowerCase();
+        const amt = Number(m.amount || 0);
+        periodCollected += amt;
+        if (mode === "cash") cashSum += amt;
+        else if (mode === "upi") upiSum += amt;
+        else bankSum += amt;
+      });
+
+      setPaymentModeStats({ cash: cashSum, upi: upiSum, bank_transfer: bankSum });
+
+      // Recent payment receipts (period payments or fallback to latest up to endDate)
+      if (periodPayments && periodPayments.length > 0) {
+        setRecentPayments(periodPayments.slice(0, 5));
+      } else {
+        const { data: recents } = await supabase
+          .from("fee_payments")
+          .select(`
+            id,
+            amount,
+            receipt_no,
+            payment_mode,
+            payment_date,
+            is_reversal,
+            students ( full_name )
+          `)
+          .lte("payment_date", endDate)
+          .order("payment_date", { ascending: false })
+          .limit(5);
+        setRecentPayments(recents || []);
+      }
+
+      // 4. Financials for Owner, Admin, Super Admin
       if (role === "owner" || role === "super_admin" || role === "admin") {
-        const [{ data: expData }, { data: payData }, overdueRes, { data: modeRows }, { data: diaryRows }] =
+        const [{ data: expData }, { data: payData }, overdueRes, { data: diaryRows }] =
           await Promise.all([
-            supabase.from("institute_expenses").select("amount").eq("status", "approved"),
+            supabase
+              .from("institute_expenses")
+              .select("amount, expense_date")
+              .gte("expense_date", startDate)
+              .lte("expense_date", endDate)
+              .eq("status", "approved"),
             supabase.from("teacher_payrolls").select("net_payable").eq("status", "pending"),
             feesService.getFeeRecords({ status: "overdue" }).catch(() => ({ data: [] })),
-            supabase.from("fee_payments").select("payment_mode, amount").eq("is_reversal", false),
             supabase
               .from("class_diaries")
-              .select("id, subject, topics_covered, batches(name), teachers(full_name)")
-              .eq("date", today)
+              .select("id, subject, topics_covered, date, batches(name), teachers(full_name)")
+              .gte("date", startDate)
+              .lte("date", endDate)
+              .order("date", { ascending: false })
               .limit(5),
           ]);
 
@@ -194,19 +327,13 @@ export const Dashboard: React.FC = () => {
         setFinanceOverview({ totalExpenses: totExp, pendingPayroll: totPay });
         setOverdueInvoices(overdueRes.data.slice(0, 5));
         setTodayDiaryLogs(diaryRows || []);
-
-        let cashSum = 0;
-        let upiSum = 0;
-        let bankSum = 0;
-        (modeRows || []).forEach((m: any) => {
-          const mode = (m.payment_mode || "").toLowerCase();
-          const amt = Number(m.amount || 0);
-          if (mode === "cash") cashSum += amt;
-          else if (mode === "upi") upiSum += amt;
-          else bankSum += amt;
-        });
-        setPaymentModeStats({ cash: cashSum, upi: upiSum, bank_transfer: bankSum });
       }
+
+      setFeeSummary({
+        total_billed: fSummary.total_billed,
+        total_collected: selectedPeriod === "session" ? fSummary.total_collected : periodCollected,
+        total_pending: fSummary.total_pending,
+      });
 
       // 5. If Teacher role, load assigned batches and today's schedule
       if (role === "teacher" && user?.id) {
@@ -317,28 +444,113 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Quick Period Filter Tabs */}
-        <div className="flex items-center gap-1.5 bg-slate-100 p-1.5 rounded-xl border border-slate-200 self-start lg:self-auto">
-          {[
-            { id: "today", label: "Today" },
-            { id: "week", label: "This Week" },
-            { id: "month", label: "This Month" },
-            { id: "session", label: "Session 2026-27" },
-          ].map((tab) => (
+        {/* Date Filter & Historical Date Navigator Controls */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+          {/* Quick Period Presets */}
+          <div className="flex items-center gap-1 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+            {[
+              { id: "today", label: "Today" },
+              { id: "yesterday", label: "Yesterday" },
+              { id: "week", label: "This Week" },
+              { id: "month", label: "This Month" },
+              { id: "session", label: "Session 2026-27" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  setSelectedPeriod(tab.id as any);
+                  if (tab.id === "today") setSelectedDate(todayStr);
+                }}
+                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                  selectedPeriod === tab.id
+                    ? "bg-[#102f50] text-white shadow-sm"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Calendar Picker & Day Stepper */}
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl p-1 shadow-2xs">
             <button
-              key={tab.id}
-              onClick={() => setSelectedPeriod(tab.id as any)}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                selectedPeriod === tab.id
-                  ? "bg-[#102f50] text-white shadow-sm"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
-              }`}
+              onClick={() => {
+                const cur = new Date((selectedDate || todayStr) + "T12:00:00");
+                cur.setDate(cur.getDate() - 1);
+                const prevStr = cur.toLocaleDateString("en-CA");
+                setSelectedDate(prevStr);
+                setSelectedPeriod("custom");
+              }}
+              className="p-1.5 text-slate-600 hover:text-[#102f50] hover:bg-slate-200/60 rounded-lg transition"
+              title="Previous Day"
+              aria-label="Previous Day"
             >
-              {tab.label}
+              <ChevronLeft size={16} />
             </button>
-          ))}
+
+            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-white border border-slate-200 rounded-lg shadow-2xs">
+              <Calendar size={13} className="text-[#102f50] shrink-0" />
+              <input
+                type="date"
+                value={selectedDate}
+                max={todayStr}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    setSelectedDate(e.target.value);
+                    setSelectedPeriod(e.target.value === todayStr ? "today" : "custom");
+                  }
+                }}
+                className="text-xs font-bold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                title="Select date to inspect historical records"
+              />
+            </div>
+
+            <button
+              onClick={() => {
+                if (selectedDate >= todayStr) return;
+                const cur = new Date(selectedDate + "T12:00:00");
+                cur.setDate(cur.getDate() + 1);
+                const nextStr = cur.toLocaleDateString("en-CA");
+                setSelectedDate(nextStr);
+                setSelectedPeriod(nextStr === todayStr ? "today" : "custom");
+              }}
+              disabled={selectedDate >= todayStr}
+              className={`p-1.5 rounded-lg transition ${
+                selectedDate >= todayStr
+                  ? "text-slate-300 cursor-not-allowed"
+                  : "text-slate-600 hover:text-[#102f50] hover:bg-slate-200/60"
+              }`}
+              title="Next Day"
+              aria-label="Next Day"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Historical Data Banner Notice */}
+      {periodInfo.isHistorical && (
+        <div className="bg-amber-50 border border-amber-200/90 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 shadow-xs">
+          <div className="flex items-center gap-2 font-semibold">
+            <Calendar size={15} className="text-amber-700 shrink-0" />
+            <span>
+              Viewing historical records for: <strong className="text-amber-950 underline">{periodInfo.periodLabel}</strong>
+            </span>
+          </div>
+          <button
+            onClick={() => {
+              setSelectedPeriod("today");
+              setSelectedDate(todayStr);
+            }}
+            className="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold rounded-lg transition flex items-center gap-1 cursor-pointer"
+          >
+            <span>Jump back to Today</span>
+            <ArrowRight size={13} />
+          </button>
+        </div>
+      )}
 
       {/* Teacher's Today's Work Section */}
       {isTeacher && (
@@ -439,30 +651,30 @@ export const Dashboard: React.FC = () => {
           tone="violet"
         />
         <StatCard
-          title="Total Fees Collected"
+          title={selectedPeriod === "session" ? "Total Fees Collected" : `Fees (${periodInfo.periodLabel})`}
           value={`₹${feeSummary.total_collected.toLocaleString("en-IN")}`}
-          note={`${collectionRate}% collected`}
+          note={selectedPeriod === "session" ? `${collectionRate}% collected` : "in selected period"}
           icon={IndianRupee}
           tone="green"
         />
         <StatCard
-          title="Operating Expenses"
+          title={selectedPeriod === "session" ? "Operating Expenses" : `Expenses (${periodInfo.periodLabel})`}
           value={`₹${financeOverview.totalExpenses.toLocaleString("en-IN")}`}
           note="approved vouchers"
           icon={Receipt}
           tone="rose"
         />
         <StatCard
-          title="Operating Surplus"
+          title={selectedPeriod === "session" ? "Operating Surplus" : `Net Surplus (${periodInfo.periodLabel})`}
           value={`₹${netSurplus.toLocaleString("en-IN")}`}
           note={netSurplus >= 0 ? "healthy surplus" : "net deficit"}
           icon={TrendingUp}
           tone={netSurplus >= 0 ? "green" : "rose"}
         />
         <StatCard
-          title="Today's Attendance"
-          value={todayAttendance.total > 0 ? `${todayAttendance.percentage.toFixed(0)}%` : "100%"}
-          note={`${todayAttendance.present} present today`}
+          title={periodInfo.isSingleDay ? (periodInfo.isHistorical ? `Attendance (${periodInfo.periodLabel})` : "Today's Attendance") : `Attendance (${periodInfo.periodLabel})`}
+          value={todayAttendance.total > 0 ? `${todayAttendance.percentage.toFixed(0)}%` : (periodInfo.isSingleDay && periodInfo.isHistorical ? "0%" : "100%")}
+          note={`${todayAttendance.present} present (${todayAttendance.total} total)`}
           icon={ClipboardCheck}
           tone="blue"
         />
@@ -692,7 +904,11 @@ export const Dashboard: React.FC = () => {
               <div>
                 <h3 className="font-extrabold text-[#102f50] text-sm font-['Manrope'] flex items-center gap-1.5">
                   <BookCheck size={15} className="text-blue-600" />
-                  Today's Lectures & Diary
+                  {periodInfo.isSingleDay
+                    ? periodInfo.isHistorical
+                      ? `${periodInfo.periodLabel} Lectures & Diary`
+                      : "Today's Lectures & Diary"
+                    : `Lectures & Diary (${periodInfo.periodLabel})`}
                 </h3>
                 <p className="text-xs text-slate-400">Logged class topics & syllabus progress</p>
               </div>

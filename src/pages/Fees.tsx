@@ -33,6 +33,8 @@ export const Fees: React.FC = () => {
 
   const [statusFilter, setStatusFilter] = useState<FeeStatus | "all">("all");
   const [searchTerm, setSearchTerm] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ type: "success" | "error" | "info"; message: string } | null>(null);
 
@@ -92,7 +94,7 @@ export const Fees: React.FC = () => {
 
   useEffect(() => {
     loadFeesData();
-  }, [statusFilter]);
+  }, [statusFilter, startDate, endDate]);
 
   const loadFeesData = async () => {
     setLoading(true);
@@ -101,6 +103,8 @@ export const Fees: React.FC = () => {
         feesService.getFeeRecords({
           status: statusFilter,
           query: searchTerm,
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
         }),
         feesService.getFeeSummary(),
       ]);
@@ -273,6 +277,10 @@ export const Fees: React.FC = () => {
           onStatusFilterChange={setStatusFilter}
           searchTerm={searchTerm}
           onSearchChange={handleSearchChange}
+          startDate={startDate}
+          endDate={endDate}
+          onStartDateChange={setStartDate}
+          onEndDateChange={setEndDate}
           onCollectPayment={(rec) => setCollectRecord(rec)}
           onViewReceipt={handleViewReceipt}
           onViewHistory={(rec) => setHistoryRecord(rec)}

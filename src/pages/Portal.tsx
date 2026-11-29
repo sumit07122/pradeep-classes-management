@@ -511,7 +511,7 @@ export const Portal: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 overflow-x-auto max-w-full pb-0.5 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      <div className="flex border-b border-slate-200 overflow-x-auto w-full max-w-full min-w-0 pb-0.5 no-scrollbar">
         <button
           onClick={() => setActiveTab("overview")}
           className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
@@ -657,7 +657,7 @@ export const Portal: React.FC = () => {
       {activeTab === "overview" && (
         <div className="space-y-6">
           {/* Quick Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <StatCard
               title="Attendance Compliance"
               value={`${attendanceRate.toFixed(0)}%`}
