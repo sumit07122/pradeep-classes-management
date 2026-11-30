@@ -53,7 +53,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Overview",
     path: "/dashboard",
     icon: LayoutDashboard,
-    roles: ["super_admin", "owner", "admin", "accountant", "teacher"],
+    roles: ["super_admin", "owner", "admin", "teacher"],
   },
   {
     label: "Students",
@@ -80,7 +80,13 @@ const NAV_ITEMS: NavItem[] = [
     roles: ["super_admin", "owner", "admin", "teacher"],
   },
   {
-    label: "Fee Records",
+    label: "Finance Executive Desk",
+    path: "/finance",
+    icon: TrendingUp,
+    roles: ["accountant"],
+  },
+  {
+    label: "Fee Records & Collections",
     path: "/fees",
     icon: IndianRupee,
     roles: ["super_admin", "owner", "admin", "accountant"],
@@ -89,7 +95,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Finance & Analytics",
     path: "/finance",
     icon: TrendingUp,
-    roles: ["super_admin", "owner", "admin", "accountant"],
+    roles: ["super_admin", "owner", "admin"],
   },
   {
     label: "Expense Ledger",

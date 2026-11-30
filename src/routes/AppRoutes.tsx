@@ -66,8 +66,10 @@ export const AppRoutes: React.FC = () => {
         element={
           role === "student" ? (
             <Navigate to="/portal" replace />
+          ) : role === "accountant" ? (
+            <Navigate to="/finance" replace />
           ) : (
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant", "teacher"]}>
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
               {wrapWithShell("Overview", <Dashboard />)}
             </ProtectedRoute>
           )
