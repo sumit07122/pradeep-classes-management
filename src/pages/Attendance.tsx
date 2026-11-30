@@ -5,11 +5,13 @@ import {
   Download,
   AlertTriangle,
   Users,
+  GraduationCap,
   CheckCircle2,
   MessageSquare,
 } from "lucide-react";
 import { Button, AlertNotice, LoadingSpinner, EmptyState } from "../components/common";
 import { AttendanceStats, RollCallTable, AttendanceDefaultersModal } from "../components/attendance";
+import { TeacherAttendanceTable } from "../components/attendance/TeacherAttendanceTable";
 import { WhatsAppNotificationModal, type NotificationTarget } from "../components/whatsapp/WhatsAppNotificationModal";
 import { batchesService } from "../services/batchesService";
 import { attendanceService } from "../services/attendanceService";
@@ -25,6 +27,7 @@ import type {
 
 export const Attendance: React.FC = () => {
   const { role } = useAuth();
+  const [attendanceModuleTab, setAttendanceModuleTab] = useState<"student" | "teacher">("student");
 
   // Helper for today's local date YYYY-MM-DD
   const getTodayDateString = () => {
@@ -352,8 +355,77 @@ export const Attendance: React.FC = () => {
         </div>
       </div>
 
-      {/* Controls & Filter Bar */}
-      <section className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      {/* Module Sub-Tabs (Student Roll Call vs Teacher Attendance) */}
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+        <button
+          type="button"
+          onClick={() => setAttendanceModuleTab("student")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            attendanceModuleTab === "student"
+              ? "bg-[#102f50] text-amber-300 shadow-sm"
+              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+          }`}
+        >
+          <Users size={15} />
+          Student Roll Call
+        </button>
+
+        {role !== "teacher" && (
+          <button
+            type="button"
+            onClick={() => setAttendanceModuleTab("teacher")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              attendanceModuleTab === "teacher"
+                ? "bg-[#102f50] text-amber-300 shadow-sm"
+                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
+          >
+            <GraduationCap size={15} />
+            Faculty & Staff Attendance
+          </button>
+        )}
+      </div>
+
+      {attendanceModuleTab === "teacher" ? (
+        <div className="space-y-4">
+          {/* Teacher Date Selector */}
+          <div className="bg-white p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5 shrink-0">
+                <Calendar size={15} className="text-[#16466f]" />
+                Attendance Date:
+              </label>
+              <input
+                type="date"
+                value={sessionDate}
+                onChange={(e) => setSessionDate(e.target.value)}
+                className="h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-800 bg-white font-mono outline-none focus:border-[#16466f]"
+              />
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setSessionDate(getYesterdayDateString())}
+                className="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600"
+              >
+                Yesterday
+              </button>
+              <button
+                type="button"
+                onClick={() => setSessionDate(getTodayDateString())}
+                className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700"
+              >
+                Today
+              </button>
+            </div>
+          </div>
+
+          <TeacherAttendanceTable sessionDate={sessionDate} />
+        </div>
+      ) : (
+        <>
+          {/* Controls & Filter Bar */}
+          <section className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Batch Selection */}
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5 shrink-0">
@@ -469,6 +541,8 @@ export const Attendance: React.FC = () => {
           onBulkStatusChange={handleBulkStatusChange}
           onNotifyStudent={handleNotifySingleStudent}
         />
+      )}
+        </>
       )}
 
       {/* Defaulters Modal */}

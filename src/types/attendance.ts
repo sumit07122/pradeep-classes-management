@@ -26,6 +26,7 @@ export interface RollCallStudent {
   full_name: string;
   admission_no: string;
   roll_no?: string;
+  class_name?: string;
   status: AttendanceStatus;
   note?: string;
   record_id?: string;

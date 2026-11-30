@@ -78,6 +78,7 @@ export const RollCallTable: React.FC<RollCallTableProps> = ({
           <thead>
             <tr className="border-b border-slate-200/80 bg-slate-50 text-slate-600 font-semibold tracking-wider text-[11px] uppercase">
               <th className="py-3 px-4">Student</th>
+              <th className="py-3 px-4">Class & Section</th>
               <th className="py-3 px-4">Admission No</th>
               <th className="py-3 px-4">Roll No</th>
               <th className="py-3 px-4">Current Status</th>
@@ -87,7 +88,7 @@ export const RollCallTable: React.FC<RollCallTableProps> = ({
           <tbody className="divide-y divide-slate-100">
             {filteredStudents.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-8 text-center text-slate-400">
+                <td colSpan={6} className="py-8 text-center text-slate-400">
                   {students.length === 0
                     ? `No active students currently enrolled in ${batchName}.`
                     : 'No students match your search.'}
@@ -121,6 +122,12 @@ export const RollCallTable: React.FC<RollCallTableProps> = ({
                           )}
                         </div>
                       </div>
+                    </td>
+
+                    <td className="py-3 px-4">
+                      <span className="inline-block px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-semibold text-slate-700 text-[11px]">
+                        {s.class_name || 'Standard'}
+                      </span>
                     </td>
 
                     <td className="py-3 px-4 font-mono text-slate-600">{s.admission_no}</td>

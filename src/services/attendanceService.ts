@@ -29,7 +29,7 @@ export const attendanceService = {
     // 1. Fetch all active students enrolled in this batch
     const { data: studentsData, error: studentsErr } = await supabase
       .from('students')
-      .select('id, full_name, admission_no, roll_no, status, phone, parent_name, parent_phone, parent_relation')
+      .select('id, full_name, admission_no, roll_no, class_name, status, phone, parent_name, parent_phone, parent_relation')
       .eq('batch_id', batchId)
       .eq('status', 'active')
       .order('full_name', { ascending: true });
@@ -111,6 +111,7 @@ export const attendanceService = {
         full_name: s.full_name,
         admission_no: s.admission_no,
         roll_no: s.roll_no || undefined,
+        class_name: (s as any).class_name || undefined,
         status,
         note,
         record_id: existing?.id,
@@ -312,5 +313,116 @@ export const attendanceService = {
     link.download = `Attendance_${batchName.replace(/\s+/g, '_')}_${sessionDate}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+  },
+
+  /**
+   * Teacher attendance roll call methods
+   */
+  async getTeacherAttendance(date: string): Promise<{
+    teachers: Array<{
+      id: string;
+      full_name: string;
+      subject: string;
+      phone: string;
+      status: 'present' | 'absent' | 'late' | 'half_day' | 'on_leave';
+      remarks?: string;
+    }>;
+    summary: {
+      total: number;
+      present: number;
+      absent: number;
+      rate: number;
+    };
+  }> {
+    if (!supabase) throw new Error('Supabase client is not initialized');
+
+    const { data: teachersData, error: tErr } = await supabase
+      .from('teachers')
+      .select('id, full_name, subject, phone')
+      .eq('is_active', true)
+      .order('full_name', { ascending: true });
+
+    if (tErr) throw tErr;
+    const teachersList = teachersData || [];
+
+    let recordsMap: Record<string, any> = {};
+    try {
+      const { data: recData } = await supabase
+        .from('teacher_attendance_records')
+        .select('*')
+        .eq('attendance_date', date);
+
+      if (recData && Array.isArray(recData)) {
+        recData.forEach((r: any) => {
+          recordsMap[r.teacher_id] = r;
+        });
+      }
+    } catch {}
+
+    if (Object.keys(recordsMap).length === 0) {
+      try {
+        const local = localStorage.getItem(`pradeep_teacher_attendance_${date}`);
+        if (local) {
+          recordsMap = JSON.parse(local);
+        }
+      } catch {}
+    }
+
+    const merged = teachersList.map((t: any) => {
+      const rec = recordsMap[t.id];
+      return {
+        id: t.id,
+        full_name: t.full_name,
+        subject: t.subject || 'General Faculty',
+        phone: t.phone || '',
+        status: (rec?.status as any) || 'present',
+        remarks: rec?.remarks || '',
+      };
+    });
+
+    const presentCount = merged.filter((m: any) => m.status === 'present' || m.status === 'late').length;
+    const rate = merged.length > 0 ? Math.round((presentCount / merged.length) * 100) : 100;
+
+    return {
+      teachers: merged,
+      summary: {
+        total: merged.length,
+        present: presentCount,
+        absent: merged.length - presentCount,
+        rate,
+      },
+    };
+  },
+
+  async saveTeacherAttendance(
+    date: string,
+    records: Array<{ teacher_id: string; status: string; remarks?: string }>
+  ): Promise<{ success: boolean; error?: string }> {
+    if (!supabase) return { success: false, error: 'Database service is not configured.' };
+
+    try {
+      const payload = records.map((r) => ({
+        teacher_id: r.teacher_id,
+        attendance_date: date,
+        status: r.status,
+        remarks: r.remarks || null,
+      }));
+
+      try {
+        await supabase
+          .from('teacher_attendance_records')
+          .upsert(payload, { onConflict: 'teacher_id,attendance_date' });
+      } catch {}
+
+      const localMap: Record<string, any> = {};
+      records.forEach((r) => {
+        localMap[r.teacher_id] = r;
+      });
+      localStorage.setItem(`pradeep_teacher_attendance_${date}`, JSON.stringify(localMap));
+
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Failed to save teacher attendance' };
+    }
   },
 };
