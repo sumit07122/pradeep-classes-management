@@ -50,6 +50,9 @@ export interface FeeRecord {
   transaction_ref: string | null;
   notes: string | null;
   fee_structure_id: string | null;
+  syllabus_package_id?: string | null;
+  concession_amount?: number;
+  concession_reason?: string | null;
   institute_id: string;
   is_historical?: boolean;
   historical_period?: string;
@@ -81,4 +84,19 @@ export interface CreateInvoicePayload {
   due_date: string;
   notes?: string;
   fee_structure_id?: string;
+  concession_amount?: number;
+  concession_reason?: string;
+  syllabus_package_id?: string;
+}
+
+export interface SyllabusPackage {
+  id: string;
+  name: string;
+  course_name?: string;
+  subjects: string[];
+  package_fee: number;
+  description?: string;
+  is_active: boolean;
+  institute_id?: string;
+  created_at?: string;
 }

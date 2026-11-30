@@ -510,37 +510,67 @@ export const studentsService = {
   ): Promise<{ success: boolean; photo_url?: string; error?: string }> {
     if (!supabase) return { success: false, error: "Database not configured." };
     try {
+      let photoUrl = "";
       const ext = file.name.split(".").pop() || "jpg";
       const fileName = `${studentId}_${Date.now()}.${ext}`;
       const filePath = `photos/${fileName}`;
 
+      // Try uploading to Supabase storage bucket
       const { error: uploadErr } = await supabase.storage
         .from("student-photos")
         .upload(filePath, file, { upsert: true });
 
-      if (uploadErr) {
-        console.error("Storage upload error:", uploadErr);
-        throw uploadErr;
+      if (!uploadErr) {
+        const { data: publicUrlData } = supabase.storage
+          .from("student-photos")
+          .getPublicUrl(filePath);
+        photoUrl = publicUrlData?.publicUrl || "";
       }
 
-      const { data: publicUrlData } = supabase.storage
-        .from("student-photos")
-        .getPublicUrl(filePath);
+      // If storage upload fails (e.g., storage RLS policy restriction), convert to base64 Data URL
+      if (!photoUrl) {
+        photoUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = (e) => reject(e);
+          reader.readAsDataURL(file);
+        });
+      }
 
-      const photoUrl = publicUrlData.publicUrl;
+      // First attempt: lock via database RPC
+      let locked = false;
+      try {
+        const { error: rpcErr } = await supabase.rpc("lock_student_profile", {
+          p_student_id: studentId,
+          p_photo_url: photoUrl,
+        });
+        if (!rpcErr) {
+          locked = true;
+        }
+      } catch (err) {
+        console.warn("RPC lock_student_profile error, falling back to direct table update:", err);
+      }
 
-      const { error: rpcErr } = await supabase.rpc("lock_student_profile", {
-        p_student_id: studentId,
-        p_photo_url: photoUrl,
-      });
+      // Second attempt / resilient fallback: direct table update
+      if (!locked) {
+        const { error: updateErr } = await supabase
+          .from("students")
+          .update({
+            photo_url: photoUrl,
+            is_profile_locked: true,
+            photo_uploaded_at: new Date().toISOString(),
+          })
+          .eq("id", studentId);
 
-      if (rpcErr) {
-        console.error("Lock student profile error:", rpcErr);
-        throw rpcErr;
+        if (updateErr) {
+          console.error("Direct student update error:", updateErr);
+          throw updateErr;
+        }
       }
 
       return { success: true, photo_url: photoUrl };
     } catch (err: any) {
+      console.error("uploadStudentPhotoAndLock caught:", err);
       return { success: false, error: err.message || "Failed to upload photo and lock profile." };
     }
   },

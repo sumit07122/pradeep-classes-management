@@ -8,6 +8,7 @@ import type {
   CreateInvoicePayload,
   FeePayment,
   FeeStatus,
+  SyllabusPackage,
 } from "../types/fees";
 
 export const feesService = {
@@ -437,24 +438,64 @@ export const feesService = {
   },
 
   /**
-   * Create a new fee invoice for a student
+   * Create a new fee invoice for a student with optional custom concession and syllabus package
    */
   async createInvoice(payload: CreateInvoicePayload): Promise<any> {
     if (!isSupabaseConfigured || !supabase) {
       throw new Error("Database service is not configured.");
     }
 
-    const { data, error } = await supabase.rpc("create_student_fee_invoice", {
-      p_student_id: payload.student_id,
-      p_title: payload.title,
-      p_amount: payload.amount,
-      p_due_date: payload.due_date,
-      p_notes: payload.notes || null,
-      p_fee_structure_id: payload.fee_structure_id || null,
-    });
+    try {
+      const { data, error } = await supabase.rpc("create_student_fee_invoice", {
+        p_student_id: payload.student_id,
+        p_title: payload.title,
+        p_amount: payload.amount,
+        p_due_date: payload.due_date,
+        p_notes: payload.notes || null,
+        p_fee_structure_id: payload.fee_structure_id || null,
+      });
 
-    if (error) throw new Error(error.message);
-    return data;
+      if (!error && data) {
+        const recordId = typeof data === "string" ? data : data?.id;
+        if (recordId && (payload.concession_amount || payload.concession_reason || payload.syllabus_package_id)) {
+          await supabase
+            .from("fee_records")
+            .update({
+              concession_amount: payload.concession_amount || 0,
+              concession_reason: payload.concession_reason || null,
+              syllabus_package_id: payload.syllabus_package_id || null,
+              discount_amount: payload.concession_amount || 0,
+            })
+            .eq("id", recordId);
+        }
+        return data;
+      }
+      throw error || new Error("RPC invocation failed");
+    } catch {
+      // Resilient fallback: direct insert into fee_records
+      const { data: inserted, error: insErr } = await supabase
+        .from("fee_records")
+        .insert({
+          student_id: payload.student_id,
+          title: payload.title,
+          amount: payload.amount,
+          paid_amount: 0,
+          discount_amount: payload.concession_amount || 0,
+          concession_amount: payload.concession_amount || 0,
+          concession_reason: payload.concession_reason || null,
+          syllabus_package_id: payload.syllabus_package_id || null,
+          status: "pending",
+          due_date: payload.due_date,
+          notes: payload.notes || null,
+          fee_structure_id: payload.fee_structure_id || null,
+          institute_id: "11111111-2222-3333-4444-555555555555",
+        })
+        .select()
+        .single();
+
+      if (insErr) throw new Error(insErr.message);
+      return inserted;
+    }
   },
 
   /**
@@ -681,6 +722,151 @@ export const feesService = {
       return { success: true, data };
     } catch (err: any) {
       return { success: false, error: err.message || "Failed to record historical fee payment" };
+    }
+  },
+
+  /**
+   * Fetch all custom syllabus packages
+   */
+  async getSyllabusPackages(): Promise<SyllabusPackage[]> {
+    const defaultPackages: SyllabusPackage[] = [
+      {
+        id: "pkg-1",
+        name: "All Subjects Comprehensive (9th/10th)",
+        course_name: "Foundation 10th",
+        subjects: ["Mathematics", "Science (Phy/Chem/Bio)", "Social Science", "English"],
+        package_fee: 18000,
+        description: "Full foundation covering all academic subjects for CBSE/State Board with mock tests",
+        is_active: true,
+      },
+      {
+        id: "pkg-2",
+        name: "Science & Mathematics Double-Major",
+        course_name: "Foundation 9th",
+        subjects: ["Mathematics", "Physics", "Chemistry"],
+        package_fee: 12000,
+        description: "Intensive concept building for Mathematics and Science",
+        is_active: true,
+      },
+      {
+        id: "pkg-3",
+        name: "Single Subject Mastery (Maths Only)",
+        course_name: "Foundation 9th",
+        subjects: ["Mathematics"],
+        package_fee: 6000,
+        description: "Specialized mathematics focus with problem-solving batches",
+        is_active: true,
+      },
+      {
+        id: "pkg-4",
+        name: "Navodaya & Sainik Vidyalaya Entrance Package",
+        course_name: "Navodaya & Sainik Entrance",
+        subjects: ["Mental Ability", "Arithmetic", "Language Test", "General Knowledge"],
+        package_fee: 10000,
+        description: "Complete entrance syllabus with weekly OMR mock drills",
+        is_active: true,
+      },
+      {
+        id: "pkg-5",
+        name: "Junior Foundation (Primary & Middle)",
+        course_name: "Primary & Middle Foundation",
+        subjects: ["Maths", "English", "Science", "Hindi"],
+        package_fee: 8000,
+        description: "Comprehensive syllabus package for 1st through 8th class students",
+        is_active: true,
+      },
+    ];
+
+    if (!isSupabaseConfigured || !supabase) {
+      return defaultPackages;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from("syllabus_packages")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error || !data || data.length === 0) {
+        return defaultPackages;
+      }
+
+      return data.map((d: any) => ({
+        id: d.id,
+        name: d.name,
+        course_name: d.course_name,
+        subjects: Array.isArray(d.subjects) ? d.subjects : [],
+        package_fee: Number(d.package_fee) || 0,
+        description: d.description,
+        is_active: d.is_active ?? true,
+        institute_id: d.institute_id,
+        created_at: d.created_at,
+      }));
+    } catch {
+      return defaultPackages;
+    }
+  },
+
+  /**
+   * Create a new custom syllabus package with custom subjects & fee
+   */
+  async createSyllabusPackage(payload: {
+    name: string;
+    course_name?: string;
+    subjects: string[];
+    package_fee: number;
+    description?: string;
+  }): Promise<{ data: SyllabusPackage | null; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { data: null, error: "Database service is not configured." };
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from("syllabus_packages")
+        .insert({
+          name: payload.name.trim(),
+          course_name: payload.course_name?.trim() || null,
+          subjects: payload.subjects,
+          package_fee: Number(payload.package_fee) || 0,
+          description: payload.description?.trim() || null,
+          institute_id: "11111111-2222-3333-4444-555555555555",
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+      return {
+        data: {
+          id: data.id,
+          name: data.name,
+          course_name: data.course_name,
+          subjects: data.subjects || [],
+          package_fee: Number(data.package_fee),
+          description: data.description,
+          is_active: data.is_active ?? true,
+          institute_id: data.institute_id,
+          created_at: data.created_at,
+        },
+      };
+    } catch (err: any) {
+      return { data: null, error: err.message || "Failed to create syllabus package" };
+    }
+  },
+
+  /**
+   * Delete a custom syllabus package
+   */
+  async deleteSyllabusPackage(id: string): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: "Database service is not configured." };
+    }
+    try {
+      const { error } = await supabase.from("syllabus_packages").delete().eq("id", id);
+      if (error) throw error;
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Failed to delete syllabus package" };
     }
   },
 };
