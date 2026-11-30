@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { Modal, Input, Select, Button } from "../common";
+import { batchesService, COACHING_CLASSROOMS } from "../../services/batchesService";
+import { CourseManagerModal } from "./CourseManagerModal";
+import { Settings, Plus } from "lucide-react";
 import type { Batch, BatchStatus } from "../../types";
 
 interface BatchModalProps {
@@ -9,16 +12,6 @@ interface BatchModalProps {
   initialData?: Batch | null;
 }
 
-const COURSES = [
-  "JEE Advanced",
-  "NEET Medical",
-  "Foundation 10th",
-  "Foundation 9th",
-  "Board Prep 12th",
-  "Board Prep 11th",
-  "Crash Course",
-];
-
 export const BatchModal: React.FC<BatchModalProps> = ({
   isOpen,
   onClose,
@@ -27,17 +20,33 @@ export const BatchModal: React.FC<BatchModalProps> = ({
 }) => {
   const isEditing = Boolean(initialData);
 
+  const [courses, setCourses] = useState<string[]>([]);
+  const [isCourseManagerOpen, setIsCourseManagerOpen] = useState(false);
   const [name, setName] = useState("");
-  const [courseName, setCourseName] = useState(COURSES[0]);
+  const [courseName, setCourseName] = useState("");
   const [academicYear, setAcademicYear] = useState("2026-2027");
   const [maxCapacity, setMaxCapacity] = useState(40);
-  const [timing, setTiming] = useState("08:00 AM - 11:30 AM");
-  const [roomNumber, setRoomNumber] = useState("Room 101");
+  const [timing, setTiming] = useState("04:00 PM - 06:00 PM");
+  const [roomNumber, setRoomNumber] = useState(COACHING_CLASSROOMS[0]);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [status, setStatus] = useState<BatchStatus>("active");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const loadCourses = async () => {
+    const res = await batchesService.getCourses();
+    setCourses(res.data);
+    if (!courseName && res.data.length > 0) {
+      setCourseName(res.data[0]);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      loadCourses();
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (initialData) {
@@ -46,17 +55,16 @@ export const BatchModal: React.FC<BatchModalProps> = ({
       setAcademicYear(initialData.academic_year || "2026-2027");
       setMaxCapacity(initialData.max_capacity || 40);
       setTiming(initialData.timing || "");
-      setRoomNumber(initialData.room_number || "");
+      setRoomNumber(initialData.room_number || COACHING_CLASSROOMS[0]);
       setStartDate(initialData.start_date || "");
       setEndDate(initialData.end_date || "");
       setStatus(initialData.status || "active");
     } else {
       setName("");
-      setCourseName(COURSES[0]);
       setAcademicYear("2026-2027");
       setMaxCapacity(40);
-      setTiming("08:00 AM - 11:30 AM");
-      setRoomNumber("Room 101");
+      setTiming("04:00 PM - 06:00 PM");
+      setRoomNumber(COACHING_CLASSROOMS[0]);
       setStartDate("");
       setEndDate("");
       setStatus("active");
@@ -122,13 +130,30 @@ export const BatchModal: React.FC<BatchModalProps> = ({
           placeholder="e.g. JEE Morning Advanced 2027"
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Select
-            label="Target Course *"
-            options={COURSES}
-            value={courseName}
-            onChange={(e) => setCourseName(e.target.value)}
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-semibold text-slate-700">Target Course *</label>
+              <button
+                type="button"
+                onClick={() => setIsCourseManagerOpen(true)}
+                className="text-[11px] font-bold text-[#16466f] hover:underline flex items-center gap-1"
+              >
+                <Plus size={11} /> Manage Courses
+              </button>
+            </div>
+            <select
+              value={courseName}
+              onChange={(e) => setCourseName(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#16466f]"
+            >
+              {courses.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <Input
             label="Academic Year"
@@ -153,14 +178,14 @@ export const BatchModal: React.FC<BatchModalProps> = ({
             label="Class Timing"
             value={timing}
             onChange={(e) => setTiming(e.target.value)}
-            placeholder="08:00 AM - 11:30 AM"
+            placeholder="04:00 PM - 06:00 PM"
           />
 
-          <Input
-            label="Room / Hall"
+          <Select
+            label="Assigned Classroom *"
+            options={COACHING_CLASSROOMS}
             value={roomNumber}
             onChange={(e) => setRoomNumber(e.target.value)}
-            placeholder="Room 101"
           />
         </div>
 
@@ -204,6 +229,18 @@ export const BatchModal: React.FC<BatchModalProps> = ({
           </Button>
         </div>
       </form>
+
+      <CourseManagerModal
+        isOpen={isCourseManagerOpen}
+        onClose={() => setIsCourseManagerOpen(false)}
+        onCoursesUpdated={(updated) => {
+          setCourses(updated);
+          if (updated.length > 0 && !courseName) {
+            setCourseName(updated[0]);
+          }
+        }}
+        currentCourses={courses}
+      />
     </Modal>
   );
 };

@@ -348,7 +348,72 @@ export const batchesService = {
       return { success: false, error: err.message || "Failed to delete batch" };
     }
   },
+
+  async getCourses(): Promise<{ data: string[]; error?: string }> {
+    const DEFAULT_COURSES = [
+      "Foundation 9th",
+      "Foundation 10th",
+      "Primary & Middle Foundation",
+      "Navodaya & Sainik Entrance",
+      "Special Target Batch (JEE/NEET/11th-12th)",
+      "Crash Course",
+    ];
+
+    try {
+      let dbCourses: string[] = [];
+      if (supabase) {
+        const { data } = await supabase.from("courses").select("name").eq("is_active", true);
+        if (data && Array.isArray(data)) {
+          dbCourses = data.map((c: any) => c.name);
+        }
+      }
+
+      let localCourses: string[] = [];
+      try {
+        const saved = localStorage.getItem("pradeep_classes_custom_courses");
+        if (saved) {
+          localCourses = JSON.parse(saved);
+        }
+      } catch {}
+
+      const merged = Array.from(new Set([...DEFAULT_COURSES, ...dbCourses, ...localCourses]));
+      return { data: merged };
+    } catch (err: any) {
+      return { data: DEFAULT_COURSES };
+    }
+  },
+
+  async createCourse(name: string, description?: string): Promise<{ data: string[]; error?: string }> {
+    const clean = name.trim();
+    if (!clean) return { data: [], error: "Course name cannot be empty" };
+
+    try {
+      if (supabase) {
+        await supabase.from("courses").insert({ name: clean, description }).select().maybeSingle();
+      }
+    } catch {}
+
+    try {
+      const saved = localStorage.getItem("pradeep_classes_custom_courses");
+      const current: string[] = saved ? JSON.parse(saved) : [];
+      if (!current.includes(clean)) {
+        current.push(clean);
+        localStorage.setItem("pradeep_classes_custom_courses", JSON.stringify(current));
+      }
+    } catch {}
+
+    const res = await this.getCourses();
+    return { data: res.data };
+  },
+
   setSupabaseClient,
 };
+
+export const COACHING_CLASSROOMS = [
+  "Junior wing",
+  "Senior wing",
+  "Office-IN",
+  "Office-OUT",
+];
 
 export const deleteBatch = batchesService.deleteBatch;
