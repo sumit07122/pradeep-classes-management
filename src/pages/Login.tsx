@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { Input, Button, AlertNotice, Modal } from "../components/common";
-import { User, Lock, ShieldCheck, GraduationCap, Receipt, Eye, EyeOff } from "lucide-react";
+import { User, Lock, ShieldCheck, GraduationCap, Receipt, Eye, EyeOff, Info, Phone, Building2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { AnimatedLoginMascot } from "../components/auth/AnimatedLoginMascot";
 

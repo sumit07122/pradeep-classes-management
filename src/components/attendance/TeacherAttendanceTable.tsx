@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { GraduationCap, CheckCircle2, XCircle, Clock, AlertCircle, Save } from "lucide-react";
+import { GraduationCap, CheckCircle2, Save } from "lucide-react";
 import { Button, AlertNotice, LoadingSpinner } from "../common";
 import { attendanceService } from "../../services/attendanceService";
 

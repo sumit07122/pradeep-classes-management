@@ -246,7 +246,7 @@ export const timetableService = {
           if (!exists) {
             const clash = this.checkRoomClash(
               {
-                room: src.room_number,
+                room: src.room_number || "",
                 day: targetDay,
                 start: src.start_time,
                 end: src.end_time,

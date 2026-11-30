@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Modal, Input, Select, Button } from "../common";
 import { batchesService, COACHING_CLASSROOMS } from "../../services/batchesService";
 import { CourseManagerModal } from "./CourseManagerModal";
-import { Settings, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { Batch, BatchStatus } from "../../types";
 
 interface BatchModalProps {

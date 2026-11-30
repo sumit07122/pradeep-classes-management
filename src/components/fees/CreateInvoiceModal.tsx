@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { PlusCircle, AlertCircle, BookOpen, Tag, Percent, Settings } from 'lucide-react';
+import { PlusCircle, AlertCircle, Settings } from 'lucide-react';
 import { Modal, Button, LoadingSpinner } from '../common';
 import { feesService } from '../../services/feesService';
 import { studentsService } from '../../services/studentsService';
