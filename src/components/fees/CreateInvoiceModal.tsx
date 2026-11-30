@@ -11,12 +11,14 @@ interface CreateInvoiceModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  defaultStudentId?: string;
 }
 
 export const CreateInvoiceModal: React.FC<CreateInvoiceModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  defaultStudentId,
 }) => {
   const [students, setStudents] = useState<Student[]>([]);
   const [feeStructures, setFeeStructures] = useState<FeeStructure[]>([]);
@@ -69,7 +71,9 @@ export const CreateInvoiceModal: React.FC<CreateInvoiceModalProps> = ({
       setFeeStructures(structuresRes);
       setSyllabusPackages(packagesRes);
 
-      if (activeStudents.length > 0) {
+      if (defaultStudentId && activeStudents.some((s) => s.id === defaultStudentId)) {
+        setSelectedStudentId(defaultStudentId);
+      } else if (activeStudents.length > 0) {
         setSelectedStudentId(activeStudents[0].id);
       }
       if (structuresRes.length > 0) {

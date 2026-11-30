@@ -4,7 +4,6 @@ import {
   Users,
   GraduationCap,
   ClipboardCheck,
-  IndianRupee,
   BookOpen,
   ArrowUpRight,
   Plus,
@@ -12,15 +11,8 @@ import {
   Calendar,
   Clock,
   BookCheck,
-  Receipt,
-  TrendingUp,
   MessageSquare,
-  AlertTriangle,
-  Building2,
   CheckCircle2,
-  CreditCard,
-  Smartphone,
-  Banknote,
   ChevronLeft,
   ChevronRight,
   ArrowRight,
@@ -126,19 +118,18 @@ export const Dashboard: React.FC = () => {
   const [studentCount, setStudentCount] = useState<number>(0);
   const [teacherCount, setTeacherCount] = useState<number>(0);
   const [batchCount, setBatchCount] = useState<number>(0);
-  const [feeSummary, setFeeSummary] = useState<{
+  const [, setFeeSummary] = useState<{
     total_billed: number;
     total_collected: number;
     total_pending: number;
   }>({ total_billed: 0, total_collected: 0, total_pending: 0 });
 
-  // Financial intelligence for Owner / Super Admin
-  const [financeOverview, setFinanceOverview] = useState<{
+  const [, setFinanceOverview] = useState<{
     totalExpenses: number;
     pendingPayroll: number;
   }>({ totalExpenses: 0, pendingPayroll: 0 });
 
-  const [paymentModeStats, setPaymentModeStats] = useState<{
+  const [, setPaymentModeStats] = useState<{
     cash: number;
     upi: number;
     bank_transfer: number;
@@ -153,7 +144,7 @@ export const Dashboard: React.FC = () => {
   }>({ present: 0, absent: 0, late: 0, total: 0, percentage: 100 });
 
   const [defaulters, setDefaulters] = useState<AttendanceDefaulter[]>([]);
-  const [overdueInvoices, setOverdueInvoices] = useState<any[]>([]);
+  const [, setOverdueInvoices] = useState<any[]>([]);
   const [todayDiaryLogs, setTodayDiaryLogs] = useState<any[]>([]);
   const [recentPayments, setRecentPayments] = useState<any[]>([]);
   const [teacherBatches, setTeacherBatches] = useState<any[]>([]);
@@ -371,36 +362,12 @@ export const Dashboard: React.FC = () => {
     }
   };
 
-  const handleRemindOverdue = (inv: any) => {
-    setWhatsappModalData({
-      isOpen: true,
-      targets: [
-        {
-          student_id: inv.student_id,
-          student_name: inv.student_name,
-          batch_name: inv.batch_name,
-          amount_due: inv.balance_due,
-          fee_title: inv.title,
-          phone: inv.student_phone,
-          parent_name: inv.parent_name,
-          parent_phone: inv.parent_phone,
-          record_id: inv.id,
-        },
-      ],
-    });
-  };
-
   if (loading) {
     return <LoadingSpinner label="Loading real-time institute metrics..." size="lg" />;
   }
 
   const isTeacher = role === "teacher";
   const isExecutive = role === "owner" || role === "admin" || role === "super_admin";
-  const netSurplus = feeSummary.total_collected - financeOverview.totalExpenses;
-  const collectionRate =
-    feeSummary.total_billed > 0
-      ? ((feeSummary.total_collected / feeSummary.total_billed) * 100).toFixed(1)
-      : "100";
 
   return (
     <div className="space-y-6">
@@ -642,8 +609,8 @@ export const Dashboard: React.FC = () => {
         </div>
       )}
 
-      {/* KPI Cards Grid */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
+      {/* KPI Cards Grid (Academic & Operations Only — Finance separated to Finance Portal) */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <StatCard
           title="Active Students"
           value={String(studentCount).padStart(2, "0")}
@@ -654,7 +621,7 @@ export const Dashboard: React.FC = () => {
         <StatCard
           title="Active Batches"
           value={String(batchCount).padStart(2, "0")}
-          note="JEE & NEET sections"
+          note="active course sections"
           icon={BookOpen}
           tone="amber"
         />
@@ -666,205 +633,52 @@ export const Dashboard: React.FC = () => {
           tone="violet"
         />
         <StatCard
-          title={selectedPeriod === "session" ? "Total Fees Collected" : `Fees (${periodInfo.periodLabel})`}
-          value={`₹${feeSummary.total_collected.toLocaleString("en-IN")}`}
-          note={selectedPeriod === "session" ? `${collectionRate}% collected` : "in selected period"}
-          icon={IndianRupee}
-          tone="green"
-        />
-        <StatCard
-          title={selectedPeriod === "session" ? "Operating Expenses" : `Expenses (${periodInfo.periodLabel})`}
-          value={`₹${financeOverview.totalExpenses.toLocaleString("en-IN")}`}
-          note="approved vouchers"
-          icon={Receipt}
-          tone="rose"
-        />
-        <StatCard
-          title={selectedPeriod === "session" ? "Operating Surplus" : `Net Surplus (${periodInfo.periodLabel})`}
-          value={`₹${netSurplus.toLocaleString("en-IN")}`}
-          note={netSurplus >= 0 ? "healthy surplus" : "net deficit"}
-          icon={TrendingUp}
-          tone={netSurplus >= 0 ? "green" : "rose"}
-        />
-        <StatCard
           title={periodInfo.isSingleDay ? (periodInfo.isHistorical ? `Attendance (${periodInfo.periodLabel})` : "Today's Attendance") : `Attendance (${periodInfo.periodLabel})`}
           value={todayAttendance.total > 0 ? `${todayAttendance.percentage.toFixed(0)}%` : (periodInfo.isSingleDay && periodInfo.isHistorical ? "0%" : "100%")}
           note={`${todayAttendance.present} present (${todayAttendance.total} total)`}
           icon={ClipboardCheck}
-          tone="blue"
+          tone="green"
         />
       </section>
 
-      {/* Financial Health & Payment Methods Suite (Owner / Admin / Super Admin) */}
+      {/* Academic Quick Operations Panel (Owner / Admin / Super Admin) */}
       {isExecutive && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Tuition Collection Efficiency */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="font-extrabold text-[#102f50] text-sm font-['Manrope']">Tuition Billing & Dues</h3>
-                <p className="text-xs text-slate-400">Total invoiced fees vs actual collected</p>
-              </div>
-              <Badge variant="blue" size="sm">
-                ₹{feeSummary.total_billed.toLocaleString("en-IN")} Total
-              </Badge>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-600">Recovery Rate: {collectionRate}%</span>
-                <span className="font-bold text-rose-600">₹{feeSummary.total_pending.toLocaleString("en-IN")} Dues</span>
-              </div>
-              <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                <div
-                  className="bg-emerald-600 h-full rounded-full transition-all"
-                  style={{ width: `${Math.min(100, Math.max(0, Number(collectionRate)))}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 pt-2 text-xs">
-              <div className="p-3 bg-emerald-50/70 border border-emerald-100 rounded-xl">
-                <span className="text-[11px] text-emerald-800 font-medium block">Total Collected</span>
-                <b className="text-base text-emerald-900 font-['Manrope']">
-                  ₹{feeSummary.total_collected.toLocaleString("en-IN")}
-                </b>
-              </div>
-              <div className="p-3 bg-rose-50/70 border border-rose-100 rounded-xl">
-                <span className="text-[11px] text-rose-800 font-medium block">Outstanding Balance</span>
-                <b className="text-base text-rose-900 font-['Manrope']">
-                  ₹{feeSummary.total_pending.toLocaleString("en-IN")}
-                </b>
-              </div>
-            </div>
+        <div className="bg-gradient-to-br from-[#102f50] to-[#1c4b77] text-white rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Academic Operations</span>
+            <h3 className="text-lg font-bold font-['Manrope'] mt-0.5">Institute Management Shortcuts</h3>
+            <p className="text-xs text-slate-200 leading-relaxed mt-1">
+              Quickly admit students, manage batches, mark daily roll call, or broadcast announcements. (Finance &amp; Fees are managed in the separate Finance Portal.)
+            </p>
           </div>
 
-          {/* Payment Method Breakdown */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="font-extrabold text-[#102f50] text-sm font-['Manrope']">Payment Channels</h3>
-                <p className="text-xs text-slate-400">Reconciled fees by settlement mode</p>
-              </div>
-              <CreditCard size={16} className="text-[#102f50]" />
-            </div>
-
-            <div className="space-y-3">
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                <div className="flex items-center gap-2">
-                  <Smartphone size={15} className="text-blue-600" />
-                  <span className="font-semibold text-slate-700">UPI / QR Code</span>
-                </div>
-                <b className="font-mono text-slate-900">₹{paymentModeStats.upi.toLocaleString("en-IN")}</b>
-              </div>
-
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                <div className="flex items-center gap-2">
-                  <Banknote size={15} className="text-emerald-600" />
-                  <span className="font-semibold text-slate-700">Cash Collections</span>
-                </div>
-                <b className="font-mono text-slate-900">₹{paymentModeStats.cash.toLocaleString("en-IN")}</b>
-              </div>
-
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                <div className="flex items-center gap-2">
-                  <Building2 size={15} className="text-purple-600" />
-                  <span className="font-semibold text-slate-700">Bank Transfer / IMPS</span>
-                </div>
-                <b className="font-mono text-slate-900">₹{paymentModeStats.bank_transfer.toLocaleString("en-IN")}</b>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Actions Panel */}
-          <div className="bg-gradient-to-br from-[#102f50] to-[#1c4b77] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between space-y-4">
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Quick Operations</span>
-              <h3 className="text-lg font-bold font-['Manrope'] mt-1">Management Actions</h3>
-              <p className="text-xs text-slate-200 leading-relaxed mt-1">
-                One-click shortcuts to admit new students, collect tuition, or issue announcements.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <Link to="/students">
-                <button className="w-full p-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                  <Plus size={14} /> Admit Student
-                </button>
-              </Link>
-              <Link to="/fees">
-                <button className="w-full p-2.5 bg-amber-400 hover:bg-amber-500 text-[#102f50] rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                  <IndianRupee size={14} /> Collect Fee
-                </button>
-              </Link>
-              <Link to="/attendance">
-                <button className="w-full p-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                  <ClipboardCheck size={14} /> Roll Call
-                </button>
-              </Link>
-              <Link to="/announcements">
-                <button className="w-full p-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                  <MessageSquare size={14} /> Broadcast
-                </button>
-              </Link>
-            </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs shrink-0">
+            <Link to="/students">
+              <button className="w-full px-3 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
+                <Plus size={14} /> Admit Student
+              </button>
+            </Link>
+            <Link to="/batches">
+              <button className="w-full px-3 py-2.5 bg-amber-400 hover:bg-amber-500 text-[#102f50] rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
+                <BookOpen size={14} /> Batches
+              </button>
+            </Link>
+            <Link to="/attendance">
+              <button className="w-full px-3 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
+                <ClipboardCheck size={14} /> Roll Call
+              </button>
+            </Link>
+            <Link to="/announcements">
+              <button className="w-full px-3 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
+                <MessageSquare size={14} /> Broadcast
+              </button>
+            </Link>
           </div>
         </div>
       )}
 
-      {/* Main Grid: Action Center & Intelligence */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Overdue Invoices with 1-Click WhatsApp Remind */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div>
-                <h3 className="font-extrabold text-[#102f50] text-sm font-['Manrope'] flex items-center gap-1.5">
-                  <AlertTriangle size={15} className="text-amber-500" />
-                  Overdue Fee Invoices ({overdueInvoices.length})
-                </h3>
-                <p className="text-xs text-slate-400">Past-due tuition requiring immediate recovery</p>
-              </div>
-              <Link to="/fees" className="text-xs font-bold text-[#16466f] hover:underline flex items-center gap-1">
-                All Fees <ArrowUpRight size={13} />
-              </Link>
-            </div>
-
-            <div className="divide-y divide-slate-100 mt-3">
-              {overdueInvoices.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-400 italic">
-                  No overdue fees recorded. All student tuition is on schedule.
-                </div>
-              ) : (
-                overdueInvoices.map((inv) => (
-                  <div key={inv.id} className="py-2.5 flex items-center justify-between text-xs">
-                    <div>
-                      <b className="text-slate-800 block">{inv.student_name}</b>
-                      <span className="text-slate-400 font-mono text-[11px]">
-                        Due ₹{inv.balance_due.toLocaleString("en-IN")} • {inv.batch_name}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemindOverdue(inv)}
-                      className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 flex items-center gap-1 transition"
-                      title="Send WhatsApp Reminder"
-                    >
-                      <MessageSquare size={12} className="text-emerald-600" />
-                      Remind
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-slate-100 text-right">
-            <Link to="/fees" className="text-xs font-bold text-[#16466f] hover:underline">
-              Open Fee Recovery Register →
-            </Link>
-          </div>
-        </div>
+      {/* Main Grid: Academic Action Center */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
         {/* Center: Attendance Defaulters */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">

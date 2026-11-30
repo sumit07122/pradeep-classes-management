@@ -89,25 +89,19 @@ const NAV_ITEMS: NavItem[] = [
     label: "Fee Records & Collections",
     path: "/fees",
     icon: IndianRupee,
-    roles: ["super_admin", "owner", "admin", "accountant"],
-  },
-  {
-    label: "Finance & Analytics",
-    path: "/finance",
-    icon: TrendingUp,
-    roles: ["super_admin", "owner", "admin"],
+    roles: ["accountant"],
   },
   {
     label: "Expense Ledger",
     path: "/finance/expenses",
     icon: Receipt,
-    roles: ["super_admin", "owner", "admin", "accountant"],
+    roles: ["accountant"],
   },
   {
     label: "Teacher Payroll",
     path: "/finance/payroll",
     icon: Briefcase,
-    roles: ["super_admin", "owner", "admin", "accountant"],
+    roles: ["accountant"],
   },
   {
     label: "Exams & Marks",

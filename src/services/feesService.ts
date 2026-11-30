@@ -499,6 +499,56 @@ export const feesService = {
   },
 
   /**
+   * Edit an existing student fee record (amount, concession, title, due date, notes)
+   */
+  async updateFeeRecord(
+    recordId: string,
+    payload: {
+      title: string;
+      amount: number;
+      concession_amount?: number;
+      concession_reason?: string | null;
+      due_date: string;
+      notes?: string | null;
+      paid_amount?: number;
+    }
+  ): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: "Database service is not configured." };
+    }
+    try {
+      const concession = Math.max(0, Number(payload.concession_amount) || 0);
+      const netPayable = Math.max(0, Number(payload.amount) - concession);
+      const paid = Number(payload.paid_amount) || 0;
+      const newStatus =
+        paid >= netPayable && netPayable > 0
+          ? "paid"
+          : paid > 0
+          ? "partial"
+          : "pending";
+
+      const { error } = await supabase
+        .from("fee_records")
+        .update({
+          title: payload.title.trim(),
+          amount: Number(payload.amount),
+          discount_amount: concession,
+          concession_amount: concession,
+          concession_reason: concession > 0 ? payload.concession_reason || null : null,
+          due_date: payload.due_date,
+          notes: payload.notes || null,
+          status: newStatus,
+        })
+        .eq("id", recordId);
+
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || "Failed to update fee record" };
+    }
+  },
+
+  /**
    * Fetch complete payment transaction history for a fee record
    */
   async getPaymentHistory(recordId: string): Promise<FeePayment[]> {

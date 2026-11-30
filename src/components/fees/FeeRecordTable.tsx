@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, IndianRupee, FileText, CheckCircle2, MessageSquare, Calendar } from 'lucide-react';
+import { Search, IndianRupee, FileText, CheckCircle2, MessageSquare, Calendar, Edit2 } from 'lucide-react';
 import { Badge, Button } from '../common';
 import type { FeeRecord, FeeStatus } from '../../types/fees';
 
@@ -14,6 +14,7 @@ interface FeeRecordTableProps {
   onStartDateChange?: (d: string) => void;
   onEndDateChange?: (d: string) => void;
   onCollectPayment: (record: FeeRecord) => void;
+  onEditRecord?: (record: FeeRecord) => void;
   onViewReceipt: (record: FeeRecord) => void;
   onViewHistory?: (record: FeeRecord) => void;
   onSendWhatsAppReminder?: (record: FeeRecord) => void;
@@ -31,6 +32,7 @@ export const FeeRecordTable: React.FC<FeeRecordTableProps> = ({
   onStartDateChange,
   onEndDateChange,
   onCollectPayment,
+  onEditRecord,
   onViewReceipt,
   onViewHistory,
   onSendWhatsAppReminder,
@@ -234,6 +236,17 @@ export const FeeRecordTable: React.FC<FeeRecordTableProps> = ({
                     {/* Actions */}
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        {canManageFees && onEditRecord && (
+                          <button
+                            type="button"
+                            onClick={() => onEditRecord(r)}
+                            className="p-1.5 text-slate-500 hover:text-[#16466f] hover:bg-slate-100 transition rounded"
+                            title="Edit Fee Amount / Concession"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                        )}
+
                         {canManageFees && onViewHistory && (
                           <button
                             type="button"

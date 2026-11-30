@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { Plus, Download, RefreshCw, MessageSquare, Layers, Users, History } from "lucide-react";
+import React, { useState, useEffect, useMemo } from "react";
+import { Plus, Download, RefreshCw, MessageSquare, Layers, Users, History, Edit2, Search, IndianRupee } from "lucide-react";
 import { Button, AlertNotice, LoadingSpinner, EmptyState } from "../components/common";
 import {
   FeeStatsSummary,
@@ -10,12 +10,15 @@ import {
   PaymentHistoryModal,
   FeeStructuresModal,
   BatchInvoiceModal,
+  EditFeeModal,
 } from "../components/fees";
 import { HistoricalFeeModal } from "../components/fees/HistoricalFeeModal";
 import { WhatsAppNotificationModal, type NotificationTarget } from "../components/whatsapp/WhatsAppNotificationModal";
 import { feesService } from "../services/feesService";
+import { studentsService } from "../services/studentsService";
 import { useAuth } from "../hooks/useAuth";
 import type { FeeRecord, FeeSummary, FeeStatus } from "../types/fees";
+import type { Student } from "../types";
 
 export const Fees: React.FC = () => {
   const { role } = useAuth();
@@ -37,6 +40,12 @@ export const Fees: React.FC = () => {
   const [endDate, setEndDate] = useState("");
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ type: "success" | "error" | "info"; message: string } | null>(null);
+
+  const [activeTab, setActiveTab] = useState<"ledger" | "student_plans">("ledger");
+  const [allStudents, setAllStudents] = useState<Student[]>([]);
+  const [studentPlanQuery, setStudentPlanQuery] = useState("");
+  const [editRecord, setEditRecord] = useState<FeeRecord | null>(null);
+  const [defaultStudentForInvoice, setDefaultStudentForInvoice] = useState<string | undefined>(undefined);
 
   // Modal States
   const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
@@ -99,7 +108,7 @@ export const Fees: React.FC = () => {
   const loadFeesData = async () => {
     setLoading(true);
     try {
-      const [recordsRes, summaryRes] = await Promise.all([
+      const [recordsRes, summaryRes, studentsRes] = await Promise.all([
         feesService.getFeeRecords({
           status: statusFilter,
           query: searchTerm,
@@ -107,10 +116,12 @@ export const Fees: React.FC = () => {
           endDate: endDate || undefined,
         }),
         feesService.getFeeSummary(),
+        studentsService.getStudents({ status: "Active" }),
       ]);
 
       setRecords(recordsRes.data);
       setSummary(summaryRes);
+      setAllStudents(studentsRes.data || []);
     } catch (err: any) {
       console.error("Failed to load fee ledger:", err);
       setNotice({ type: "error", message: "Failed to load fee ledger from database." });
@@ -122,6 +133,37 @@ export const Fees: React.FC = () => {
   const handleSearchChange = (q: string) => {
     setSearchTerm(q);
   };
+
+  // Per-student fee aggregation for Student Custom Fee Plans tab
+  const studentFeeRows = useMemo(() => {
+    const map: Record<string, { billed: number; paid: number; due: number; latestRecord: FeeRecord | null }> = {};
+    records.forEach((r) => {
+      if (!map[r.student_id]) {
+        map[r.student_id] = { billed: 0, paid: 0, due: 0, latestRecord: r };
+      }
+      const netFee = Math.max(0, (Number(r.amount) || 0) - (Number(r.concession_amount ?? r.discount_amount) || 0));
+      map[r.student_id].billed += netFee;
+      map[r.student_id].paid += Number(r.paid_amount) || 0;
+      map[r.student_id].due += Number(r.balance_due) || 0;
+    });
+
+    const q = studentPlanQuery.trim().toLowerCase();
+    return allStudents
+      .filter((s) => {
+        if (!q) return true;
+        return (
+          s.full_name.toLowerCase().includes(q) ||
+          s.admission_no.toLowerCase().includes(q) ||
+          (s.batch_name || "").toLowerCase().includes(q) ||
+          (s.class_name || "").toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => (a.admission_no || "").localeCompare(b.admission_no || ""))
+      .map((s) => ({
+        student: s,
+        ...(map[s.id] || { billed: 0, paid: 0, due: 0, latestRecord: null }),
+      }));
+  }, [allStudents, records, studentPlanQuery]);
 
   // Filter client-side on searchTerm as well
   const displayedRecords = records.filter((r) => {
@@ -257,11 +299,126 @@ export const Fees: React.FC = () => {
       {/* KPI Stats */}
       <FeeStatsSummary summary={summary} />
 
-      {/* Fee Table or Empty State */}
+      {/* Finance Portal Sub-Tabs: Fee Ledger vs Per-Student Custom Fee Plans */}
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab("ledger")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === "ledger"
+              ? "bg-[#102f50] text-amber-300 shadow-sm"
+              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+          }`}
+        >
+          <IndianRupee size={14} />
+          Fee Ledger &amp; Collections ({displayedRecords.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("student_plans")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === "student_plans"
+              ? "bg-[#102f50] text-amber-300 shadow-sm"
+              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+          }`}
+        >
+          <Users size={14} />
+          Student Custom Fee Plans ({allStudents.length})
+        </button>
+      </div>
+
+      {/* Content Area */}
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center bg-white rounded-xl border border-slate-200/80">
           <LoadingSpinner size="lg" />
           <span className="mt-3 text-xs text-slate-500 font-medium">Loading institute fee ledger...</span>
+        </div>
+      ) : activeTab === "student_plans" ? (
+        <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="p-4 border-b border-slate-200/80 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-800">Per-Student Custom Fee &amp; Concession Manager</h3>
+              <p className="text-xs text-slate-500">
+                Set a custom fee plan or edit existing fees individually for any enrolled student.
+              </p>
+            </div>
+            <div className="relative max-w-xs w-full">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={studentPlanQuery}
+                onChange={(e) => setStudentPlanQuery(e.target.value)}
+                placeholder="Search student, ID, batch..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#16466f]"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200/80 bg-slate-50 text-slate-600 font-semibold tracking-wider text-[11px] uppercase">
+                  <th className="py-3 px-4">Student &amp; ID</th>
+                  <th className="py-3 px-4">Class &amp; Batch</th>
+                  <th className="py-3 px-4">Total Fee Plan</th>
+                  <th className="py-3 px-4">Paid</th>
+                  <th className="py-3 px-4">Balance Due</th>
+                  <th className="py-3 px-4 text-right">Custom Fee Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {studentFeeRows.map(({ student: st, billed, paid, due, latestRecord }) => (
+                  <tr key={st.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3 px-4">
+                      <b className="text-slate-900 block">{st.full_name}</b>
+                      <span className="font-mono text-[11px] text-slate-400">{st.admission_no}</span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="font-semibold text-slate-700">{st.class_name}</span>
+                      <span className="block text-[11px] text-[#16466f] font-semibold">
+                        {st.batch_name || "Unassigned"}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 font-mono font-bold text-slate-900">
+                      {billed > 0 ? `₹${billed.toLocaleString("en-IN")}` : <span className="text-slate-400 font-sans italic font-normal">Not set</span>}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-emerald-700 font-semibold">
+                      ₹{paid.toLocaleString("en-IN")}
+                    </td>
+                    <td className="py-3 px-4 font-mono font-bold text-rose-700">
+                      ₹{due.toLocaleString("en-IN")}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {latestRecord && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            icon={<Edit2 size={12} />}
+                            onClick={() => setEditRecord(latestRecord)}
+                          >
+                            Edit Fee
+                          </Button>
+                        )}
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          icon={<Plus size={12} />}
+                          onClick={() => {
+                            setDefaultStudentForInvoice(st.id);
+                            setIsCreateInvoiceOpen(true);
+                          }}
+                        >
+                          {latestRecord ? "Add Fee" : "Set Custom Fee"}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : records.length === 0 && !searchTerm && statusFilter === "all" ? (
         <EmptyState
@@ -282,6 +439,7 @@ export const Fees: React.FC = () => {
           onStartDateChange={setStartDate}
           onEndDateChange={setEndDate}
           onCollectPayment={(rec) => setCollectRecord(rec)}
+          onEditRecord={(rec) => setEditRecord(rec)}
           onViewReceipt={handleViewReceipt}
           onViewHistory={(rec) => setHistoryRecord(rec)}
           onSendWhatsAppReminder={handleSendSingleFeeReminder}
@@ -309,9 +467,23 @@ export const Fees: React.FC = () => {
 
       <CreateInvoiceModal
         isOpen={isCreateInvoiceOpen}
-        onClose={() => setIsCreateInvoiceOpen(false)}
+        onClose={() => {
+          setIsCreateInvoiceOpen(false);
+          setDefaultStudentForInvoice(undefined);
+        }}
+        defaultStudentId={defaultStudentForInvoice}
         onSuccess={() => {
-          setNotice({ type: "success", message: "Fee invoice issued successfully." });
+          setNotice({ type: "success", message: "Custom fee invoice issued successfully." });
+          loadFeesData();
+        }}
+      />
+
+      <EditFeeModal
+        isOpen={Boolean(editRecord)}
+        onClose={() => setEditRecord(null)}
+        record={editRecord}
+        onSuccess={() => {
+          setNotice({ type: "success", message: "Student fee updated successfully." });
           loadFeesData();
         }}
       />
