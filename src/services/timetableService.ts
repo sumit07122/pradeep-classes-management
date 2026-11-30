@@ -1,6 +1,8 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import type { TimetableEntry } from "../types";
 
+export const COACHING_CLASSROOMS = ["Junior wing", "Senior wing", "Office-IN", "Office-OUT"] as const;
+
 export const timetableService = {
   async getTimetables(batchId?: string): Promise<{ data: TimetableEntry[]; error?: string }> {
     if (!isSupabaseConfigured || !supabase) return { data: [] };
@@ -180,5 +182,198 @@ export const timetableService = {
 
   async deleteEntry(id: string): Promise<{ success: boolean; error?: string }> {
     return this.deleteTimetableEntry(id);
+  },
+
+  /**
+   * Check if a proposed slot clashes with another lecture in the same physical room
+   */
+  checkRoomClash(
+    slot: { room: string; day: string; start: string; end: string; excludeId?: string },
+    existingList: TimetableEntry[]
+  ): { hasClash: boolean; conflictingEntry?: TimetableEntry } {
+    const sRoom = slot.room.trim().toLowerCase();
+    const sDay = slot.day.trim().toLowerCase();
+    const sStart = slot.start.slice(0, 5);
+    const sEnd = slot.end.slice(0, 5);
+
+    for (const item of existingList) {
+      if (slot.excludeId && item.id === slot.excludeId) continue;
+      if (item.day_of_week.trim().toLowerCase() !== sDay) continue;
+      if (!item.room_number || item.room_number.trim().toLowerCase() !== sRoom) continue;
+
+      const itemStart = item.start_time.slice(0, 5);
+      const itemEnd = item.end_time.slice(0, 5);
+
+      if (sStart < itemEnd && itemStart < sEnd) {
+        return { hasClash: true, conflictingEntry: item };
+      }
+    }
+    return { hasClash: false };
+  },
+
+  /**
+   * Replicates source day lectures across target days (Monday through Saturday)
+   */
+  async syncScheduleToWeek(
+    sourceDay: string = "Monday",
+    targetDays: string[] = ["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+  ): Promise<{ success: boolean; createdCount: number; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) return { success: false, createdCount: 0, error: "Database not configured" };
+
+    try {
+      const { data: allEntries, error } = await this.getTimetables();
+      if (error) throw new Error(error);
+
+      const sourceEntries = allEntries.filter(
+        (e) => e.day_of_week.trim().toLowerCase() === sourceDay.trim().toLowerCase()
+      );
+
+      if (sourceEntries.length === 0) {
+        return { success: false, createdCount: 0, error: `No lectures found on ${sourceDay} to replicate.` };
+      }
+
+      let created = 0;
+      for (const targetDay of targetDays) {
+        for (const src of sourceEntries) {
+          // Check if already exists on target day for same batch, room, time
+          const exists = allEntries.some(
+            (e) =>
+              e.day_of_week.trim().toLowerCase() === targetDay.trim().toLowerCase() &&
+              e.batch_id === src.batch_id &&
+              e.start_time.slice(0, 5) === src.start_time.slice(0, 5)
+          );
+
+          if (!exists) {
+            const clash = this.checkRoomClash(
+              {
+                room: src.room_number,
+                day: targetDay,
+                start: src.start_time,
+                end: src.end_time,
+              },
+              allEntries
+            );
+
+            if (!clash.hasClash) {
+              await this.createTimetableEntry({
+                batch_id: src.batch_id,
+                subject: src.subject,
+                day_of_week: targetDay as any,
+                start_time: src.start_time,
+                end_time: src.end_time,
+                teacher_id: src.teacher_id,
+                room_number: src.room_number,
+                is_active: true,
+              });
+              created++;
+            }
+          }
+        }
+      }
+
+      return { success: true, createdCount: created };
+    } catch (err: any) {
+      return { success: false, createdCount: 0, error: err.message || "Failed to auto-sync schedule" };
+    }
+  },
+
+  /**
+   * Automatically populates the official Pradeep Classes weekly timetable
+   * for the 7 batches across the 4 physical classrooms (Mon - Sat)
+   */
+  async populateCoachingWeeklyTimetable(
+    batches: Array<{ id: string; name: string }>
+  ): Promise<{ success: boolean; createdCount: number; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) return { success: false, createdCount: 0 };
+
+    const batchScheduleMapping = [
+      {
+        pattern: /k\.?g.*2nd/i,
+        room: "Office-IN",
+        start: "16:00",
+        end: "17:00",
+        subject: "Primary Foundation (Maths & English)",
+      },
+      {
+        pattern: /3rd.*4th/i,
+        room: "Office-IN",
+        start: "17:00",
+        end: "18:00",
+        subject: "Junior Mathematics & Environmental Science",
+      },
+      {
+        pattern: /entrance.*4th.*6th/i,
+        room: "Senior wing",
+        start: "16:00",
+        end: "18:00",
+        subject: "Navodaya & Sainik Entrance (Maths & Reasoning)",
+      },
+      {
+        pattern: /entrance.*7th.*8th/i,
+        room: "Junior Wing",
+        start: "16:00",
+        end: "18:00",
+        subject: "Middle School Entrance & Foundation",
+      },
+      {
+        pattern: /special.*target/i,
+        room: "Office-OUT",
+        start: "17:00",
+        end: "18:00",
+        subject: "Senior Target & Board Mentorship (11th/12th)",
+      },
+      {
+        pattern: /batch.*9th/i,
+        room: "Senior wing",
+        start: "18:00",
+        end: "20:00",
+        subject: "Foundation 9th - Physics, Chem & Maths",
+      },
+      {
+        pattern: /batch.*10th/i,
+        room: "Junior Wing",
+        start: "18:00",
+        end: "20:00",
+        subject: "Foundation 10th - Board Mastery & Science",
+      },
+    ];
+
+    const weekDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    let inserted = 0;
+
+    try {
+      const { data: existing } = await this.getTimetables();
+
+      for (const b of batches) {
+        const matchedConfig = batchScheduleMapping.find((m) => m.pattern.test(b.name));
+        if (!matchedConfig) continue;
+
+        for (const day of weekDays) {
+          const already = existing.some(
+            (e) =>
+              e.batch_id === b.id &&
+              e.day_of_week.toLowerCase() === day.toLowerCase() &&
+              e.start_time.slice(0, 5) === matchedConfig.start
+          );
+
+          if (!already) {
+            await this.createTimetableEntry({
+              batch_id: b.id,
+              subject: matchedConfig.subject,
+              day_of_week: day as any,
+              start_time: matchedConfig.start,
+              end_time: matchedConfig.end,
+              room_number: matchedConfig.room,
+              is_active: true,
+            });
+            inserted++;
+          }
+        }
+      }
+
+      return { success: true, createdCount: inserted };
+    } catch (err: any) {
+      return { success: false, createdCount: inserted, error: err.message };
+    }
   },
 };

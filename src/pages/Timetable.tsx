@@ -9,9 +9,11 @@ import {
   CheckCircle2,
   Trash2,
   Edit2,
+  Zap,
+  RefreshCw,
 } from "lucide-react";
 import { Button, Input, Select, Badge, LoadingSpinner, AlertNotice, Modal } from "../components/common";
-import { timetableService } from "../services/timetableService";
+import { timetableService, COACHING_CLASSROOMS } from "../services/timetableService";
 import { batchesService } from "../services/batchesService";
 import { teachersService } from "../services/teachersService";
 import { useAuth } from "../hooks/useAuth";
@@ -58,9 +60,41 @@ export const Timetable: React.FC = () => {
     start_time: "09:00",
     end_time: "10:30",
     teacher_id: "",
-    room_number: "Room 101",
+    room_number: "Junior wing",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSyncingWeek, setIsSyncingWeek] = useState(false);
+
+  const handleAutoSyncWeeklySchedule = async () => {
+    if (
+      !window.confirm(
+        "Auto-sync official coaching schedule across Monday–Saturday for all 7 batches and 4 classrooms? This ensures consistent lecture slots with zero room collisions."
+      )
+    ) {
+      return;
+    }
+
+    setIsSyncingWeek(true);
+    setErrorNotice(null);
+    setSuccessNotice(null);
+
+    try {
+      const res = await timetableService.populateCoachingWeeklyTimetable(batches);
+      if (res.error) throw new Error(res.error);
+      setSuccessNotice(
+        `Weekly timetable synced successfully! ${
+          res.createdCount > 0
+            ? `${res.createdCount} new class slots generated.`
+            : "All 7 batch slots across 4 classrooms are up to date."
+        }`
+      );
+      await loadData();
+    } catch (err: any) {
+      setErrorNotice(err.message || "Failed to auto-sync weekly timetable");
+    } finally {
+      setIsSyncingWeek(false);
+    }
+  };
 
   useEffect(() => {
     loadData();
@@ -102,7 +136,7 @@ export const Timetable: React.FC = () => {
       start_time: "09:00",
       end_time: "10:30",
       teacher_id: teachers[0]?.id || "",
-      room_number: "Room 101",
+      room_number: "Junior wing",
     });
     setErrorNotice(null);
     setIsModalOpen(true);
@@ -117,7 +151,7 @@ export const Timetable: React.FC = () => {
       start_time: item.start_time.slice(0, 5),
       end_time: item.end_time.slice(0, 5),
       teacher_id: item.teacher_id || "",
-      room_number: item.room_number || "Room 101",
+      room_number: item.room_number || "Junior wing",
     });
     setErrorNotice(null);
     setIsModalOpen(true);
@@ -252,13 +286,25 @@ export const Timetable: React.FC = () => {
           </div>
 
           {canEdit && (
-            <Button
-              variant="primary"
-              icon={<Plus size={16} />}
-              onClick={handleOpenCreate}
-            >
-              Schedule Class Slot
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                icon={<Zap size={15} className="text-amber-400" />}
+                isLoading={isSyncingWeek}
+                onClick={handleAutoSyncWeeklySchedule}
+                className="bg-[#102f50] text-white hover:bg-[#16466f]"
+              >
+                Auto-Sync Week (Mon–Sat)
+              </Button>
+
+              <Button
+                variant="primary"
+                icon={<Plus size={16} />}
+                onClick={handleOpenCreate}
+              >
+                Schedule Class Slot
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -410,9 +456,10 @@ export const Timetable: React.FC = () => {
                 onChange={(e) => setFormData({ ...formData, day_of_week: e.target.value as DayOfWeek })}
               />
 
-              <Input
-                label="Room Number"
-                placeholder="e.g. Room 101"
+              <Select
+                label="Physical Classroom"
+                required
+                options={COACHING_CLASSROOMS.map((c) => ({ value: c, label: c }))}
                 value={formData.room_number}
                 onChange={(e) => setFormData({ ...formData, room_number: e.target.value })}
               />
