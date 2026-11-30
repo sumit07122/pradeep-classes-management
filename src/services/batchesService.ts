@@ -25,6 +25,7 @@ export const batchesService = {
           timing, room_number, start_date, end_date, status, is_active, institute_id,
           students ( count ),
           teacher_batches (
+            subject,
             teachers ( id, full_name, subject )
           )
         `)
@@ -38,7 +39,13 @@ export const batchesService = {
         const studentCount = row.students?.[0]?.count || 0;
         const maxCap = row.max_capacity || 40;
         const teachersList = (row.teacher_batches || [])
-          .map((tb: any) => tb.teachers)
+          .map((tb: any) => {
+            if (!tb.teachers) return null;
+            return {
+              ...tb.teachers,
+              subject: tb.subject || tb.teachers.subject,
+            };
+          })
           .filter(Boolean);
 
         const teacherNames = teachersList.map((t: any) => t.full_name);
@@ -243,14 +250,20 @@ export const batchesService = {
     }
   },
 
-  async assignTeacher(batchId: string, teacherId: string): Promise<{ success: boolean; error?: string }> {
+  async assignTeacher(
+    batchId: string,
+    teacherId: string,
+    subject?: string
+  ): Promise<{ success: boolean; error?: string }> {
     if (!isSupabaseConfigured || !supabase) {
       return { success: false, error: "Database service is not configured." };
     }
     try {
+      const payload: any = { batch_id: batchId, teacher_id: teacherId };
+      if (subject) payload.subject = subject.trim();
       const { error } = await supabase
         .from("teacher_batches")
-        .insert({ batch_id: batchId, teacher_id: teacherId });
+        .insert(payload);
       if (error) return { success: false, error: error.message };
       return { success: true };
     } catch (err: any) {

@@ -20,6 +20,7 @@ export const TeacherAssignModal: React.FC<TeacherAssignModalProps> = ({
 }) => {
   const [allTeachers, setAllTeachers] = useState<Teacher[]>([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
+  const [customSubject, setCustomSubject] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [notice, setNotice] = useState<{ message: string; type: "success" | "error" } | null>(null);
 
@@ -40,12 +41,20 @@ export const TeacherAssignModal: React.FC<TeacherAssignModalProps> = ({
   const assignedTeacherIds = new Set(currentTeacherAssignments.map((t) => t.id));
   const availableTeachers = allTeachers.filter((t) => !assignedTeacherIds.has(t.id));
 
+  const handleTeacherSelect = (teacherId: string) => {
+    setSelectedTeacherId(teacherId);
+    const teacher = allTeachers.find((t) => t.id === teacherId);
+    if (teacher) {
+      setCustomSubject(teacher.subject || "");
+    }
+  };
+
   const handleAssign = async () => {
     if (!selectedTeacherId) return;
     setIsSubmitting(true);
     setNotice(null);
 
-    const res = await batchesService.assignTeacher(batch.id, selectedTeacherId);
+    const res = await batchesService.assignTeacher(batch.id, selectedTeacherId, customSubject);
     setIsSubmitting(false);
 
     if (res.error) {
@@ -53,6 +62,7 @@ export const TeacherAssignModal: React.FC<TeacherAssignModalProps> = ({
     } else {
       setNotice({ message: "Teacher assigned successfully.", type: "success" });
       setSelectedTeacherId("");
+      setCustomSubject("");
       onUpdated();
     }
   };
@@ -144,30 +154,48 @@ export const TeacherAssignModal: React.FC<TeacherAssignModalProps> = ({
               All active teachers are already assigned to this batch.
             </p>
           ) : (
-            <div className="flex items-center gap-2">
-              <select
-                value={selectedTeacherId}
-                onChange={(e) => setSelectedTeacherId(e.target.value)}
-                className="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-[#16466f]"
-              >
-                <option value="">Select a teacher...</option>
-                {availableTeachers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.full_name} ({t.subject})
-                  </option>
-                ))}
-              </select>
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Select Faculty *</label>
+                  <select
+                    value={selectedTeacherId}
+                    onChange={(e) => handleTeacherSelect(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-[#16466f]"
+                  >
+                    <option value="">Choose teacher...</option>
+                    {availableTeachers.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.full_name} ({t.subject})
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={handleAssign}
-                disabled={!selectedTeacherId || isSubmitting}
-                isLoading={isSubmitting}
-                icon={<UserPlus size={14} />}
-              >
-                Assign
-              </Button>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Assigned Subject in Batch *</label>
+                  <input
+                    type="text"
+                    value={customSubject}
+                    onChange={(e) => setCustomSubject(e.target.value)}
+                    placeholder="e.g. Mathematics / Physics"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-[#16466f]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={handleAssign}
+                  disabled={!selectedTeacherId || isSubmitting}
+                  isLoading={isSubmitting}
+                  icon={<UserPlus size={14} />}
+                >
+                  Assign to Batch
+                </Button>
+              </div>
             </div>
           )}
         </div>
