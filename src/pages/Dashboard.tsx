@@ -13,9 +13,6 @@ import {
   BookCheck,
   MessageSquare,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  ArrowRight,
 } from "lucide-react";
 import { StatCard, Button, LoadingSpinner, Badge, AlertNotice } from "../components/common";
 import { WhatsAppNotificationModal, type NotificationTarget } from "../components/whatsapp/WhatsAppNotificationModal";
@@ -31,10 +28,10 @@ export const Dashboard: React.FC = () => {
   const { role, user } = useAuth();
   const [loading, setLoading] = useState(true);
 
-  // Period Filter: today, yesterday, week, month, session, custom
+  // Default to Today snapshot on Overview
   const todayStr = new Date().toLocaleDateString("en-CA");
-  const [selectedPeriod, setSelectedPeriod] = useState<DashboardPeriod>("today");
-  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const selectedPeriod = "today" as DashboardPeriod;
+  const selectedDate: string = todayStr;
 
   const getPeriodInfo = () => {
     const today = new Date().toLocaleDateString("en-CA");
@@ -410,114 +407,7 @@ export const Dashboard: React.FC = () => {
             </p>
           </div>
         </div>
-
-        {/* Date Filter & Historical Date Navigator Controls */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-          {/* Quick Period Presets */}
-          <div className="flex items-center gap-1 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
-            {[
-              { id: "today", label: "Today" },
-              { id: "yesterday", label: "Yesterday" },
-              { id: "week", label: "This Week" },
-              { id: "month", label: "This Month" },
-              { id: "session", label: "Session 2026-27" },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => {
-                  setSelectedPeriod(tab.id as any);
-                  if (tab.id === "today") setSelectedDate(todayStr);
-                }}
-                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                  selectedPeriod === tab.id
-                    ? "bg-[#102f50] text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Calendar Picker & Day Stepper */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl p-1 shadow-2xs">
-            <button
-              onClick={() => {
-                const cur = new Date((selectedDate || todayStr) + "T12:00:00");
-                cur.setDate(cur.getDate() - 1);
-                const prevStr = cur.toLocaleDateString("en-CA");
-                setSelectedDate(prevStr);
-                setSelectedPeriod("custom");
-              }}
-              className="p-1.5 text-slate-600 hover:text-[#102f50] hover:bg-slate-200/60 rounded-lg transition"
-              title="Previous Day"
-              aria-label="Previous Day"
-            >
-              <ChevronLeft size={16} />
-            </button>
-
-            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-white border border-slate-200 rounded-lg shadow-2xs">
-              <Calendar size={13} className="text-[#102f50] shrink-0" />
-              <input
-                type="date"
-                value={selectedDate}
-                max={todayStr}
-                onChange={(e) => {
-                  if (e.target.value) {
-                    setSelectedDate(e.target.value);
-                    setSelectedPeriod(e.target.value === todayStr ? "today" : "custom");
-                  }
-                }}
-                className="text-xs font-bold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
-                title="Select date to inspect historical records"
-              />
-            </div>
-
-            <button
-              onClick={() => {
-                if (selectedDate >= todayStr) return;
-                const cur = new Date(selectedDate + "T12:00:00");
-                cur.setDate(cur.getDate() + 1);
-                const nextStr = cur.toLocaleDateString("en-CA");
-                setSelectedDate(nextStr);
-                setSelectedPeriod(nextStr === todayStr ? "today" : "custom");
-              }}
-              disabled={selectedDate >= todayStr}
-              className={`p-1.5 rounded-lg transition ${
-                selectedDate >= todayStr
-                  ? "text-slate-300 cursor-not-allowed"
-                  : "text-slate-600 hover:text-[#102f50] hover:bg-slate-200/60"
-              }`}
-              title="Next Day"
-              aria-label="Next Day"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
       </div>
-
-      {/* Historical Data Banner Notice */}
-      {periodInfo.isHistorical && (
-        <div className="bg-amber-50 border border-amber-200/90 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 shadow-xs">
-          <div className="flex items-center gap-2 font-semibold">
-            <Calendar size={15} className="text-amber-700 shrink-0" />
-            <span>
-              Viewing historical records for: <strong className="text-amber-950 underline">{periodInfo.periodLabel}</strong>
-            </span>
-          </div>
-          <button
-            onClick={() => {
-              setSelectedPeriod("today");
-              setSelectedDate(todayStr);
-            }}
-            className="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold rounded-lg transition flex items-center gap-1 cursor-pointer"
-          >
-            <span>Jump back to Today</span>
-            <ArrowRight size={13} />
-          </button>
-        </div>
-      )}
 
       {/* Teacher's Today's Work Section */}
       {isTeacher && (

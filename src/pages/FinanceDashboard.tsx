@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { 
   Receipt, 
@@ -7,7 +7,11 @@ import {
   ArrowUpRight, 
   ArrowDownRight,
   TrendingUp,
-  PlusCircle
+  PlusCircle,
+  Layers,
+  Users,
+  BarChart3,
+  CreditCard,
 } from "lucide-react";
 import { Button } from "../components/common";
 import { FinancialSummaryCards } from "../components/finance/FinancialSummaryCards";
@@ -15,13 +19,17 @@ import { CashFlowChart } from "../components/finance/CashFlowChart";
 import { ExpenseCategoryPie } from "../components/finance/ExpenseCategoryPie";
 import { IncomeModal } from "../components/finance/IncomeModal";
 import { ExpenseModal } from "../components/finance/ExpenseModal";
+import { FeeStructuresModal } from "../components/fees/FeeStructuresModal";
 import { getFinancialDashboard, getIncomes, getExpenses } from "../services/financeService";
+import { feesService } from "../services/feesService";
 import type { FinancialDashboardSummary, InstituteIncome, InstituteExpense } from "../types/finance";
+import type { FeeRecord } from "../types/fees";
 
 export const FinanceDashboard: React.FC = () => {
   const [summary, setSummary] = useState<FinancialDashboardSummary | null>(null);
   const [recentIncomes, setRecentIncomes] = useState<InstituteIncome[]>([]);
   const [recentExpenses, setRecentExpenses] = useState<InstituteExpense[]>([]);
+  const [feeRecords, setFeeRecords] = useState<FeeRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"all" | "incomes" | "expenses">("all");
@@ -33,19 +41,22 @@ export const FinanceDashboard: React.FC = () => {
   // Modals
   const [isIncomeModalOpen, setIsIncomeModalOpen] = useState(false);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  const [isFeeStructuresOpen, setIsFeeStructuresOpen] = useState(false);
 
   const loadData = async () => {
     try {
       setIsLoading(true);
       setError(null);
-      const [dashSummary, incomes, expenses] = await Promise.all([
+      const [dashSummary, incomes, expenses, feeRes] = await Promise.all([
         getFinancialDashboard(startDate || undefined, endDate || undefined),
         getIncomes(),
         getExpenses(),
+        feesService.getFeeRecords({ status: "all" }),
       ]);
       setSummary(dashSummary);
       setRecentIncomes(incomes.slice(0, 10));
       setRecentExpenses(expenses.slice(0, 10));
+      setFeeRecords(feeRes.data || []);
     } catch (err: any) {
       console.error("Error loading financial dashboard:", err);
       setError(err.message || "Failed to load financial records");
@@ -53,6 +64,45 @@ export const FinanceDashboard: React.FC = () => {
       setIsLoading(false);
     }
   };
+
+  const batchFeeAnalytics = useMemo(() => {
+    const map: Record<string, { batchName: string; collected: number; pending: number; total: number }> = {};
+    feeRecords.forEach((r) => {
+      const bName = r.batch_name || "Unassigned";
+      if (!map[bName]) {
+        map[bName] = { batchName: bName, collected: 0, pending: 0, total: 0 };
+      }
+      const paid = Number(r.paid_amount) || 0;
+      const due = Number(r.balance_due) || 0;
+      map[bName].collected += paid;
+      map[bName].pending += due;
+      map[bName].total += paid + due;
+    });
+    const rows = Object.values(map).sort((a, b) => b.total - a.total);
+    const maxVal = Math.max(1, ...rows.map((x) => x.total));
+    return { rows, maxVal };
+  }, [feeRecords]);
+
+  const paymentChannelAnalytics = useMemo(() => {
+    const channels = { cash: 0, upi: 0, bank_transfer: 0, other: 0 };
+    let totalCollected = 0;
+    let totalBilled = 0;
+    feeRecords.forEach((r) => {
+      const paid = Number(r.paid_amount) || 0;
+      const due = Number(r.balance_due) || 0;
+      totalCollected += paid;
+      totalBilled += paid + due;
+      if (paid > 0) {
+        const mode = (r.payment_mode || "").toLowerCase();
+        if (mode === "cash") channels.cash += paid;
+        else if (mode === "upi") channels.upi += paid;
+        else if (mode === "bank_transfer") channels.bank_transfer += paid;
+        else channels.other += paid;
+      }
+    });
+    const recoveryPct = totalBilled > 0 ? Math.round((totalCollected / totalBilled) * 100) : 0;
+    return { channels, totalCollected, totalBilled, recoveryPct };
+  }, [feeRecords]);
 
   useEffect(() => {
     loadData();
@@ -165,7 +215,83 @@ export const FinanceDashboard: React.FC = () => {
       {/* Financial KPI Cards */}
       {summary && <FinancialSummaryCards summary={summary} />}
 
-      {/* Visual Analytics Charts */}
+      {/* Quick Finance & Fee Management Hub */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Link
+          to="/fees"
+          className="bg-white rounded-xl border border-slate-200/90 hover:border-[#16466f] p-4 shadow-xs transition group flex items-center justify-between"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-[#102f50] text-amber-300 flex items-center justify-center shrink-0">
+              <Users size={18} />
+            </div>
+            <div>
+              <div className="text-xs font-extrabold text-slate-900 group-hover:text-[#16466f]">
+                Student Custom Fees
+              </div>
+              <div className="text-[11px] text-slate-500">Set, edit &amp; collect student fees</div>
+            </div>
+          </div>
+          <ArrowUpRight size={15} className="text-slate-400 group-hover:text-[#16466f]" />
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => setIsFeeStructuresOpen(true)}
+          className="text-left bg-white rounded-xl border border-slate-200/90 hover:border-amber-400 p-4 shadow-xs transition group flex items-center justify-between cursor-pointer"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+              <Layers size={18} />
+            </div>
+            <div>
+              <div className="text-xs font-extrabold text-slate-900 group-hover:text-amber-800">
+                Course Fee Plans
+              </div>
+              <div className="text-[11px] text-slate-500">Manage course &amp; batch fee rates</div>
+            </div>
+          </div>
+          <ArrowUpRight size={15} className="text-slate-400 group-hover:text-amber-700" />
+        </button>
+
+        <Link
+          to="/finance/payroll"
+          className="bg-white rounded-xl border border-slate-200/90 hover:border-emerald-400 p-4 shadow-xs transition group flex items-center justify-between"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <Briefcase size={18} />
+            </div>
+            <div>
+              <div className="text-xs font-extrabold text-slate-900 group-hover:text-emerald-800">
+                Teacher Payroll
+              </div>
+              <div className="text-[11px] text-slate-500">Salaries, payouts &amp; slips</div>
+            </div>
+          </div>
+          <ArrowUpRight size={15} className="text-slate-400 group-hover:text-emerald-700" />
+        </Link>
+
+        <Link
+          to="/finance/expenses"
+          className="bg-white rounded-xl border border-slate-200/90 hover:border-rose-400 p-4 shadow-xs transition group flex items-center justify-between"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
+              <Receipt size={18} />
+            </div>
+            <div>
+              <div className="text-xs font-extrabold text-slate-900 group-hover:text-rose-800">
+                Expense Ledger
+              </div>
+              <div className="text-[11px] text-slate-500">Vouchers, rent &amp; utilities</div>
+            </div>
+          </div>
+          <ArrowUpRight size={15} className="text-slate-400 group-hover:text-rose-700" />
+        </Link>
+      </div>
+
+      {/* Visual Analytics Charts Row 1: Cash Flow & Expense Breakdown */}
       {summary && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">
@@ -176,6 +302,128 @@ export const FinanceDashboard: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Visual Analytics Charts Row 2: Batch Fee Collection vs Dues & Payment Channels */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 font-['Manrope'] flex items-center gap-2">
+                <BarChart3 size={17} className="text-[#16466f]" />
+                Batch-Wise Fee Collection vs Pending Dues
+              </h3>
+              <p className="text-xs text-slate-500">
+                Collected tuition vs outstanding balance across active batches
+              </p>
+            </div>
+            <Link to="/fees" className="text-xs font-bold text-[#16466f] hover:underline">
+              Open Fee Ledger →
+            </Link>
+          </div>
+
+          {batchFeeAnalytics.rows.length === 0 ? (
+            <div className="py-10 text-center text-xs text-slate-400 italic">
+              No batch fee invoices issued yet. Open Student Custom Fees or Course Fee Plans to start billing.
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {batchFeeAnalytics.rows.map((row) => {
+                const collectedPct = Math.round((row.collected / batchFeeAnalytics.maxVal) * 100);
+                const pendingPct = Math.round((row.pending / batchFeeAnalytics.maxVal) * 100);
+                return (
+                  <div key={row.batchName} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800">{row.batchName}</span>
+                      <span className="font-mono text-[11px] text-slate-600">
+                        <b className="text-emerald-700">₹{row.collected.toLocaleString("en-IN")}</b>
+                        {" / "}
+                        <b className="text-rose-600">₹{row.pending.toLocaleString("en-IN")} due</b>
+                      </span>
+                    </div>
+                    <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
+                      <div
+                        className="bg-emerald-500 h-full transition-all"
+                        style={{ width: `${collectedPct}%` }}
+                        title={`Collected: ₹${row.collected.toLocaleString("en-IN")}`}
+                      />
+                      <div
+                        className="bg-rose-400 h-full transition-all"
+                        style={{ width: `${pendingPct}%` }}
+                        title={`Pending: ₹${row.pending.toLocaleString("en-IN")}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+              <div className="flex items-center gap-4 pt-2 text-[11px] text-slate-500">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Collected
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block" /> Pending Due
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Payment Settlement Channels & Fee Recovery Gauge */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 font-['Manrope'] flex items-center gap-2">
+                <CreditCard size={17} className="text-[#16466f]" />
+                Settlement Channels
+              </h3>
+              <p className="text-xs text-slate-500">Fee recovery &amp; mode distribution</p>
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">
+              {paymentChannelAnalytics.recoveryPct}% Recovered
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-xs font-semibold text-slate-600">
+              <span>Overall Fee Recovery</span>
+              <span className="font-mono text-slate-900">
+                ₹{paymentChannelAnalytics.totalCollected.toLocaleString("en-IN")} / ₹{paymentChannelAnalytics.totalBilled.toLocaleString("en-IN")}
+              </span>
+            </div>
+            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="bg-[#16466f] h-full rounded-full transition-all"
+                style={{ width: `${paymentChannelAnalytics.recoveryPct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5 pt-1 text-xs">
+            {[
+              { label: "UPI / QR Code", amount: paymentChannelAnalytics.channels.upi, color: "bg-blue-500" },
+              { label: "Cash Counter", amount: paymentChannelAnalytics.channels.cash, color: "bg-emerald-500" },
+              { label: "Bank / IMPS", amount: paymentChannelAnalytics.channels.bank_transfer, color: "bg-purple-500" },
+            ].map((ch) => {
+              const share =
+                paymentChannelAnalytics.totalCollected > 0
+                  ? Math.round((ch.amount / paymentChannelAnalytics.totalCollected) * 100)
+                  : 0;
+              return (
+                <div key={ch.label} className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-700">{ch.label}</span>
+                    <span className="font-mono font-bold text-slate-900">
+                      ₹{ch.amount.toLocaleString("en-IN")} ({share}%)
+                    </span>
+                  </div>
+                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div className={`${ch.color} h-full rounded-full`} style={{ width: `${share}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
 
       {/* Recent Ledger Transactions */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
@@ -308,6 +556,12 @@ export const FinanceDashboard: React.FC = () => {
         isOpen={isExpenseModalOpen}
         onClose={() => setIsExpenseModalOpen(false)}
         onSuccess={loadData}
+      />
+
+      <FeeStructuresModal
+        isOpen={isFeeStructuresOpen}
+        onClose={() => setIsFeeStructuresOpen(false)}
+        onStructuresUpdated={loadData}
       />
     </div>
   );
