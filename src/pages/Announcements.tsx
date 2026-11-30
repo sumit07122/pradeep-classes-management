@@ -224,6 +224,21 @@ export const Announcements: React.FC = () => {
   };
 
   const [isDispatching, setIsDispatching] = useState(false);
+  const [isClearingQueue, setIsClearingQueue] = useState(false);
+
+  const handleClearPendingQueue = async () => {
+    if (!window.confirm(`Clear ALL pending messages from the WhatsApp queue? This cannot be undone.`)) return;
+    setIsClearingQueue(true);
+    setErrorNotice(null);
+    const res = await whatsappService.clearPendingQueue();
+    setIsClearingQueue(false);
+    if (res.success) {
+      setSuccessNotice(`✅ Cleared ${res.cleared} pending message(s) from the queue.`);
+      loadData();
+    } else {
+      setErrorNotice(res.error || "Failed to clear queue.");
+    }
+  };
 
   const handleRetryMessage = async (msgId: string) => {
     setIsRetryingId(msgId);
@@ -370,6 +385,15 @@ export const Announcements: React.FC = () => {
                     onClick={handleDispatchQueue}
                   >
                     Dispatch Queue
+                  </Button>
+                  <Button
+                    variant="outline"
+                    icon={<Trash2 size={15} />}
+                    isLoading={isClearingQueue}
+                    onClick={handleClearPendingQueue}
+                    className="!text-red-600 !border-red-300 hover:!bg-red-50"
+                  >
+                    Clear Pending
                   </Button>
                 </>
               )}

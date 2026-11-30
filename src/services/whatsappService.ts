@@ -198,6 +198,32 @@ export const whatsappService = {
   },
 
   /**
+   * Clear all pending messages from the WhatsApp queue (bulk delete)
+   */
+  async clearPendingQueue(): Promise<{ success: boolean; cleared: number; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, cleared: 0, error: "Database not configured" };
+    }
+    try {
+      // First count pending items
+      const { count } = await supabase
+        .from("whatsapp_message_queue")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "pending");
+
+      const { error } = await supabase
+        .from("whatsapp_message_queue")
+        .delete()
+        .eq("status", "pending");
+
+      if (error) throw error;
+      return { success: true, cleared: count ?? 0 };
+    } catch (err: any) {
+      return { success: false, cleared: 0, error: err.message || "Failed to clear queue." };
+    }
+  },
+
+  /**
    * Permanently remove a dispatch from the WhatsApp queue
    */
   async deleteQueueItem(id: string): Promise<{ success: boolean; error?: string }> {
