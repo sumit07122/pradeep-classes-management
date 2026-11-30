@@ -43,6 +43,9 @@ export const Batches: React.FC = () => {
   const loadBatches = async () => {
     setLoading(true);
     const res = await batchesService.getBatches();
+    if (res.error) {
+      setNotice({ message: res.error, type: "error" });
+    }
     setBatches(res.data);
     setLoading(false);
   };

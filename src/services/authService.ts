@@ -46,6 +46,19 @@ export const authService = {
         return { profile: null, notProvisioned: true };
       }
 
+      // If teacher role, resolve teacher_db_id from teachers table
+      let teacher_db_id: string | undefined = undefined;
+      if (data.role === "teacher") {
+        try {
+          const { data: tRow } = await supabase
+            .from("teachers")
+            .select("id")
+            .eq("profile_id", userId)
+            .maybeSingle();
+          if (tRow?.id) teacher_db_id = tRow.id;
+        } catch {}
+      }
+
       return {
         profile: {
           id: data.id,
@@ -53,6 +66,7 @@ export const authService = {
           role: data.role as UserRole,
           phone: data.phone || undefined,
           created_at: data.created_at,
+          teacher_db_id,
         },
       };
     } catch (err: any) {

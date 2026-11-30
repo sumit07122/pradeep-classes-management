@@ -9,6 +9,8 @@ export interface UserProfile {
   institute_id?: string;
   created_at?: string;
   is_active?: boolean;
+  /** DB teacher record ID (teachers.id) — set when role === 'teacher' */
+  teacher_db_id?: string;
 }
 
 export interface AuthSessionState {

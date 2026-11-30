@@ -593,7 +593,7 @@ export const Dashboard: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-2 pt-2 border-t border-slate-200/60">
-                    <Link to={`/attendance`} className="flex-1">
+                    <Link to={`/attendance?batchId=${c.batch_id}`} className="flex-1">
                       <Button variant="primary" size="sm" className="w-full text-xs">
                         Take Attendance
                       </Button>
@@ -611,15 +611,30 @@ export const Dashboard: React.FC = () => {
 
           {teacherBatches.length > 0 && (
             <div className="pt-3 border-t border-slate-100">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-2">
-                <BookOpen size={13} className="text-[#16466f]" />
-                <span className="font-bold">Your Assigned Batches:</span>
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <BookOpen size={13} className="text-[#16466f]" />
+                  <span className="font-bold">Your Assigned Batches ({teacherBatches.length}):</span>
+                </div>
+                <Link to="/batches" className="text-xs font-bold text-[#16466f] hover:underline">
+                  View All Batches →
+                </Link>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {teacherBatches.map((b) => (
-                  <span key={b.id} className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-900 border border-blue-200 text-xs font-semibold">
-                    {b.name} ({b.course_name})
-                  </span>
+                  <Link
+                    key={b.id}
+                    to={`/attendance?batchId=${b.id}`}
+                    className="flex items-center justify-between px-3 py-2 rounded-lg bg-blue-50/70 hover:bg-blue-100/80 text-blue-950 border border-blue-200 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold truncate">{b.name}</div>
+                      <div className="text-[11px] text-blue-700 truncate">{b.course_name}</div>
+                    </div>
+                    <span className="text-[11px] font-bold text-[#16466f] shrink-0 ml-2">
+                      Mark Attendance →
+                    </span>
+                  </Link>
                 ))}
               </div>
             </div>

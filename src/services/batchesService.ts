@@ -18,12 +18,12 @@ export const batchesService = {
     }
 
     try {
+      // Fetch batches
       const { data, error } = await supabase
         .from("batches")
         .select(`
           id, name, course_name, academic_year, max_capacity,
           timing, room_number, start_date, end_date, status, is_active, institute_id,
-          students ( count ),
           teacher_batches (
             subject,
             teachers ( id, full_name, subject )
@@ -35,8 +35,19 @@ export const batchesService = {
         return { data: [], error: error.message, isDemo: false };
       }
 
+      // Fetch student counts per batch separately to avoid RLS aggregate issues
+      const { data: countData } = await supabase
+        .from("students")
+        .select("batch_id")
+        .not("batch_id", "is", null);
+
+      const studentCountMap: Record<string, number> = {};
+      (countData || []).forEach((s: any) => {
+        if (s.batch_id) studentCountMap[s.batch_id] = (studentCountMap[s.batch_id] || 0) + 1;
+      });
+
       const mapped: Batch[] = (data || []).map((row: any) => {
-        const studentCount = row.students?.[0]?.count || 0;
+        const studentCount = studentCountMap[row.id] || 0;
         const maxCap = row.max_capacity || 40;
         const teachersList = (row.teacher_batches || [])
           .map((tb: any) => {
@@ -420,6 +431,75 @@ export const batchesService = {
   },
 
   setSupabaseClient,
+
+  /** Returns only the batches assigned to a specific teacher via teacher_batches */
+  async getTeacherBatches(teacherDbId: string): Promise<{ data: Batch[]; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { data: [], error: "Database service is not configured." };
+    }
+    try {
+      // Get batch_ids from teacher_batches for this teacher
+      const { data: tbRows, error: tbErr } = await supabase
+        .from("teacher_batches")
+        .select("batch_id")
+        .eq("teacher_id", teacherDbId);
+
+      if (tbErr) return { data: [], error: tbErr.message };
+      if (!tbRows || tbRows.length === 0) return { data: [] };
+
+      const batchIds = tbRows.map((r: any) => r.batch_id);
+
+      const { data, error } = await supabase
+        .from("batches")
+        .select(`id, name, course_name, academic_year, max_capacity, timing, room_number, start_date, end_date, status, is_active, institute_id, teacher_batches(subject, teachers(id, full_name, subject))`)
+        .in("id", batchIds)
+        .eq("status", "active")
+        .order("name");
+
+      if (error) return { data: [], error: error.message };
+
+      // Student counts
+      const { data: countData } = await supabase
+        .from("students")
+        .select("batch_id")
+        .in("batch_id", batchIds);
+      const studentCountMap: Record<string, number> = {};
+      (countData || []).forEach((s: any) => {
+        if (s.batch_id) studentCountMap[s.batch_id] = (studentCountMap[s.batch_id] || 0) + 1;
+      });
+
+      const mapped: Batch[] = (data || []).map((row: any) => {
+        const studentCount = studentCountMap[row.id] || 0;
+        const maxCap = row.max_capacity || 40;
+        const teachersList = (row.teacher_batches || [])
+          .map((tb: any) => tb.teachers ? { ...tb.teachers, subject: tb.subject || tb.teachers.subject } : null)
+          .filter(Boolean);
+        return {
+          id: row.id,
+          name: row.name,
+          course_name: row.course_name,
+          academic_year: row.academic_year || "2026-2027",
+          max_capacity: maxCap,
+          timing: row.timing || "Not specified",
+          room_number: row.room_number || "Unassigned",
+          start_date: row.start_date,
+          end_date: row.end_date,
+          status: row.status || "active",
+          student_count: studentCount,
+          capacity_percentage: Math.min(100, Math.round((studentCount / maxCap) * 100)),
+          assigned_teachers: teachersList.map((t: any) => t.full_name),
+          teacher_assignments: teachersList,
+          is_active: row.is_active ?? true,
+          institute_id: row.institute_id,
+          is_demo: false,
+        };
+      });
+
+      return { data: mapped };
+    } catch (err: any) {
+      return { data: [], error: err?.message || "Failed to fetch teacher batches" };
+    }
+  },
 };
 
 export const COACHING_CLASSROOMS = [

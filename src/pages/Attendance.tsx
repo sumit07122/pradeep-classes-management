@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   ClipboardCheck,
   Calendar,
@@ -26,7 +27,9 @@ import type {
 } from "../types";
 
 export const Attendance: React.FC = () => {
-  const { role } = useAuth();
+  const { role, user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const requestedBatchId = searchParams.get("batchId");
   const [attendanceModuleTab, setAttendanceModuleTab] = useState<"student" | "teacher">("student");
 
   // Helper for today's local date YYYY-MM-DD
@@ -81,16 +84,28 @@ export const Attendance: React.FC = () => {
   // 1. Load Batches
   useEffect(() => {
     loadBatches();
-  }, [role]);
+  }, [role, user?.teacher_db_id]);
 
   const loadBatches = async () => {
     setLoadingBatches(true);
     try {
-      const res = await batchesService.getBatches();
-      const data = (res.data || []).filter((b) => b.status === "active");
+      let data: Batch[] = [];
+      if (role === "teacher" && user?.teacher_db_id) {
+        // Teacher: only load their assigned batches
+        const res = await batchesService.getTeacherBatches(user.teacher_db_id);
+        data = (res.data || []);
+      } else {
+        const res = await batchesService.getBatches();
+        data = (res.data || []).filter((b) => b.status === "active");
+      }
       setBatches(data);
       if (data.length > 0) {
-        setSelectedBatchId((prev) => (prev && data.some((b) => b.id === prev) ? prev : data[0].id));
+        setSelectedBatchId((prev) => {
+          if (requestedBatchId && data.some((b) => b.id === requestedBatchId)) {
+            return requestedBatchId;
+          }
+          return prev && data.some((b) => b.id === prev) ? prev : data[0].id;
+        });
       } else {
         setSelectedBatchId("");
       }
