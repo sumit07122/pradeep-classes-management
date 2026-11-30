@@ -9,6 +9,7 @@ import {
   Archive,
   Search,
   Trash2,
+  BookOpen,
 } from "lucide-react";
 import { batchesService } from "../services/batchesService";
 import {
@@ -22,6 +23,7 @@ import { BatchModal } from "../components/batches/BatchModal";
 import { BatchDeleteModal } from "../components/batches/BatchDeleteModal";
 import { TeacherAssignModal } from "../components/batches/TeacherAssignModal";
 import { BatchRosterDrawer } from "../components/batches/BatchRosterDrawer";
+import { CourseManagerModal } from "../components/batches/CourseManagerModal";
 import type { Batch, BatchStatus } from "../types";
 
 export const Batches: React.FC = () => {
@@ -35,6 +37,8 @@ export const Batches: React.FC = () => {
 
   // Modals & Drawers
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCourseModal, setShowCourseModal] = useState(false);
+  const [courses, setCourses] = useState<string[]>([]);
   const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
   const [deletingBatch, setDeletingBatch] = useState<Batch | null>(null);
   const [assigningFacultyBatch, setAssigningFacultyBatch] = useState<Batch | null>(null);
@@ -42,11 +46,15 @@ export const Batches: React.FC = () => {
 
   const loadBatches = async () => {
     setLoading(true);
-    const res = await batchesService.getBatches();
+    const [res, coursesRes] = await Promise.all([
+      batchesService.getBatches(),
+      batchesService.getCourses(),
+    ]);
     if (res.error) {
       setNotice({ message: res.error, type: "error" });
     }
     setBatches(res.data);
+    setCourses(coursesRes.data);
     setLoading(false);
   };
 
@@ -130,13 +138,22 @@ export const Batches: React.FC = () => {
           <h1>Courses & Batches</h1>
           <p>Organize students, curriculum pacing, classroom capacity, and faculty assignments.</p>
         </div>
-        <Button
-          variant="primary"
-          onClick={() => setShowCreateModal(true)}
-          icon={<Plus size={16} />}
-        >
-          Create batch
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => setShowCourseModal(true)}
+            icon={<BookOpen size={15} />}
+          >
+            Manage Courses & Fees
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => setShowCreateModal(true)}
+            icon={<Plus size={16} />}
+          >
+            Create batch
+          </Button>
+        </div>
       </div>
 
       {/* Toolbar & Filters */}
@@ -381,6 +398,14 @@ export const Batches: React.FC = () => {
           setNotice({ message: msg, type: "success" });
           loadBatches();
         }}
+      />
+
+      {/* Custom Courses & Course Fees Modal */}
+      <CourseManagerModal
+        isOpen={showCourseModal}
+        onClose={() => setShowCourseModal(false)}
+        currentCourses={courses}
+        onCoursesUpdated={(updated) => setCourses(updated)}
       />
     </div>
   );

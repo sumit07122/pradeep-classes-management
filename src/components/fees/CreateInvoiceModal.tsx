@@ -59,7 +59,7 @@ export const CreateInvoiceModal: React.FC<CreateInvoiceModalProps> = ({
     setError(null);
     try {
       const [studentsRes, structuresRes, packagesRes] = await Promise.all([
-        studentsService.getStudents({ status: 'Active', pageSize: 100 }),
+        studentsService.getStudents({ status: 'Active', pageSize: 500 }),
         feesService.getFeeStructures(),
         feesService.getSyllabusPackages(),
       ]);
