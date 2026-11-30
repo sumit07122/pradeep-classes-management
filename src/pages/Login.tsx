@@ -2,11 +2,12 @@ import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { Input, Button, AlertNotice, Modal } from "../components/common";
-import { User, Lock, ShieldCheck, Info, Phone, Building2, Eye, EyeOff } from "lucide-react";
+import { User, Lock, ShieldCheck, GraduationCap, Receipt, Eye, EyeOff } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { AnimatedLoginMascot } from "../components/auth/AnimatedLoginMascot";
 
 export const Login: React.FC = () => {
+  const [activeRoleTab, setActiveRoleTab] = useState<"student" | "teacher" | "finance" | "management">("student");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -72,11 +73,13 @@ export const Login: React.FC = () => {
       // 2. Client fallback heuristic if RPC did not resolve
       if (!authIdentifier.includes("@")) {
         const lower = authIdentifier.toLowerCase();
-        if (lower.startsWith("pc") || /^[0-9]+$/.test(lower)) {
+        if (activeRoleTab === "student" || lower.startsWith("pc") || /^[0-9]+$/.test(lower)) {
           const digits = lower.replace(/[^0-9]/g, "");
           const padded = digits ? digits.padStart(4, "0") : "0001";
           authIdentifier = `pc-2025-${padded}@student.pradeepclasses.in`;
-        } else if (["admin", "owner", "superadmin", "administrator"].includes(lower)) {
+        } else if (activeRoleTab === "finance" || ["finance", "accountant", "accounts", "cashier"].includes(lower)) {
+          authIdentifier = "finance@pradeepclasses.in";
+        } else if (activeRoleTab === "management" || ["admin", "owner", "superadmin", "administrator"].includes(lower)) {
           authIdentifier = "admin@pradeepclasses.in";
         } else {
           const cleanName = lower
@@ -92,12 +95,14 @@ export const Login: React.FC = () => {
     setIsSubmitting(false);
 
     if (result.success) {
-      const userRole = (result as any).role || (authIdentifier.toLowerCase().includes("student") ? "student" : "admin");
+      const userRole = (result as any).role || (authIdentifier.toLowerCase().includes("student") ? "student" : (authIdentifier.toLowerCase().includes("finance") ? "accountant" : "admin"));
       let destination = from;
 
       if (userRole === "student") {
         // Students are restricted to /portal and /settings
         destination = (from && (from.startsWith("/portal") || from.startsWith("/settings"))) ? from : "/portal";
+      } else if (userRole === "accountant" || userRole === "finance_officer") {
+        destination = (from && from.startsWith("/finance")) ? from : "/finance";
       } else if (userRole === "super_admin") {
         destination = (from && !from.includes("login") && from !== "/") ? from : "/platform";
       } else {
@@ -140,11 +145,38 @@ export const Login: React.FC = () => {
 
         {/* Card */}
         <div className="bg-white rounded-2xl p-8 border border-slate-200/80 shadow-xl shadow-slate-200/50 relative z-20">
-          <div className="mb-6">
+          <div className="mb-4">
             <h2 className="text-lg font-bold text-slate-800">Sign in to your account</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Enter your credentials to access your academic dashboard.
+              Select your role and enter credentials to access your portal.
             </p>
+          </div>
+
+          {/* Role Segmented Tabs */}
+          <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-xl mb-5 text-[11px] font-bold">
+            {[
+              { id: "student", label: "Student", icon: <User size={13} /> },
+              { id: "teacher", label: "Teacher", icon: <GraduationCap size={13} /> },
+              { id: "finance", label: "Finance", icon: <Receipt size={13} /> },
+              { id: "management", label: "Admin", icon: <ShieldCheck size={13} /> },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveRoleTab(tab.id as any);
+                  clearError();
+                }}
+                className={`flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg transition-all ${
+                  activeRoleTab === tab.id
+                    ? "bg-[#102f50] text-amber-300 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            ))}
           </div>
 
           {isUnauthorized && (
@@ -176,7 +208,15 @@ export const Login: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <Input
-              label="Registration Number or Faculty Name"
+              label={
+                activeRoleTab === "student"
+                  ? "Student Admission No. or Registered Phone"
+                  : activeRoleTab === "teacher"
+                  ? "Faculty Identifier or Registered Mobile"
+                  : activeRoleTab === "finance"
+                  ? "Finance / Accounts Identifier"
+                  : "Administrator or Owner Identifier"
+              }
               type="text"
               required
               autoFocus
@@ -184,8 +224,26 @@ export const Login: React.FC = () => {
               onChange={(e) => setEmail(e.target.value)}
               onFocus={() => setIsEmailFocused(true)}
               onBlur={() => setIsEmailFocused(false)}
-              placeholder="e.g. PC001, PC-2025-0001, or Avinash Sir"
-              icon={<User size={16} />}
+              placeholder={
+                activeRoleTab === "student"
+                  ? "e.g. PC001, PC-2025-0012, or Mobile"
+                  : activeRoleTab === "teacher"
+                  ? "e.g. Umashankar Sir or Mobile"
+                  : activeRoleTab === "finance"
+                  ? "e.g. finance@pradeepclasses.in"
+                  : "e.g. admin@pradeepclasses.in"
+              }
+              icon={
+                activeRoleTab === "student" ? (
+                  <User size={16} />
+                ) : activeRoleTab === "teacher" ? (
+                  <GraduationCap size={16} />
+                ) : activeRoleTab === "finance" ? (
+                  <Receipt size={16} />
+                ) : (
+                  <ShieldCheck size={16} />
+                )
+              }
             />
 
             <Input
@@ -246,10 +304,65 @@ export const Login: React.FC = () => {
             </Button>
           </form>
 
-          <div className="mt-6 pt-5 border-t border-slate-100 text-center">
-            <p className="text-[11px] text-slate-500">
-              Students log in via Registration No (e.g. PC001). Faculty via Name (e.g. Avinash Sir).
-            </p>
+          {/* Quick Demo Switcher Chips */}
+          <div className="mt-5 pt-4 border-t border-slate-100">
+            <div className="flex items-center justify-between text-[11px] mb-2">
+              <span className="font-bold text-slate-500">Quick fill credentials:</span>
+              <span className="text-[10px] text-slate-400">Default: PRADEEPCLASSES</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveRoleTab("student");
+                  setEmail("PC-2025-0001");
+                  setPassword("PRADEEPCLASSES");
+                }}
+                className="p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-left transition flex items-center gap-1.5"
+              >
+                <User size={13} className="text-blue-600 shrink-0" />
+                <span className="truncate">Student (Aarohi)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveRoleTab("teacher");
+                  setEmail("Umashankar Sir");
+                  setPassword("PRADEEPCLASSES");
+                }}
+                className="p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-left transition flex items-center gap-1.5"
+              >
+                <GraduationCap size={13} className="text-purple-600 shrink-0" />
+                <span className="truncate">Teacher (Umashankar)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveRoleTab("finance");
+                  setEmail("finance@pradeepclasses.in");
+                  setPassword("PRADEEPCLASSES");
+                }}
+                className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-left transition flex items-center gap-1.5"
+              >
+                <Receipt size={13} className="text-amber-600 shrink-0" />
+                <span className="truncate">Finance / Cashier</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveRoleTab("management");
+                  setEmail("admin@pradeepclasses.in");
+                  setPassword("PRADEEPCLASSES");
+                }}
+                className="p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-left transition flex items-center gap-1.5"
+              >
+                <ShieldCheck size={13} className="text-emerald-600 shrink-0" />
+                <span className="truncate">Admin / Owner</span>
+              </button>
+            </div>
           </div>
         </div>
 
