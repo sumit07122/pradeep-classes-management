@@ -9,7 +9,7 @@ export const env = {
   supabaseAnonKey: ((meta.VITE_SUPABASE_ANON_KEY as string) || DEFAULT_SUPABASE_ANON_KEY).trim(),
   appUrl: (
     (meta.VITE_APP_URL as string) ||
-    (meta.PROD ? "https://app.pradeepclasses.in" : "http://localhost:5173")
+    (meta.PROD ? "https://app.pradeepclasses.in" : "http://localhost:3000")
   ).trim(),
   instituteWebsite: "https://pradeepclasses.in",
   isDev: Boolean(meta.DEV),
