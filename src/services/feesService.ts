@@ -560,7 +560,7 @@ export const feesService = {
       const { data, error } = await supabase
         .from("fee_payments")
         .select("*")
-        .eq("record_id", recordId)
+        .eq("fee_record_id", recordId)
         .order("created_at", { ascending: false });
 
       if (error) throw error;

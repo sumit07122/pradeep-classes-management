@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import { 
-  Briefcase, 
   Settings, 
   RefreshCw, 
   FileText,
@@ -85,21 +84,13 @@ export const TeacherPayroll: React.FC = () => {
   return (
     <div className="space-y-6 pb-12 font-sans">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200/80">
+      <div className="welcome-row">
         <div>
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-[#102f50] text-amber-400 shadow-sm shrink-0">
-              <Briefcase size={20} />
-            </span>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight font-display">
-                Teacher Payroll Management
-              </h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Faculty remuneration structures, monthly payroll sheets, disbursement settlements, and vouchers
-              </p>
-            </div>
-          </div>
+          <div className="eyebrow">FINANCE &amp; FACULTY DISBURSEMENT</div>
+          <h1>Teacher Payroll Management</h1>
+          <p>
+            Faculty remuneration structures, monthly payroll sheets, disbursement settlements, and vouchers
+          </p>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
@@ -107,7 +98,7 @@ export const TeacherPayroll: React.FC = () => {
             type="month"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
-            className="text-xs rounded-lg border border-slate-200 px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#102f50]/20 font-mono shadow-xs"
+            className="text-xs rounded-lg border border-slate-200 px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#102f50]/20 tabular-nums shadow-xs"
           />
 
           <Button
@@ -246,19 +237,19 @@ export const TeacherPayroll: React.FC = () => {
                     <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">
                       {p.teacher_subject}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-right tabular-nums whitespace-nowrap">
                       ₹{Number(p.base_salary).toLocaleString("en-IN")}
                     </td>
-                    <td className="py-3.5 px-4 text-center font-mono font-bold whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-center tabular-nums font-bold whitespace-nowrap">
                       {p.lecture_count}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-right tabular-nums whitespace-nowrap">
                       ₹{Number(p.lecture_amount).toLocaleString("en-IN")}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono text-emerald-600 whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-right tabular-nums text-emerald-600 whitespace-nowrap">
                       +₹{Number(p.allowances + p.bonus).toLocaleString("en-IN")}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-extrabold text-slate-900 font-mono text-sm whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-right font-extrabold text-slate-900 tabular-nums text-sm whitespace-nowrap">
                       ₹{Number(p.net_amount).toLocaleString("en-IN")}
                     </td>
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
@@ -376,10 +367,10 @@ export const TeacherPayroll: React.FC = () => {
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono font-semibold whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-right tabular-nums font-semibold whitespace-nowrap">
                         ₹{Number(cfg.base_amount).toLocaleString("en-IN")}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono font-semibold whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-right tabular-nums font-semibold whitespace-nowrap">
                         ₹{Number(cfg.per_lecture_rate).toLocaleString("en-IN")}
                       </td>
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">

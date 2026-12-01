@@ -139,3 +139,19 @@ export interface DisbursePayrollPayload {
   transaction_reference?: string;
   notes?: string;
 }
+
+export interface RecentFeePaymentRow {
+  id: string;
+  fee_record_id: string;
+  student_id: string;
+  student_name: string;
+  admission_no: string;
+  batch_name: string;
+  amount: number;
+  payment_mode: string;
+  receipt_no: string;
+  transaction_ref?: string | null;
+  payment_date: string;
+  is_reversal: boolean;
+  created_at: string;
+}

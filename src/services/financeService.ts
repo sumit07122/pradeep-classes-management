@@ -10,6 +10,7 @@ import type {
   CreateExpensePayload,
   CreateIncomePayload,
   DisbursePayrollPayload,
+  RecentFeePaymentRow,
 } from "../types/finance";
 
 let mockClient: any = null;
@@ -594,8 +595,129 @@ export async function deleteTeacherPayroll(
   }
 }
 
+export async function getRecentFeePayments(filters?: {
+  startDate?: string;
+  endDate?: string;
+  limit?: number;
+}): Promise<RecentFeePaymentRow[]> {
+  const supabase = getSupabase();
+  let query = supabase
+    .from("fee_payments")
+    .select(`
+      id,
+      fee_record_id,
+      student_id,
+      amount,
+      payment_mode,
+      receipt_no,
+      transaction_ref,
+      payment_date,
+      is_reversal,
+      created_at,
+      students (
+        full_name,
+        admission_no,
+        batches ( name )
+      )
+    `)
+    .eq("institute_id", INSTITUTE_ID)
+    .order("payment_date", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(filters?.limit || 100);
+
+  if (filters?.startDate) {
+    query = query.gte("payment_date", filters.startDate);
+  }
+  if (filters?.endDate) {
+    query = query.lte("payment_date", filters.endDate);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    console.error("Error fetching fee payments:", error);
+    return [];
+  }
+
+  return (data || []).map((row: any) => ({
+    id: row.id,
+    fee_record_id: row.fee_record_id,
+    student_id: row.student_id,
+    student_name: row.students?.full_name || "Student",
+    admission_no: row.students?.admission_no || "—",
+    batch_name: row.students?.batches?.name || "Unassigned",
+    amount: Number(row.amount) || 0,
+    payment_mode: row.payment_mode || "cash",
+    receipt_no: row.receipt_no || "—",
+    transaction_ref: row.transaction_ref || null,
+    payment_date: row.payment_date,
+    is_reversal: Boolean(row.is_reversal),
+    created_at: row.created_at,
+  }));
+}
+
+export function exportFinancialStatementCsv(params: {
+  summary: FinancialDashboardSummary;
+  startDate?: string;
+  endDate?: string;
+  incomes: InstituteIncome[];
+  expenses: InstituteExpense[];
+  feePayments: RecentFeePaymentRow[];
+}): void {
+  const { summary, startDate, endDate, incomes, expenses, feePayments } = params;
+  const periodText =
+    startDate || endDate
+      ? `${startDate || "Start"} to ${endDate || "Today"}`
+      : "All Time";
+
+  const lines: string[] = [
+    `"PRADEEP CLASSES - FINANCIAL P&L & LEDGER STATEMENT"`,
+    `"Period","${periodText}"`,
+    `"Generated On","${new Date().toLocaleDateString("en-IN")}"`,
+    ``,
+    `"SUMMARY METRIC","AMOUNT (INR)"`,
+    `"Total Fees Billed",${summary.total_fees_billed}`,
+    `"Tuition Fees Collected",${summary.total_fees_collected}`,
+    `"Outstanding Student Dues",${summary.outstanding_dues}`,
+    `"Other Direct Income",${summary.total_other_income}`,
+    `"Total Approved Expenses (incl. Payroll)",${summary.total_expenses}`,
+    `"Teacher Salaries Settled",${summary.total_teacher_salaries_paid}`,
+    `"Net Operating Result",${summary.net_operating_surplus}`,
+    ``,
+    `"TRANSACTION DATE","KIND","CATEGORY / MODE","DESCRIPTION / STUDENT","REFERENCE / RECEIPT","AMOUNT (INR)","STATUS"`,
+  ];
+
+  feePayments.forEach((fp) => {
+    lines.push(
+      `"${fp.payment_date}","${fp.is_reversal ? "Fee Reversal" : "Student Fee"}","${fp.payment_mode.toUpperCase()}","${fp.student_name} (${fp.admission_no})","${fp.receipt_no}",${fp.is_reversal ? -fp.amount : fp.amount},"${fp.is_reversal ? "REVERSED" : "COLLECTED"}"`
+    );
+  });
+
+  incomes.forEach((inc) => {
+    lines.push(
+      `"${inc.income_date}","Direct Income","${inc.source_type}","${(inc.description || "Direct income").replace(/"/g, '""')}","${inc.transaction_reference || inc.payment_method}",${inc.amount},"${inc.status.toUpperCase()}"`
+    );
+  });
+
+  expenses.forEach((exp) => {
+    lines.push(
+      `"${exp.expense_date}","Expense","${exp.category}","${((exp.vendor_name ? exp.vendor_name + " - " : "") + (exp.description || "Expense")).replace(/"/g, '""')}","${exp.payment_method}",-${exp.amount},"${exp.status.toUpperCase()}"`
+    );
+  });
+
+  const csv = lines.join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `Pradeep_Classes_Financial_Statement_${new Date().toISOString().split("T")[0]}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export const financeService = {
   getFinancialDashboard,
+  getRecentFeePayments,
+  exportFinancialStatementCsv,
   getIncomes,
   createIncome,
   updateIncome,

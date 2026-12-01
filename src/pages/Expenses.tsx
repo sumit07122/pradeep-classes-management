@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import {
-  Receipt,
   PlusCircle,
   Search,
   RefreshCw,
@@ -50,7 +49,11 @@ const INCOME_CATEGORIES: Record<string, string> = {
 
 export const Expenses: React.FC = () => {
   const { role } = useAuth();
-  const canManage = role === "owner" || role === "admin" || role === "super_admin";
+  const canManage =
+    role === "owner" ||
+    role === "admin" ||
+    role === "super_admin" ||
+    role === "accountant";
 
   const [activeTab, setActiveTab] = useState<"expenses" | "incomes">("expenses");
 
@@ -201,7 +204,7 @@ export const Expenses: React.FC = () => {
     .reduce((sum, i) => sum + Number(i.amount), 0);
 
   return (
-    <div className="space-y-6 pb-12 font-['Inter']">
+    <div className="space-y-6 pb-12 font-sans">
       {notice && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between">
           <span>{notice}</span>
@@ -217,22 +220,16 @@ export const Expenses: React.FC = () => {
       )}
 
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200/80">
+      <div className="welcome-row">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-[#102f50] text-amber-400">
-              <Receipt size={20} />
-            </span>
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight font-['Manrope']">
-              Institute Cash Ledger & Finance Operations
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
+          <div className="eyebrow">FINANCE &amp; CASH LEDGER</div>
+          <h1>Institute Cash Ledger &amp; Finance Operations</h1>
+          <p>
             Manage operational expenses, direct revenue inflows, receipts, edits, and audited reversals.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <Button
             variant="outline"
             size="sm"
@@ -309,21 +306,21 @@ export const Expenses: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Filtered Outflow</span>
-              <div className="text-2xl font-extrabold text-slate-900 mt-1 font-['Manrope']">
+              <div className="text-2xl font-extrabold text-slate-900 mt-1 font-display tabular-nums">
                 ₹{totalExpenseOutflow.toLocaleString("en-IN")}
               </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Entries</span>
-              <div className="text-2xl font-extrabold text-slate-900 mt-1 font-['Manrope']">
+              <div className="text-2xl font-extrabold text-slate-900 mt-1 font-display tabular-nums">
                 {filteredExpenses.length} Records
               </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Audited Reversals</span>
-              <div className="text-2xl font-extrabold text-rose-600 mt-1 font-['Manrope']">
+              <div className="text-2xl font-extrabold text-rose-600 mt-1 font-display tabular-nums">
                 {expenses.filter((e) => e.status === "reversed").length} Reversed
               </div>
             </div>
@@ -431,7 +428,7 @@ export const Expenses: React.FC = () => {
                 <tbody className="divide-y divide-slate-100">
                   {filteredExpenses.map((exp) => (
                     <tr key={exp.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3.5 px-4 font-mono text-slate-600 whitespace-nowrap">
+                      <td className="py-3.5 px-4 tabular-nums text-slate-600 whitespace-nowrap">
                         {exp.expense_date}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
@@ -445,7 +442,7 @@ export const Expenses: React.FC = () => {
                       <td className="py-3.5 px-4 text-slate-700 max-w-xs truncate" title={exp.description || ""}>
                         {exp.description || "—"}
                       </td>
-                      <td className="py-3.5 px-4 uppercase text-slate-500 font-mono text-[11px] whitespace-nowrap">
+                      <td className="py-3.5 px-4 uppercase text-slate-500 font-semibold text-[11px] whitespace-nowrap">
                         {exp.payment_method.replace("_", " ")}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
@@ -463,7 +460,7 @@ export const Expenses: React.FC = () => {
                           <span className="text-slate-400 text-[11px]">—</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-extrabold text-slate-900 font-mono text-sm whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-right font-extrabold text-slate-900 tabular-nums text-sm whitespace-nowrap">
                         ₹{Number(exp.amount).toLocaleString("en-IN")}
                       </td>
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">
@@ -555,21 +552,21 @@ export const Expenses: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Filtered Direct Revenue</span>
-              <div className="text-2xl font-extrabold text-emerald-700 mt-1 font-['Manrope']">
+              <div className="text-2xl font-extrabold text-emerald-700 mt-1 font-display tabular-nums">
                 ₹{totalIncomeInflow.toLocaleString("en-IN")}
               </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Inflow Records</span>
-              <div className="text-2xl font-extrabold text-slate-900 mt-1 font-['Manrope']">
+              <div className="text-2xl font-extrabold text-slate-900 mt-1 font-display tabular-nums">
                 {filteredIncomes.length} Records
               </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Audited Reversals</span>
-              <div className="text-2xl font-extrabold text-rose-600 mt-1 font-['Manrope']">
+              <div className="text-2xl font-extrabold text-rose-600 mt-1 font-display tabular-nums">
                 {incomes.filter((i) => i.status === "reversed").length} Reversed
               </div>
             </div>
@@ -676,7 +673,7 @@ export const Expenses: React.FC = () => {
                 <tbody className="divide-y divide-slate-100">
                   {filteredIncomes.map((inc) => (
                     <tr key={inc.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3.5 px-4 font-mono text-slate-600 whitespace-nowrap">
+                      <td className="py-3.5 px-4 tabular-nums text-slate-600 whitespace-nowrap">
                         {inc.income_date}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
@@ -687,13 +684,13 @@ export const Expenses: React.FC = () => {
                       <td className="py-3.5 px-4 text-slate-800 max-w-sm truncate" title={inc.description || ""}>
                         {inc.description || "—"}
                       </td>
-                      <td className="py-3.5 px-4 uppercase text-slate-500 font-mono text-[11px] whitespace-nowrap">
+                      <td className="py-3.5 px-4 uppercase text-slate-500 font-semibold text-[11px] whitespace-nowrap">
                         {inc.payment_method.replace("_", " ")}
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-500 text-[11px] whitespace-nowrap">
+                      <td className="py-3.5 px-4 tabular-nums text-slate-500 text-[11px] whitespace-nowrap">
                         {inc.transaction_reference || "—"}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-extrabold text-emerald-700 font-mono text-sm whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-right font-extrabold text-emerald-700 tabular-nums text-sm whitespace-nowrap">
                         +₹{Number(inc.amount).toLocaleString("en-IN")}
                       </td>
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">

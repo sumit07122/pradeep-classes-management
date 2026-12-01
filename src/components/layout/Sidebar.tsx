@@ -180,6 +180,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             to={
               userRole === "student"
                 ? "/portal"
+                : userRole === "accountant"
+                ? "/finance"
                 : userRole === "super_admin"
                 ? "/platform"
                 : "/dashboard"
