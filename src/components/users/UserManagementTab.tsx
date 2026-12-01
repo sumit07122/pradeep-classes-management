@@ -124,6 +124,8 @@ export function filterUsers(
     filtered = filtered.filter((u) => u.role === "teacher");
   } else if (rf === "students") {
     filtered = filtered.filter((u) => u.role === "student");
+  } else if (rf === "finance") {
+    filtered = filtered.filter((u) => u.role === "accountant");
   } else if (rf === "admins") {
     filtered = filtered.filter((u) =>
       ["admin", "owner", "super_admin"].includes(u.role)
@@ -164,6 +166,16 @@ export function filterUsers(
     });
   }
 
+  // Always sort ascending cleanly (role order -> Admission/Username -> Name)
+  const getKey = (u: InstituteUser) =>
+    (u.linked_admission_no || u.linked_student?.admission_no || u.full_name || u.email || "").trim();
+
+  filtered.sort((a, b) => {
+    const keyCmp = getKey(a).localeCompare(getKey(b), "en", { numeric: true, sensitivity: "base" });
+    if (keyCmp !== 0) return keyCmp;
+    return (a.full_name || "").localeCompare(b.full_name || "", "en", { sensitivity: "base" });
+  });
+
   return filtered;
 }
 
@@ -173,7 +185,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   const [users, setUsers] = useState<InstituteUser[]>(initialUsers || []);
   const [loading, setLoading] = useState<boolean>(!initialUsers);
   const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"all" | "teachers" | "students" | "admins">("all");
+  const [roleFilter, setRoleFilter] = useState<"all" | "teachers" | "students" | "finance" | "admins">("all");
+  const [sortBy, setSortBy] = useState<"id_asc" | "name_asc" | "role">("id_asc");
   const [alertNotice, setAlertNotice] = useState<{
     type: "success" | "error" | "info";
     message: string;
@@ -395,10 +408,23 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     return "https://pradeepclasses.in/login";
   }, []);
 
-  // Filtered users calculation
+  // Filtered & sorted users calculation
   const filteredUsers = useMemo(() => {
-    return filterUsers(users, roleFilter, searchQuery);
-  }, [users, roleFilter, searchQuery]);
+    const list = filterUsers(users, roleFilter, searchQuery);
+    if (sortBy === "name_asc") {
+      return [...list].sort((a, b) =>
+        (a.full_name || "").localeCompare(b.full_name || "", "en", { sensitivity: "base" })
+      );
+    }
+    if (sortBy === "role") {
+      const rank: Record<string, number> = { super_admin: 0, owner: 1, admin: 2, accountant: 3, teacher: 4, student: 5 };
+      return [...list].sort((a, b) => {
+        const r = (rank[a.role] ?? 9) - (rank[b.role] ?? 9);
+        return r !== 0 ? r : (a.full_name || "").localeCompare(b.full_name || "");
+      });
+    }
+    return list;
+  }, [users, roleFilter, searchQuery, sortBy]);
 
   // Counts for pills
   const counts = useMemo(() => {
@@ -406,6 +432,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       all: users.length,
       teachers: users.filter((u) => u.role === "teacher").length,
       students: users.filter((u) => u.role === "student").length,
+      finance: users.filter((u) => u.role === "accountant").length,
       admins: users.filter((u) =>
         ["admin", "owner", "super_admin"].includes(u.role)
       ).length,
@@ -787,8 +814,27 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           </button>
 
           <button
+            onClick={() => setRoleFilter("finance")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer ${
+              roleFilter === "finance"
+                ? "bg-[#16466f] text-white shadow-sm"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+            }`}
+          >
+            <Briefcase size={12} />
+            <span>Finance</span>
+            <span
+              className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                roleFilter === "finance" ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
+              }`}
+            >
+              {counts.finance}
+            </span>
+          </button>
+
+          <button
             onClick={() => setRoleFilter("admins")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer ${
               roleFilter === "admins"
                 ? "bg-[#16466f] text-white shadow-sm"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -806,16 +852,29 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           </button>
         </div>
 
-        {/* Search Input */}
-        <div className="relative w-full sm:w-72">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by name, email, phone, admission #..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#16466f] text-slate-800"
-          />
+        {/* Sort & Search Controls */}
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as any)}
+            className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#16466f]"
+            title="Sort user accounts ascending"
+          >
+            <option value="id_asc">Sort: ID / Code (Asc)</option>
+            <option value="name_asc">Sort: Name (A–Z)</option>
+            <option value="role">Sort: Role</option>
+          </select>
+
+          <div className="relative flex-1 sm:w-64">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name, ID, phone..."
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#16466f] text-slate-800"
+            />
+          </div>
         </div>
       </div>
 
@@ -850,12 +909,12 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/75 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-4">User</th>
-                  <th className="py-3 px-4">Login Username / Reg No</th>
-                  <th className="py-3 px-4">Role</th>
-                  <th className="py-3 px-4">Linked Record</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-3">User</th>
+                  <th className="py-3 px-3">Login ID</th>
+                  <th className="py-3 px-3">Role</th>
+                  <th className="py-3 px-3">Linked Record</th>
+                  <th className="py-3 px-3 text-center">Status</th>
+                  <th className="py-3 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -882,15 +941,15 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       className="hover:bg-slate-50/60 transition group text-slate-700"
                     >
                       {/* Name & Avatar */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
+                      <td className="py-3 px-3">
+                        <div className="flex items-center gap-2.5">
                           <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 text-[#16466f] flex items-center justify-center font-bold text-xs shrink-0">
                             {initials}
                           </div>
-                          <div>
-                            <div className="font-bold text-slate-900">{u.full_name}</div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 truncate max-w-[160px]">{u.full_name}</div>
                             {u.phone && (
-                              <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                              <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 tabular-nums">
                                 <Phone size={10} className="text-slate-400" />
                                 <span>{u.phone}</span>
                               </div>
@@ -900,52 +959,52 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       </td>
 
                       {/* Login Username / Reg No */}
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-700">
-                        <div className="flex items-center gap-1.5 font-bold">
-                          <User size={13} className="text-[#16466f] shrink-0" />
-                          <span className="truncate max-w-[200px]" title={u.email}>
+                      <td className="py-3 px-3 text-xs text-slate-700 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 font-semibold bg-slate-100 px-2 py-0.5 rounded-md tabular-nums">
+                          <User size={12} className="text-[#16466f] shrink-0" />
+                          <span className="truncate max-w-[150px]" title={u.email}>
                             {u.role === "student"
                               ? (u.linked_admission_no || u.email.split("@")[0].toUpperCase())
                               : u.role === "teacher"
                               ? (u.linked_teacher_name || u.full_name)
-                              : (u.email.split("@")[0])}
+                              : (u.email)}
                           </span>
                         </div>
                       </td>
 
                       {/* Role Badge */}
-                      <td className="py-3.5 px-4">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         <Badge variant={getRoleBadgeVariant(u.role)} size="sm">
                           {u.role.replace("_", " ")}
                         </Badge>
                       </td>
 
                       {/* Linked Record */}
-                      <td className="py-3.5 px-4">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         {linkedStudentName ? (
-                          <div className="flex items-center gap-1.5 text-slate-800">
+                          <div className="inline-flex items-center gap-1.5 text-slate-800">
                             <GraduationCap size={14} className="text-sky-600 shrink-0" />
                             <span className="font-semibold">{linkedStudentName}</span>
                             {linkedAdmNo && (
-                              <span className="text-[10px] text-slate-400 font-mono">
+                              <span className="text-[11px] text-slate-400 tabular-nums">
                                 ({linkedAdmNo})
                               </span>
                             )}
                           </div>
                         ) : linkedTeacherName ? (
-                          <div className="flex items-center gap-1.5 text-slate-800">
+                          <div className="inline-flex items-center gap-1.5 text-slate-800">
                             <Briefcase size={13} className="text-amber-600 shrink-0" />
                             <span className="font-semibold">{linkedTeacherName}</span>
                           </div>
                         ) : (
-                          <span className="text-slate-400 italic text-[11px]">
-                            — Direct Account
+                          <span className="text-slate-400 text-[11px]">
+                            Direct Account
                           </span>
                         )}
                       </td>
 
                       {/* Status */}
-                      <td className="py-3.5 px-4 text-center">
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
                         <Badge
                           variant={u.is_active ? "success" : "neutral"}
                           size="sm"
@@ -955,57 +1014,53 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                         </Badge>
                       </td>
 
-                      {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* Edit Username */}
+                      {/* Actions — compact non-clipping toolbar */}
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1">
                           <button
                             type="button"
                             onClick={() => handleOpenEditUsernameModal(u)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition shadow-xs"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition cursor-pointer"
                             title="Edit login username / registration handle"
                           >
                             <UserCog size={12} className="text-[#16466f]" />
-                            <span>Edit Username</span>
+                            <span>ID</span>
                           </button>
 
-                          {/* Reset Password */}
                           <button
                             type="button"
                             onClick={() => handleOpenResetModal(u)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition shadow-xs"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition cursor-pointer"
                             title="Reset password and dispatch credentials"
                           >
                             <KeyRound size={12} className="text-amber-600" />
-                            <span>Reset Password</span>
+                            <span>Reset</span>
                           </button>
 
-                          {/* Toggle Active / Deactivate */}
                           <button
                             type="button"
                             onClick={() => handleToggleStatus(u)}
                             disabled={togglingUserId === u.id}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md border transition shadow-xs ${
+                            className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border transition cursor-pointer ${
                               u.is_active
-                                ? "border-rose-200 text-rose-700 bg-rose-50/50 hover:bg-rose-100/60"
-                                : "border-emerald-200 text-emerald-700 bg-emerald-50/50 hover:bg-emerald-100/60"
+                                ? "border-amber-200 text-amber-800 bg-amber-50/60 hover:bg-amber-100/70"
+                                : "border-emerald-200 text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100/70"
                             }`}
                             title={u.is_active ? "Deactivate user login" : "Activate user login"}
                           >
                             {u.is_active ? (
                               <>
                                 <ShieldAlert size={12} />
-                                <span>Deactivate</span>
+                                <span>Disable</span>
                               </>
                             ) : (
                               <>
                                 <ShieldCheck size={12} />
-                                <span>Activate</span>
+                                <span>Enable</span>
                               </>
                             )}
                           </button>
 
-                          {/* Delete / Unlink Account */}
                           {u.role !== "owner" && u.role !== "super_admin" && (
                             <button
                               type="button"
@@ -1013,11 +1068,11 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                                 setDeleteTargetUser(u);
                                 setDeleteError(null);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md border border-rose-200 text-rose-700 bg-white hover:bg-rose-50 transition shadow-xs"
+                              className="p-1.5 rounded-md border border-rose-200 text-rose-600 bg-white hover:bg-rose-50 transition cursor-pointer"
                               title="Delete login account (unlinks record without deleting data)"
+                              aria-label="Delete user"
                             >
                               <Trash2 size={12} />
-                              <span>Delete</span>
                             </button>
                           )}
                         </div>

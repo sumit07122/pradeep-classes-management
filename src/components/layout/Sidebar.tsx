@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UserRole } from "../../types";
-import { RoleSwitcherDev } from "./RoleSwitcherDev";
 
 export interface SidebarProps {
   isOpen: boolean;
@@ -161,7 +160,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   userRole,
   userName = "Administrator",
   onSignOut,
-  onDevRoleChange,
 }) => {
   const location = useLocation();
 
@@ -251,10 +249,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Sidebar Footer */}
       <div className="sidebar-bottom pt-4">
-        {onDevRoleChange && (
-          <RoleSwitcherDev currentRole={userRole} onRoleChange={onDevRoleChange} />
-        )}
-
         <div className="profile mt-4 pt-3 border-t border-[#2d4b67]">
           <div className="profile-avatar">
             {userName

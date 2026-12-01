@@ -122,7 +122,7 @@ export const FinanceDashboard: React.FC = () => {
       setIsLoading(true);
       setError(null);
       const filters = {
-        startDate: startDate || undefined,
+        startDate: startDate || "2026-12-01",
         endDate: endDate || undefined,
       };
       const [dashSummary, incomes, expenses, payments, feeRes, payrolls] = await Promise.all([

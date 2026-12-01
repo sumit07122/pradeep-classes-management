@@ -29,6 +29,7 @@ export const diaryService = {
           teachers ( full_name ),
           class_diaries ( * )
         `)
+        .gte("session_date", "2026-12-01")
         .order("session_date", { ascending: false });
 
       if (batchId && batchId !== "all") {
@@ -338,6 +339,122 @@ export const diaryService = {
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err.message };
+    }
+  },
+
+  /**
+   * Create a custom syllabus chapter
+   */
+  async createSyllabusChapter(payload: {
+    course_name: string;
+    subject: string;
+    chapter_no: number;
+    title: string;
+    total_estimated_hours: number;
+  }): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: "Database not configured" };
+    }
+    try {
+      const { error } = await supabase.from("syllabus_chapters").insert({
+        institute_id: DEFAULT_INSTITUTE_ID,
+        course_name: payload.course_name.trim(),
+        subject: payload.subject.trim(),
+        chapter_no: Number(payload.chapter_no) || 1,
+        title: payload.title.trim(),
+        total_estimated_hours: Number(payload.total_estimated_hours) || 10,
+      });
+      if (error) throw error;
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Failed to add chapter" };
+    }
+  },
+
+  /**
+   * Update a syllabus chapter
+   */
+  async updateSyllabusChapter(
+    chapterId: string,
+    updates: Partial<{
+      course_name: string;
+      subject: string;
+      chapter_no: number;
+      title: string;
+      total_estimated_hours: number;
+    }>
+  ): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: "Database not configured" };
+    }
+    try {
+      const { error } = await supabase
+        .from("syllabus_chapters")
+        .update(updates)
+        .eq("id", chapterId);
+      if (error) throw error;
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Failed to update chapter" };
+    }
+  },
+
+  /**
+   * Delete a syllabus chapter (cascades topics)
+   */
+  async deleteSyllabusChapter(chapterId: string): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: "Database not configured" };
+    }
+    try {
+      await supabase.from("syllabus_topics").delete().eq("chapter_id", chapterId);
+      const { error } = await supabase.from("syllabus_chapters").delete().eq("id", chapterId);
+      if (error) throw error;
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Failed to delete chapter" };
+    }
+  },
+
+  /**
+   * Create a topic inside a syllabus chapter
+   */
+  async createSyllabusTopic(payload: {
+    chapter_id: string;
+    topic_no: number;
+    title: string;
+    description?: string;
+  }): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: "Database not configured" };
+    }
+    try {
+      const { error } = await supabase.from("syllabus_topics").insert({
+        chapter_id: payload.chapter_id,
+        topic_no: Number(payload.topic_no) || 1,
+        title: payload.title.trim(),
+        description: payload.description?.trim() || null,
+      });
+      if (error) throw error;
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Failed to add topic" };
+    }
+  },
+
+  /**
+   * Delete a syllabus topic
+   */
+  async deleteSyllabusTopic(topicId: string): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: "Database not configured" };
+    }
+    try {
+      const { error } = await supabase.from("syllabus_topics").delete().eq("id", topicId);
+      if (error) throw error;
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Failed to delete topic" };
     }
   },
 

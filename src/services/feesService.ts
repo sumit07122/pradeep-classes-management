@@ -69,6 +69,8 @@ export const feesService = {
 
       if (filters?.startDate) {
         queryBuilder = queryBuilder.gte("created_at", filters.startDate);
+      } else {
+        queryBuilder = queryBuilder.gte("created_at", "2026-12-01T00:00:00Z");
       }
 
       if (filters?.endDate) {
@@ -152,7 +154,8 @@ export const feesService = {
     try {
       const { data, error } = await supabase
         .from("fee_records")
-        .select("amount, paid_amount, discount_amount, status, due_date, student_id");
+        .select("amount, paid_amount, discount_amount, status, due_date, student_id")
+        .gte("created_at", "2026-12-01T00:00:00Z");
 
       if (error || !data) return zeroSummary;
 

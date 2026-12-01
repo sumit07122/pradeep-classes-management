@@ -699,18 +699,18 @@ export const whatsappAutomationService = {
       const today = new Date();
       const monthDay = `${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`; // e.g. "11-28"
 
-      // Fetch enrolled students with dob populated
+      // Fetch enrolled students with date_of_birth populated
       const { data: students, error } = await supabase
         .from("students")
-        .select("id, full_name, admission_no, phone, parent_phone, dob")
-        .not("dob", "is", null);
+        .select("id, full_name, admission_no, phone, parent_phone, date_of_birth")
+        .not("date_of_birth", "is", null);
 
       if (error) throw error;
 
       // Filter for birthdays today (matching MM-DD)
-      const birthdayStudents = (students || []).filter((s) => {
-        if (!s.dob) return false;
-        return s.dob.endsWith(monthDay);
+      const birthdayStudents = (students || []).filter((s: any) => {
+        if (!s.date_of_birth) return false;
+        return String(s.date_of_birth).slice(0, 10).endsWith(monthDay);
       });
 
       if (birthdayStudents.length === 0) {
@@ -723,9 +723,21 @@ export const whatsappAutomationService = {
       }
 
       const { data: settings } = await whatsappService.getSettings();
-      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.api_token);
-      const queueStatus = "pending";
+      const isLive = Boolean(
+        settings?.is_enabled &&
+        settings?.phone_number_id &&
+        (settings?.api_token || settings?.access_token)
+      );
+      if (!isLive) {
+        return {
+          automationName: "Automated Student Birthday Wishes",
+          processedCount: birthdayStudents.length,
+          queuedCount: 0,
+          details: `Found ${birthdayStudents.length} birthday(s) today, but WhatsApp Cloud API is not connected yet. Connect it in Settings → WhatsApp Cloud API Integration to send wishes.`,
+        };
+      }
 
+      const queueStatus = "pending";
       const rows: any[] = [];
       const thisYear = today.getFullYear().toString();
 
@@ -737,8 +749,9 @@ export const whatsappAutomationService = {
         );
         if (alreadySent) continue;
 
-        const rawPhone = student.phone || student.parent_phone || "0000000000";
+        const rawPhone = (student.phone || student.parent_phone || "").trim();
         const cleanPhone = rawPhone.replace(/\D/g, "");
+        if (cleanPhone.length < 10) continue;
         const formattedPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
 
         const body = `🎉 Happy Birthday to our dear student ${student.full_name}! May you achieve great success and excellence in your studies. Wishing you a wonderful year ahead from the entire Pradeep Classes Faculty & Management Team! 🎂✨`;
@@ -758,7 +771,7 @@ export const whatsappAutomationService = {
           status: queueStatus,
           attempts: 0,
           max_attempts: 3,
-          error_message: isLive ? null : "Simulated in test mode (WhatsApp credentials not set).",
+          error_message: null,
         });
       }
 
@@ -767,6 +780,9 @@ export const whatsappAutomationService = {
         const insRes = await this.insertQueueRows(rows);
         if (insRes.error) throw new Error(insRes.error);
         queuedCount = insRes.count;
+        if (queuedCount > 0) {
+          await whatsappService.dispatchQueue().catch(() => {});
+        }
       }
 
       return {

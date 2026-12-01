@@ -42,7 +42,10 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
   // Personal Profile State
   const [fullName, setFullName] = useState(user?.full_name || "");
   const [phone, setPhone] = useState(user?.phone || "");
+  const [studentEmail, setStudentEmail] = useState("");
+  const [studentDob, setStudentDob] = useState("");
   const [linkedDetails, setLinkedDetails] = useState<any | null>(null);
+  const [isCleaningPreDec1, setIsCleaningPreDec1] = useState(false);
 
   // Security / Password State
   const [newPassword, setNewPassword] = useState("");
@@ -78,7 +81,11 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
             .select("*, batches(name, course_name)")
             .eq("profile_id", user.id)
             .maybeSingle();
-          if (sData) setLinkedDetails(sData);
+          if (sData) {
+            setLinkedDetails(sData);
+            setStudentEmail(sData.email || "");
+            setStudentDob(sData.date_of_birth ? String(sData.date_of_birth).slice(0, 10) : "");
+          }
         } else if (role === "teacher" && supabase) {
           const { data: tData } = await supabase
             .from("teachers")
@@ -113,20 +120,59 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
     setSuccessNotice(null);
 
     try {
-      const { error } = await supabase
-        .from("profiles")
-        .update({
-          full_name: fullName.trim(),
-          phone: phone.trim() || null,
-        })
-        .eq("id", user.id);
+      if (role === "student") {
+        const { error: rpcErr } = await supabase.rpc("update_own_student_profile", {
+          p_email: studentEmail.trim(),
+          p_date_of_birth: studentDob || null,
+        });
+        if (rpcErr) throw rpcErr;
+        setLinkedDetails((prev: any) =>
+          prev ? { ...prev, email: studentEmail.trim(), date_of_birth: studentDob || null } : prev
+        );
+        setSuccessNotice("Student email & birthday saved successfully! Birthday wishes will trigger automatically once WhatsApp is connected.");
+      } else {
+        const { error } = await supabase
+          .from("profiles")
+          .update({
+            full_name: fullName.trim(),
+            phone: phone.trim() || null,
+          })
+          .eq("id", user.id);
 
-      if (error) throw error;
-      setSuccessNotice("Personal profile details updated successfully!");
+        if (error) throw error;
+        setSuccessNotice("Personal profile details updated successfully!");
+      }
     } catch (err: any) {
       setErrorNotice(err.message || "Failed to update profile.");
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleCleanPreDec1Data = async () => {
+    if (!supabase) return;
+    if (
+      !window.confirm(
+        "Permanently delete pre-Dec 1 test/older invoices, November payroll drafts, old announcements, and queued WhatsApp items? Students, teachers, batches, timetable, and login accounts will NOT be touched."
+      )
+    ) {
+      return;
+    }
+    setIsCleaningPreDec1(true);
+    setErrorNotice(null);
+    setSuccessNotice(null);
+    try {
+      await Promise.all([
+        supabase.from("whatsapp_message_queue").delete().neq("id", "00000000-0000-0000-0000-000000000000"),
+        supabase.from("fee_records").delete().lt("created_at", "2026-12-01T00:00:00Z"),
+        supabase.from("teacher_payrolls").delete().lt("payroll_month", "2026-12"),
+        supabase.from("announcements").delete().lt("created_at", "2026-12-01T00:00:00Z"),
+      ]);
+      setSuccessNotice("Cleaned all pre-Dec 1 records and cleared the WhatsApp queue. Fresh start from 1 Dec 2026!");
+    } catch (err: any) {
+      setErrorNotice(err.message || "Failed to clean pre-Dec 1 records.");
+    } finally {
+      setIsCleaningPreDec1(false);
     }
   };
 
@@ -409,12 +455,29 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
             </div>
 
             {role === "student" && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 flex items-center gap-2">
-                <ShieldAlert size={16} className="text-amber-600 shrink-0" />
-                <span>
-                  <strong>Student Identity Protected:</strong> Your registered name, admission records, and phone contact are permanently locked. Please contact the institute admin for any official corrections.
-                </span>
-              </div>
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                  <Input
+                    label="Student Email Address"
+                    type="email"
+                    placeholder="e.g. student@example.com"
+                    value={studentEmail}
+                    onChange={(e) => setStudentEmail(e.target.value)}
+                  />
+                  <Input
+                    label="Date of Birth (Birthday)"
+                    type="date"
+                    value={studentDob}
+                    onChange={(e) => setStudentDob(e.target.value)}
+                  />
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 flex items-center gap-2">
+                  <ShieldAlert size={16} className="text-amber-600 shrink-0" />
+                  <span>
+                    <strong>Core Identity Locked:</strong> Your registered name, admission number, and primary phone are locked by admin. You can update your <b>Email</b> and <b>Birthday</b> here anytime.
+                  </span>
+                </div>
+              </>
             )}
 
             {/* If Student: Show Academic Info */}
@@ -476,10 +539,9 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
                 type="submit"
                 variant="primary"
                 isLoading={isSaving}
-                disabled={role === "student"}
                 icon={<Save size={16} />}
               >
-                Save Profile Details
+                {role === "student" ? "Save Email & Birthday" : "Save Profile Details"}
               </Button>
             </div>
           </form>
@@ -693,7 +755,18 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
             </div>
           </div>
 
-          <div className="flex justify-end pt-4 border-t border-slate-100">
+          <div className="flex justify-between items-center pt-4 border-t border-slate-100 gap-3 flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              isLoading={isCleaningPreDec1}
+              onClick={handleCleanPreDec1Data}
+              className="border-rose-200 text-rose-700 hover:bg-rose-50"
+            >
+              Clean Pre-Dec 1 Records &amp; Queue
+            </Button>
+
             <Button
               type="submit"
               variant="primary"
@@ -715,17 +788,16 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
               <p className="text-xs text-slate-500">Official business messaging credentials and asynchronous dispatch settings.</p>
             </div>
             <Badge variant={whatsappSettings.test_mode ? "amber" : "green"} size="lg">
-              {whatsappSettings.test_mode ? "Test Mode (Safe Sandbox)" : "Production Live"}
+              {whatsappSettings.test_mode ? "Not Connected (API Key Needed)" : "Production Live"}
             </Badge>
           </div>
 
           <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900 flex items-start gap-2.5">
             <Info size={16} className="text-blue-700 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <strong>Asynchronous Reliable Queue Architecture:</strong>
+              <strong>Meta WhatsApp Cloud API Queue:</strong>
               <p className="leading-relaxed">
-                When attendance is marked, messages are stored in <code>whatsapp_message_queue</code>.
-                In <b>Test Mode</b>, messages are marked as <code>skipped_test_mode</code> without making external HTTP calls, allowing full testing of attendance workflows without live API keys.
+                Attendance alerts, fee receipts, reminders, and birthday wishes are stored in <code>whatsapp_message_queue</code> and sent once your Meta Cloud API credentials are connected and enabled below.
               </p>
             </div>
           </div>

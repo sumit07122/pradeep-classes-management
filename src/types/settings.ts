@@ -1,3 +1,9 @@
+export interface TimetableSlotConfig {
+  start: string;
+  end: string;
+  label: string;
+}
+
 export interface GradeThreshold {
   grade: string;
   min: number;
@@ -24,6 +30,8 @@ export interface InstituteSettings {
   invoice_prefix?: string | null;
   terms_and_conditions?: string | null;
   timezone: string;
+  sunday_holiday?: boolean;
+  timetable_slots?: TimetableSlotConfig[];
   meta?: Record<string, any>;
   created_at: string;
   updated_at: string;

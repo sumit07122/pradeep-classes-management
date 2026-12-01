@@ -29,7 +29,7 @@ export const batchesService = {
             teachers ( id, full_name, subject )
           )
         `)
-        .order("created_at", { ascending: false });
+        .order("name", { ascending: true });
 
       if (error) {
         return { data: [], error: error.message, isDemo: false };

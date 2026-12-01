@@ -1,8 +1,13 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Menu, CalendarDays, Bell, LogOut } from "lucide-react";
 import type { UserRole } from "../../types";
 import { NotificationDrawer } from "./NotificationDrawer";
 import { PWAInstallPrompt } from "../common/PWAInstallPrompt";
+import { useAuth } from "../../hooks/useAuth";
+import {
+  notificationService,
+  getReadNotificationIds,
+} from "../../services/notificationService";
 
 export interface TopbarProps {
   onOpenMobileNav: () => void;
@@ -23,7 +28,23 @@ export const Topbar: React.FC<TopbarProps> = ({
   userName = "Administrator",
   onSignOut,
 }) => {
+  const { user } = useAuth();
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const refreshBadge = async () => {
+      const items = await notificationService.fetchForRole(userRole, user?.id);
+      if (!active) return;
+      const read = getReadNotificationIds(userRole);
+      setUnreadCount(items.filter((i) => !read.includes(i.id)).length);
+    };
+    refreshBadge();
+    return () => {
+      active = false;
+    };
+  }, [userRole, user?.id]);
 
   const todayFormatted = new Intl.DateTimeFormat("en-IN", {
     weekday: "long",
@@ -66,19 +87,24 @@ export const Topbar: React.FC<TopbarProps> = ({
         </div>
 
         <button
-          className="icon-button notification"
+          className="icon-button notification relative"
           aria-label="Notifications"
           onClick={() => setIsNotificationsOpen(true)}
           title="Open Notifications & Announcements"
         >
           <Bell size={18} />
-          <i />
+          {unreadCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-extrabold flex items-center justify-center leading-none border border-white tabular-nums">
+              {unreadCount > 9 ? "9+" : unreadCount}
+            </span>
+          )}
         </button>
 
         <NotificationDrawer
           isOpen={isNotificationsOpen}
           onClose={() => setIsNotificationsOpen(false)}
           userRole={userRole}
+          onUnreadCountChange={setUnreadCount}
         />
 
         <div className="flex items-center gap-2 pl-2 border-l border-slate-200">

@@ -303,67 +303,6 @@ export const Login: React.FC = () => {
               Sign in securely
             </Button>
           </form>
-
-          {/* Quick Demo Switcher Chips */}
-          <div className="mt-5 pt-4 border-t border-slate-100">
-            <div className="flex items-center justify-between text-[11px] mb-2">
-              <span className="font-bold text-slate-500">Quick fill credentials:</span>
-              <span className="text-[10px] text-slate-400">Default: PRADEEPCLASSES</span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveRoleTab("student");
-                  setEmail("PC-2025-0001");
-                  setPassword("PRADEEPCLASSES");
-                }}
-                className="p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-left transition flex items-center gap-1.5"
-              >
-                <User size={13} className="text-blue-600 shrink-0" />
-                <span className="truncate">Student (Aarohi)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveRoleTab("teacher");
-                  setEmail("Umashankar Sir");
-                  setPassword("PRADEEPCLASSES");
-                }}
-                className="p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-left transition flex items-center gap-1.5"
-              >
-                <GraduationCap size={13} className="text-purple-600 shrink-0" />
-                <span className="truncate">Teacher (Umashankar)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveRoleTab("finance");
-                  setEmail("finance@pradeepclasses.in");
-                  setPassword("PRADEEPCLASSES");
-                }}
-                className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-left transition flex items-center gap-1.5"
-              >
-                <Receipt size={13} className="text-amber-600 shrink-0" />
-                <span className="truncate">Finance / Cashier</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveRoleTab("management");
-                  setEmail("admin@pradeepclasses.in");
-                  setPassword("PRADEEPCLASSES");
-                }}
-                className="p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-left transition flex items-center gap-1.5"
-              >
-                <ShieldCheck size={13} className="text-emerald-600 shrink-0" />
-                <span className="truncate">Admin / Owner</span>
-              </button>
-            </div>
-          </div>
         </div>
 
         {/* Forgot Password Assistance Modal */}

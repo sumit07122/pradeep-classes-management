@@ -227,13 +227,13 @@ export const Announcements: React.FC = () => {
   const [isClearingQueue, setIsClearingQueue] = useState(false);
 
   const handleClearPendingQueue = async () => {
-    if (!window.confirm(`Clear ALL pending messages from the WhatsApp queue? This cannot be undone.`)) return;
+    if (!window.confirm(`Clear ALL messages from the WhatsApp dispatch queue? This cannot be undone.`)) return;
     setIsClearingQueue(true);
     setErrorNotice(null);
     const res = await whatsappService.clearPendingQueue();
     setIsClearingQueue(false);
     if (res.success) {
-      setSuccessNotice(`✅ Cleared ${res.cleared} pending message(s) from the queue.`);
+      setSuccessNotice(`Cleared ${res.cleared} message(s) from the WhatsApp queue.`);
       loadData();
     } else {
       setErrorNotice(res.error || "Failed to clear queue.");
@@ -393,7 +393,7 @@ export const Announcements: React.FC = () => {
                     onClick={handleClearPendingQueue}
                     className="!text-red-600 !border-red-300 hover:!bg-red-50"
                   >
-                    Clear Pending
+                    Clear All Queue
                   </Button>
                 </>
               )}
@@ -555,7 +555,7 @@ export const Announcements: React.FC = () => {
             ))
           )}
         </div>
-      ) : (
+      ) : activeTab === "whatsapp_queue" ? (
         /* WhatsApp Queue Table */
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
@@ -677,7 +677,7 @@ export const Announcements: React.FC = () => {
             </table>
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* TAB 3: Automations Suite */}
       {activeTab === "automations" && (

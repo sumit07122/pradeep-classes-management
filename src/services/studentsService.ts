@@ -58,7 +58,9 @@ export const studentsService = {
         query = query.eq("status", dbStatus);
       }
 
-      query = query.order("created_at", { ascending: false });
+      query = query
+        .order("admission_no", { ascending: true })
+        .order("full_name", { ascending: true });
 
       if (params?.page && params?.pageSize) {
         const from = (params.page - 1) * params.pageSize;

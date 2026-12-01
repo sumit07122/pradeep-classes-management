@@ -42,6 +42,16 @@ export const settingsService = {
         invoice_prefix: data.invoice_prefix || "INV",
         terms_and_conditions: data.terms_and_conditions || "",
         timezone: data.timezone || "Asia/Kolkata",
+        sunday_holiday: data.sunday_holiday ?? true,
+        timetable_slots: Array.isArray(data.timetable_slots)
+          ? data.timetable_slots
+          : [
+              { start: "09:00", end: "10:30", label: "09:00 AM - 10:30 AM" },
+              { start: "11:00", end: "12:30", label: "11:00 AM - 12:30 PM" },
+              { start: "14:00", end: "15:30", label: "02:00 PM - 03:30 PM" },
+              { start: "16:00", end: "17:30", label: "04:00 PM - 05:30 PM" },
+              { start: "18:00", end: "19:30", label: "06:00 PM - 07:30 PM" },
+            ],
         created_at: data.created_at,
         updated_at: data.updated_at,
       };
@@ -88,6 +98,10 @@ export const settingsService = {
       }
       if (updates.currency_symbol !== undefined) payload.currency_symbol = updates.currency_symbol;
       if (updates.receipt_prefix !== undefined) payload.receipt_prefix = updates.receipt_prefix;
+      if (updates.invoice_prefix !== undefined) payload.invoice_prefix = updates.invoice_prefix;
+      if (updates.terms_and_conditions !== undefined) payload.terms_and_conditions = updates.terms_and_conditions;
+      if (updates.sunday_holiday !== undefined) payload.sunday_holiday = updates.sunday_holiday;
+      if (updates.timetable_slots !== undefined) payload.timetable_slots = updates.timetable_slots;
       if (updates.invoice_prefix !== undefined) payload.invoice_prefix = updates.invoice_prefix;
       if (updates.terms_and_conditions !== undefined) payload.terms_and_conditions = updates.terms_and_conditions;
 

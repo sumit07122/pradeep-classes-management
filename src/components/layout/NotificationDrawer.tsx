@@ -1,52 +1,56 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
+import { Bell, X, CheckCircle2, ExternalLink, Info } from "lucide-react";
+import { useAuth } from "../../hooks/useAuth";
 import {
-  Bell,
-  X,
-  CheckCircle2,
-  ExternalLink,
-} from "lucide-react";
-import { supabase, isSupabaseConfigured } from "../../lib/supabase";
+  notificationService,
+  getReadNotificationIds,
+  saveReadNotificationIds,
+  ROLE_NOTIFICATION_GUIDE,
+  type AppNotificationItem,
+} from "../../services/notificationService";
 import type { UserRole } from "../../types";
-
-interface NotificationItem {
-  id: string;
-  type: "announcement" | "fee_alert" | "attendance_alert" | "system";
-  title: string;
-  message: string;
-  created_at: string;
-  priority?: string;
-  link?: string;
-}
 
 interface NotificationDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   userRole: UserRole;
+  onUnreadCountChange?: (count: number) => void;
 }
 
 export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
   isOpen,
   onClose,
   userRole,
+  onUnreadCountChange,
 }) => {
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const { user } = useAuth();
+  const [notifications, setNotifications] = useState<AppNotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [readIds, setReadIds] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("pc_read_notifications") || "[]");
-    } catch {
-      return [];
-    }
-  });
+  const [filterTab, setFilterTab] = useState<"all" | "unread">("all");
+  const [showGuide, setShowGuide] = useState(false);
+  const [readIds, setReadIds] = useState<string[]>(() => getReadNotificationIds(userRole));
 
   const drawerRef = useRef<HTMLDivElement>(null);
+
+  const loadNotifications = async () => {
+    setLoading(true);
+    try {
+      const items = await notificationService.fetchForRole(userRole, user?.id);
+      setNotifications(items);
+      const currentReads = getReadNotificationIds(userRole);
+      setReadIds(currentReads);
+      onUnreadCountChange?.(items.filter((n) => !currentReads.includes(n.id)).length);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
       loadNotifications();
     }
-  }, [isOpen]);
+  }, [isOpen, userRole, user?.id]);
 
   // Click outside to close
   useEffect(() => {
@@ -63,87 +67,30 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
     };
   }, [isOpen, onClose]);
 
-  const loadNotifications = async () => {
-    if (!isSupabaseConfigured || !supabase) return;
-    setLoading(true);
-
-    try {
-      const items: NotificationItem[] = [];
-
-      // 1. Fetch institute broadcast announcements
-      const { data: annData } = await supabase
-        .from("announcements")
-        .select("id, title, message, priority, target_audience, created_at")
-        .order("created_at", { ascending: false })
-        .limit(10);
-
-      (annData || []).forEach((a) => {
-        items.push({
-          id: a.id,
-          type: "announcement",
-          title: a.title,
-          message: a.message,
-          created_at: a.created_at,
-          priority: a.priority,
-          link: userRole === "student" ? "/portal" : "/announcements",
-        });
-      });
-
-      // 2. If management role, check for system alerts (pending WhatsApp, defaulters)
-      if (userRole === "owner" || userRole === "admin" || userRole === "super_admin") {
-        const [{ count: failedQueueCount }, { count: pendingFeeCount }] = await Promise.all([
-          supabase
-            .from("whatsapp_message_queue")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "failed"),
-          supabase
-            .from("fee_records")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "overdue"),
-        ]);
-
-        if (failedQueueCount && failedQueueCount > 0) {
-          items.push({
-            id: "system-whatsapp-failed",
-            type: "system",
-            title: "WhatsApp Dispatch Alert",
-            message: `${failedQueueCount} notification(s) failed delivery and need retry.`,
-            created_at: new Date().toISOString(),
-            priority: "high",
-            link: "/announcements",
-          });
-        }
-
-        if (pendingFeeCount && pendingFeeCount > 0) {
-          items.push({
-            id: "system-fees-overdue",
-            type: "fee_alert",
-            title: "Overdue Fee Invoices",
-            message: `${pendingFeeCount} student invoice(s) are overdue for payment.`,
-            created_at: new Date().toISOString(),
-            priority: "urgent",
-            link: "/fees",
-          });
-        }
-      }
-
-      setNotifications(items);
-    } catch (err) {
-      console.error("Error loading notifications:", err);
-    } finally {
-      setLoading(false);
-    }
+  const markOneAsRead = (id: string) => {
+    if (readIds.includes(id)) return;
+    const next = [...readIds, id];
+    setReadIds(next);
+    saveReadNotificationIds(userRole, next);
+    onUnreadCountChange?.(notifications.filter((n) => !next.includes(n.id)).length);
   };
 
   const markAllAsRead = () => {
-    const allIds = notifications.map((n) => n.id);
+    const allIds = Array.from(new Set([...readIds, ...notifications.map((n) => n.id)]));
     setReadIds(allIds);
-    localStorage.setItem("pc_read_notifications", JSON.stringify(allIds));
+    saveReadNotificationIds(userRole, allIds);
+    onUnreadCountChange?.(0);
   };
 
   if (!isOpen) return null;
 
   const unreadCount = notifications.filter((n) => !readIds.includes(n.id)).length;
+  const displayed =
+    filterTab === "unread"
+      ? notifications.filter((n) => !readIds.includes(n.id))
+      : notifications;
+
+  const roleAlerts = ROLE_NOTIFICATION_GUIDE[userRole] || ROLE_NOTIFICATION_GUIDE.student;
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/30 backdrop-blur-xs flex justify-end">
@@ -158,9 +105,9 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
               <Bell size={16} />
             </div>
             <div>
-              <h3 className="font-bold text-slate-800 text-sm">Notifications & Alerts</h3>
+              <h3 className="font-bold text-slate-800 text-sm">Notifications &amp; Alerts</h3>
               <p className="text-[11px] text-slate-500">
-                {unreadCount > 0 ? `${unreadCount} unread notices` : "All caught up"}
+                {unreadCount > 0 ? `${unreadCount} unread alert(s)` : "All caught up"}
               </p>
             </div>
           </div>
@@ -170,9 +117,9 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
               <button
                 type="button"
                 onClick={markAllAsRead}
-                className="text-[11px] font-bold text-[#16466f] hover:underline px-2 py-1"
+                className="text-[11px] font-bold text-[#16466f] hover:underline px-2 py-1 cursor-pointer"
               >
-                Mark Read
+                Mark All Read
               </button>
             )}
             <button
@@ -186,62 +133,110 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
           </div>
         </div>
 
+        {/* Filter Bar + Role Guide Toggle */}
+        <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between bg-white text-xs">
+          <div className="flex rounded-lg bg-slate-100 p-0.5 font-semibold">
+            <button
+              type="button"
+              onClick={() => setFilterTab("all")}
+              className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                filterTab === "all" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
+              }`}
+            >
+              All ({notifications.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterTab("unread")}
+              className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                filterTab === "unread" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
+              }`}
+            >
+              Unread ({unreadCount})
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowGuide((prev) => !prev)}
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#16466f] hover:underline cursor-pointer"
+          >
+            <Info size={12} />
+            What I receive
+          </button>
+        </div>
+
+        {showGuide && (
+          <div className="mx-3 mt-3 p-3 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-950 space-y-1">
+            <div className="font-bold uppercase tracking-wider text-[10px] text-blue-800">
+              Alerts enabled for {userRole.replace("_", " ")}:
+            </div>
+            <ul className="list-disc pl-4 space-y-0.5">
+              {roleAlerts.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* List Content */}
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
           {loading ? (
-            <div className="py-12 text-center text-xs text-slate-400">
-              Loading notices...
-            </div>
-          ) : notifications.length === 0 ? (
-            <div className="py-16 text-center text-xs text-slate-400 italic">
+            <div className="py-12 text-center text-xs text-slate-400">Loading notifications...</div>
+          ) : displayed.length === 0 ? (
+            <div className="py-16 text-center text-xs text-slate-400">
               <CheckCircle2 size={32} className="mx-auto text-emerald-400 mb-2 opacity-80" />
-              <p className="font-semibold text-slate-700">No new notifications</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                All broadcast messages and alerts will appear here.
+              <p className="font-semibold text-slate-700">No notifications right now</p>
+              <p className="text-[11px] text-slate-400 mt-1 px-4">
+                Broadcasts, fee alerts, class diaries, study materials, and exam updates from Dec 1 onward appear here.
               </p>
             </div>
           ) : (
-            notifications.map((item) => {
+            displayed.map((item) => {
               const isRead = readIds.includes(item.id);
               return (
                 <div
                   key={item.id}
-                  className={`p-3 rounded-xl border text-xs transition relative ${
+                  onClick={() => markOneAsRead(item.id)}
+                  className={`p-3 rounded-xl border text-xs transition relative cursor-pointer ${
                     isRead
-                      ? "bg-slate-50/50 border-slate-200/70 opacity-80"
+                      ? "bg-slate-50/50 border-slate-200/70 opacity-75"
                       : "bg-white border-[#16466f]/30 shadow-xs"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <span
-                      className={`text-[10px] font-extrabold uppercase px-1.5 py-0.2 rounded ${
+                      className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
                         item.priority === "urgent"
                           ? "bg-rose-100 text-rose-700"
-                          : item.type === "fee_alert"
-                          ? "bg-amber-100 text-amber-700"
+                          : item.type === "fee_alert" || item.type === "payroll"
+                          ? "bg-amber-100 text-amber-800"
+                          : item.type === "diary"
+                          ? "bg-emerald-100 text-emerald-800"
                           : "bg-blue-100 text-[#16466f]"
                       }`}
                     >
                       {item.type.replace("_", " ")}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-mono">
-                      {new Date(item.created_at).toLocaleDateString()}
+                    <span className="text-[10px] text-slate-400 tabular-nums">
+                      {new Date(item.created_at).toLocaleDateString("en-IN")}
                     </span>
                   </div>
 
                   <h4 className="font-bold text-slate-900 text-xs mt-1">{item.title}</h4>
-                  <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
-                    {item.message}
-                  </p>
+                  <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">{item.message}</p>
 
                   {item.link && (
                     <div className="mt-2.5 pt-2 border-t border-slate-100 flex justify-end">
                       <Link
                         to={item.link}
-                        onClick={onClose}
+                        onClick={() => {
+                          markOneAsRead(item.id);
+                          onClose();
+                        }}
                         className="inline-flex items-center gap-1 text-[11px] font-bold text-[#16466f] hover:underline"
                       >
-                        View Details <ExternalLink size={11} />
+                        Open <ExternalLink size={11} />
                       </Link>
                     </div>
                   )}
@@ -253,14 +248,16 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
 
         {/* Footer */}
         <div className="p-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-[11px] text-slate-500">
-          <span>Pradeep Classes Notification Center</span>
-          <Link
-            to={userRole === "student" ? "/portal" : "/announcements"}
-            onClick={onClose}
-            className="font-bold text-[#16466f] hover:underline"
-          >
-            All Broadcasts →
-          </Link>
+          <span>Notification Center</span>
+          {userRole !== "accountant" && (
+            <Link
+              to={userRole === "student" ? "/portal" : "/announcements"}
+              onClick={onClose}
+              className="font-bold text-[#16466f] hover:underline"
+            >
+              All Broadcasts →
+            </Link>
+          )}
         </div>
       </div>
     </div>

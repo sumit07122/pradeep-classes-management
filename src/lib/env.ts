@@ -15,10 +15,8 @@ export const env = {
   isDev: Boolean(meta.DEV),
   isProd: Boolean(meta.PROD),
   mode: (meta.MODE as string) || "development",
-  // Dev role switching is STRICTLY prohibited in production builds
-  enableDevRoleSwitch:
-    Boolean(meta.DEV) &&
-    meta.VITE_ENABLE_DEV_ROLE_SWITCH !== "false",
+  // Dev role switching sandbox disabled across all environments
+  enableDevRoleSwitch: false,
 };
 
 export const isSupabaseConfigured: boolean = Boolean(
