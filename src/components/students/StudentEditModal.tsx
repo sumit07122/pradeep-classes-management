@@ -10,7 +10,37 @@ interface StudentEditModalProps {
   onSuccess: (updated: Student) => void;
 }
 
-const CLASSES = ["Class 12", "Class 11", "Class 10", "Class 9", "Dropper / Repeaters"];
+const CLASSES = [
+  "Nursery",
+  "LKG",
+  "UKG",
+  "1st",
+  "2nd",
+  "3rd",
+  "4th",
+  "5th",
+  "6th",
+  "7th",
+  "8th",
+  "9th",
+  "10th",
+  "11th",
+  "12th",
+  "Dropper / Repeaters",
+];
+
+function normalizeOrdinalClass(val?: string): string {
+  const raw = (val || "").trim();
+  if (!raw) return CLASSES[0];
+  if (CLASSES.includes(raw)) return raw;
+  const m = raw.match(/^class\s*(\d{1,2})$/i) || raw.match(/^(\d{1,2})$/);
+  if (m) {
+    const n = Number(m[1]);
+    const suffix = n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th";
+    return `${n}${suffix}`;
+  }
+  return raw;
+}
 
 export const StudentEditModal: React.FC<StudentEditModalProps> = ({
   isOpen,
@@ -46,7 +76,7 @@ export const StudentEditModal: React.FC<StudentEditModalProps> = ({
       setGender(student.gender || "male");
       setAddress(student.address || "");
       setCity(student.city || "Mathura");
-      setClassName(student.class_name);
+      setClassName(normalizeOrdinalClass(student.class_name));
       setParentName(student.parent_name || "");
       setParentPhone(student.parent_phone || "");
       setParentRelation(student.parent_relation || "Father");
