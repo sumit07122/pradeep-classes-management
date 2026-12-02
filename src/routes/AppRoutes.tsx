@@ -230,7 +230,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/settings"
         element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant", "teacher", "student"]}>
             {wrapWithShell("Settings & Profile", <Settings />)}
           </ProtectedRoute>
         }
@@ -254,6 +254,8 @@ export const AppRoutes: React.FC = () => {
             to={
               role === "student"
                 ? "/portal"
+                : role === "accountant"
+                ? "/finance"
                 : role === "super_admin"
                 ? "/platform"
                 : "/dashboard"

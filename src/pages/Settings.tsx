@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Users,
   Database,
+  Activity,
   X,
 } from "lucide-react";
 import { Button, Input, Badge, LoadingSpinner, AlertNotice } from "../components/common";
@@ -20,6 +21,7 @@ import { supabase } from "../lib/supabase";
 import type { InstituteSettings, WhatsAppSettings } from "../types/settings";
 import { UserManagementTab } from "../components/users/UserManagementTab";
 import { BackupAndRecoveryTab } from "../components/settings/BackupAndRecoveryTab";
+import { OwnerActivityLogTab } from "../components/settings/OwnerActivityLogTab";
 
 export const Settings: React.FC<{ initialLoading?: boolean }> = ({
   initialLoading = true,
@@ -32,9 +34,9 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
     ["super_admin", "owner", "admin"].includes(role || "")
   );
 
-  const [activeTab, setActiveTab] = useState<"my-profile" | "profile" | "whatsapp" | "users" | "backup">(
-    "my-profile"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "my-profile" | "profile" | "whatsapp" | "users" | "activity" | "backup"
+  >("my-profile");
 
   const [instituteSettings, setInstituteSettings] = useState<InstituteSettings | null>(null);
   const [whatsappSettings, setWhatsappSettings] = useState<WhatsAppSettings | null>(null);
@@ -153,7 +155,7 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
     if (!supabase) return;
     if (
       !window.confirm(
-        "Permanently delete pre-Dec 1 test/older invoices, November payroll drafts, old announcements, and queued WhatsApp items? Students, teachers, batches, timetable, and login accounts will NOT be touched."
+        "Permanently delete pre-launch data before 2 Dec 2026 (November invoices, November payroll drafts, old announcements, and queued WhatsApp items)? Students, teachers, batches, timetable, login accounts, and manually recorded historical fee entries will NOT be touched."
       )
     ) {
       return;
@@ -162,15 +164,26 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
     setErrorNotice(null);
     setSuccessNotice(null);
     try {
-      await Promise.all([
-        supabase.from("whatsapp_message_queue").delete().neq("id", "00000000-0000-0000-0000-000000000000"),
-        supabase.from("fee_records").delete().lt("created_at", "2026-12-01T00:00:00Z"),
+      const results = await Promise.all([
+        supabase
+          .from("whatsapp_message_queue")
+          .delete()
+          .neq("id", "00000000-0000-0000-0000-000000000000"),
+        supabase
+          .from("fee_records")
+          .delete()
+          .lt("created_at", "2026-12-02T00:00:00Z")
+          .eq("is_historical", false),
         supabase.from("teacher_payrolls").delete().lt("payroll_month", "2026-12"),
-        supabase.from("announcements").delete().lt("created_at", "2026-12-01T00:00:00Z"),
+        supabase.from("announcements").delete().lt("created_at", "2026-12-02T00:00:00Z"),
       ]);
-      setSuccessNotice("Cleaned all pre-Dec 1 records and cleared the WhatsApp queue. Fresh start from 1 Dec 2026!");
+      const firstErr = results.find((r) => r.error)?.error;
+      if (firstErr) throw firstErr;
+      setSuccessNotice(
+        "Cleaned all pre-Dec 2 records and cleared the WhatsApp queue. Fresh start from 2 Dec 2026!"
+      );
     } catch (err: any) {
-      setErrorNotice(err.message || "Failed to clean pre-Dec 1 records.");
+      setErrorNotice(err.message || "Failed to clean past records.");
     } finally {
       setIsCleaningPreDec1(false);
     }
@@ -305,7 +318,7 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200">
+      <div className="flex border-b border-slate-200 overflow-x-auto whitespace-nowrap">
         <button
           onClick={() => setActiveTab("my-profile")}
           className={`px-5 py-3 text-sm font-bold border-b-2 transition flex items-center gap-2 ${
@@ -352,6 +365,17 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
             >
               <MessageSquare size={17} />
               WhatsApp Cloud API Integration
+            </button>
+            <button
+              onClick={() => setActiveTab("activity")}
+              className={`px-5 py-3 text-sm font-bold border-b-2 transition flex items-center gap-2 ${
+                activeTab === "activity"
+                  ? "border-[#16466f] text-[#16466f]"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Activity size={17} />
+              Activity & Audit Log
             </button>
             {role === "super_admin" && (
               <button
@@ -408,13 +432,15 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
                     ? "amber"
                     : role === "admin"
                     ? "info"
+                    : role === "accountant"
+                    ? "success"
                     : role === "teacher"
                     ? "warning"
                     : "neutral"
                 }
                 size="md"
               >
-                {role.toUpperCase()}
+                {role === "accountant" ? "FINANCE OFFICER" : role.toUpperCase()}
               </Badge>
             </div>
 
@@ -529,6 +555,30 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
                   <div>
                     <span className="text-slate-400 block text-[10px] uppercase font-bold">Faculty Status</span>
                     <Badge variant="success" size="sm">Active Faculty</Badge>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* If Accountant / Finance Officer: Show Finance Desk Info */}
+            {role === "accountant" && (
+              <div className="bg-emerald-50/70 p-4 rounded-xl border border-emerald-200 text-xs space-y-2">
+                <div className="font-bold text-emerald-950 flex items-center gap-1.5 text-sm mb-1">
+                  <ShieldCheck size={16} className="text-emerald-700" />
+                  Finance &amp; Accounts Officer Access
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-slate-700">
+                  <div>
+                    <span className="text-slate-500 block text-[10px] uppercase font-bold">Assigned Workspace</span>
+                    <b>Finance Desk, Fees, Expenses &amp; Payroll</b>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[10px] uppercase font-bold">Self-Service Permissions</span>
+                    <b>Profile Name, Contact Phone &amp; Password</b>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[10px] uppercase font-bold">Account Status</span>
+                    <Badge variant="success" size="sm">Active Officer</Badge>
                   </div>
                 </div>
               </div>
@@ -764,7 +814,7 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
               onClick={handleCleanPreDec1Data}
               className="border-rose-200 text-rose-700 hover:bg-rose-50"
             >
-              Clean Pre-Dec 1 Records &amp; Queue
+              Clean Past Data (Before Dec 2) &amp; Queue
             </Button>
 
             <Button
@@ -922,7 +972,12 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
         <UserManagementTab />
       )}
 
-      {/* TAB 5: Backup, Crisis Recovery & Clean Handover (Super Admin Platform Only) */}
+      {/* TAB 5: Owner Activity & Audit Log (Owner, Admin, Super Admin) */}
+      {isManagement && activeTab === "activity" && (
+        <OwnerActivityLogTab />
+      )}
+
+      {/* TAB 6: Backup, Crisis Recovery & Clean Handover (Super Admin Platform Only) */}
       {role === "super_admin" && isManagement && activeTab === "backup" && (
         <BackupAndRecoveryTab />
       )}

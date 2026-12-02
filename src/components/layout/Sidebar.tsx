@@ -148,7 +148,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Settings & Profile",
     path: "/settings",
     icon: Settings,
-    roles: ["super_admin", "owner", "admin", "teacher", "student"],
+    roles: ["super_admin", "owner", "admin", "accountant", "teacher", "student"],
   },
 ];
 
@@ -167,9 +167,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside
-      className={`sidebar ${
-        isOpen ? "sidebar-open" : ""
-      } ${isCollapsed ? "sidebar-collapsed" : ""} flex flex-col justify-between overflow-y-auto`}
+      className={`sidebar ${isOpen ? "sidebar-open" : ""
+        } ${isCollapsed ? "sidebar-collapsed" : ""} flex flex-col justify-between overflow-y-auto`}
     >
       <div>
         {/* Brand Header */}
@@ -179,10 +178,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               userRole === "student"
                 ? "/portal"
                 : userRole === "accountant"
-                ? "/finance"
-                : userRole === "super_admin"
-                ? "/platform"
-                : "/dashboard"
+                  ? "/finance"
+                  : userRole === "super_admin"
+                    ? "/platform"
+                    : "/dashboard"
             }
             className="brand hover:opacity-95 transition cursor-pointer flex-1"
           >

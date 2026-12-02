@@ -29,7 +29,7 @@ export const diaryService = {
           teachers ( full_name ),
           class_diaries ( * )
         `)
-        .gte("session_date", "2026-12-01")
+        .gte("session_date", "2026-12-02")
         .order("session_date", { ascending: false });
 
       if (batchId && batchId !== "all") {

@@ -13,7 +13,7 @@ export const announcementsService = {
           priority, target_batch_id, batch_id, created_by, created_at,
           batches:target_batch_id ( name )
         `)
-        .gte("created_at", "2026-12-01T00:00:00Z")
+        .gte("created_at", "2026-12-02T00:00:00Z")
         .order("created_at", { ascending: false });
 
       if (batchId) {

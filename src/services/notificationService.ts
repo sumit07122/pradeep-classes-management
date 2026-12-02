@@ -11,8 +11,8 @@ export interface AppNotificationItem {
   link?: string;
 }
 
-const SESSION_START_ISO = "2026-12-01T00:00:00Z";
-const SESSION_START_DATE = "2026-12-01";
+const SESSION_START_ISO = "2026-12-02T00:00:00Z";
+const SESSION_START_DATE = "2026-12-02";
 const READ_KEY_PREFIX = "pc_read_notifications_v2_";
 
 export function getReadNotificationIds(role: string): string[] {

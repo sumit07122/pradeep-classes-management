@@ -19,6 +19,7 @@ import {
   Wallet,
   CheckCircle2,
   AlertTriangle,
+  History,
 } from "lucide-react";
 import { Button, AlertNotice } from "../components/common";
 import { FinancialSummaryCards } from "../components/finance/FinancialSummaryCards";
@@ -33,6 +34,7 @@ import {
   BatchInvoiceModal,
   PrintableReceiptModal,
 } from "../components/fees";
+import { HistoricalFeeModal } from "../components/fees/HistoricalFeeModal";
 import {
   WhatsAppNotificationModal,
   type NotificationTarget,
@@ -55,7 +57,7 @@ import type {
 } from "../types/finance";
 import type { FeeRecord } from "../types/fees";
 
-type PeriodPreset = "all" | "today" | "this_month" | "last_30" | "session" | "custom";
+type PeriodPreset = "all" | "today" | "this_month" | "last_30" | "include_past" | "session" | "custom";
 
 export const FinanceDashboard: React.FC = () => {
   const [summary, setSummary] = useState<FinancialDashboardSummary | null>(null);
@@ -80,6 +82,7 @@ export const FinanceDashboard: React.FC = () => {
   // Modals
   const [isIncomeModalOpen, setIsIncomeModalOpen] = useState(false);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  const [isHistoricalModalOpen, setIsHistoricalModalOpen] = useState(false);
   const [isFeeStructuresOpen, setIsFeeStructuresOpen] = useState(false);
   const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
   const [isBatchInvoiceOpen, setIsBatchInvoiceOpen] = useState(false);
@@ -99,6 +102,9 @@ export const FinanceDashboard: React.FC = () => {
     if (preset === "all") {
       setStartDate("");
       setEndDate("");
+    } else if (preset === "include_past") {
+      setStartDate("2025-04-01");
+      setEndDate(todayStr);
     } else if (preset === "today") {
       setStartDate(todayStr);
       setEndDate(todayStr);
@@ -122,7 +128,7 @@ export const FinanceDashboard: React.FC = () => {
       setIsLoading(true);
       setError(null);
       const filters = {
-        startDate: startDate || "2026-12-01",
+        startDate: startDate || "2026-12-02",
         endDate: endDate || undefined,
       };
       const [dashSummary, incomes, expenses, payments, feeRes, payrolls] = await Promise.all([
@@ -369,6 +375,16 @@ export const FinanceDashboard: React.FC = () => {
           <Button
             variant="outline"
             size="sm"
+            onClick={() => setIsHistoricalModalOpen(true)}
+            icon={<History size={14} className="text-amber-600" />}
+            className="border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100"
+          >
+            Record Past Fee
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setIsIncomeModalOpen(true)}
             icon={<PlusCircle size={14} className="text-emerald-600" />}
             className="border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100"
@@ -405,10 +421,11 @@ export const FinanceDashboard: React.FC = () => {
           </span>
           {(
             [
-              { id: "all", label: "All Time" },
+              { id: "all", label: "Since Launch (2 Dec+)" },
               { id: "today", label: "Today" },
               { id: "this_month", label: "This Month" },
               { id: "last_30", label: "Last 30 Days" },
+              { id: "include_past", label: "Include Past History" },
               { id: "session", label: "Session 2026-27" },
             ] as const
           ).map((p) => (
@@ -1123,6 +1140,16 @@ export const FinanceDashboard: React.FC = () => {
         isOpen={isExpenseModalOpen}
         onClose={() => setIsExpenseModalOpen(false)}
         onSuccess={loadData}
+      />
+
+      <HistoricalFeeModal
+        isOpen={isHistoricalModalOpen}
+        onClose={() => setIsHistoricalModalOpen(false)}
+        onSuccess={() => {
+          setIsHistoricalModalOpen(false);
+          setNotice("Past / historical fee payment recorded successfully.");
+          loadData();
+        }}
       />
 
       <FeeStructuresModal
