@@ -301,7 +301,7 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
   }
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6 w-full max-w-7xl">
       {/* Top Header */}
       <div>
         <div className="eyebrow">
@@ -318,76 +318,76 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 overflow-x-auto whitespace-nowrap">
+      <div className="flex flex-wrap border-b border-slate-200 gap-1">
         <button
           onClick={() => setActiveTab("my-profile")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 transition flex items-center gap-2 ${
+          className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
             activeTab === "my-profile"
               ? "border-[#16466f] text-[#16466f]"
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          <User size={17} />
-          My Profile & Security
+          <User size={16} />
+          My Profile &amp; Security
         </button>
 
         {isManagement && (
           <>
             <button
               onClick={() => setActiveTab("users")}
-              className={`px-5 py-3 text-sm font-bold border-b-2 transition flex items-center gap-2 ${
+              className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                 activeTab === "users"
                   ? "border-[#16466f] text-[#16466f]"
                   : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              <Users size={17} />
-              User Accounts & Logins
+              <Users size={16} />
+              User Accounts &amp; Logins
             </button>
             <button
               onClick={() => setActiveTab("profile")}
-              className={`px-5 py-3 text-sm font-bold border-b-2 transition flex items-center gap-2 ${
+              className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                 activeTab === "profile"
                   ? "border-[#16466f] text-[#16466f]"
                   : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              <Building2 size={17} />
-              Institute Profile & Academics
+              <Building2 size={16} />
+              Institute Profile &amp; Academics
             </button>
             <button
               onClick={() => setActiveTab("whatsapp")}
-              className={`px-5 py-3 text-sm font-bold border-b-2 transition flex items-center gap-2 ${
+              className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                 activeTab === "whatsapp"
                   ? "border-[#16466f] text-[#16466f]"
                   : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              <MessageSquare size={17} />
-              WhatsApp Cloud API Integration
+              <MessageSquare size={16} />
+              WhatsApp Integration
             </button>
             <button
               onClick={() => setActiveTab("activity")}
-              className={`px-5 py-3 text-sm font-bold border-b-2 transition flex items-center gap-2 ${
+              className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                 activeTab === "activity"
                   ? "border-[#16466f] text-[#16466f]"
                   : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              <Activity size={17} />
-              Activity & Audit Log
+              <Activity size={16} />
+              Activity &amp; Audit Log
             </button>
             {role === "super_admin" && (
               <button
                 onClick={() => setActiveTab("backup")}
-                className={`px-5 py-3 text-sm font-bold border-b-2 transition flex items-center gap-2 ${
+                className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                   activeTab === "backup"
                     ? "border-[#16466f] text-[#16466f]"
                     : "border-transparent text-slate-500 hover:text-slate-800"
                 }`}
               >
-                <Database size={17} />
-                Backup & Crisis Recovery
+                <Database size={16} />
+                Backup &amp; Recovery
               </button>
             )}
           </>

@@ -754,9 +754,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       </div>
 
       {/* Filters & Search Bar */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         {/* Role Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={() => setRoleFilter("all")}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
@@ -853,7 +853,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         </div>
 
         {/* Sort & Search Controls */}
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex items-center gap-2 w-full lg:w-auto shrink-0">
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
@@ -865,7 +865,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             <option value="role">Sort: Role</option>
           </select>
 
-          <div className="relative flex-1 sm:w-64">
+          <div className="relative flex-1 lg:w-56">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -909,12 +909,12 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/75 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-3">User</th>
-                  <th className="py-3 px-3">Login ID</th>
-                  <th className="py-3 px-3">Role</th>
-                  <th className="py-3 px-3">Linked Record</th>
-                  <th className="py-3 px-3 text-center">Status</th>
-                  <th className="py-3 px-3 text-right">Actions</th>
+                  <th className="py-2.5 px-2.5">User</th>
+                  <th className="py-2.5 px-2.5">Login ID</th>
+                  <th className="py-2.5 px-2.5">Role</th>
+                  <th className="py-2.5 px-2.5">Linked Record</th>
+                  <th className="py-2.5 px-2.5 text-center">Status</th>
+                  <th className="py-2.5 px-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -941,16 +941,16 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       className="hover:bg-slate-50/60 transition group text-slate-700"
                     >
                       {/* Name & Avatar */}
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 text-[#16466f] flex items-center justify-center font-bold text-xs shrink-0">
+                      <td className="py-2.5 px-2.5">
+                        <div className="flex items-center gap-2">
+                          <div className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 text-[#16466f] flex items-center justify-center font-bold text-[11px] shrink-0">
                             {initials}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-bold text-slate-900 truncate max-w-[160px]">{u.full_name}</div>
+                            <div className="font-bold text-slate-900 truncate max-w-[140px]" title={u.full_name}>{u.full_name}</div>
                             {u.phone && (
                               <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 tabular-nums">
-                                <Phone size={10} className="text-slate-400" />
+                                <Phone size={10} className="text-slate-400 shrink-0" />
                                 <span>{u.phone}</span>
                               </div>
                             )}
@@ -959,10 +959,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       </td>
 
                       {/* Login Username / Reg No */}
-                      <td className="py-3 px-3 text-xs text-slate-700 whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5 font-semibold bg-slate-100 px-2 py-0.5 rounded-md tabular-nums">
-                          <User size={12} className="text-[#16466f] shrink-0" />
-                          <span className="truncate max-w-[150px]" title={u.email}>
+                      <td className="py-2.5 px-2.5 text-xs text-slate-700 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1 font-semibold bg-slate-100 px-2 py-0.5 rounded-md tabular-nums">
+                          <User size={11} className="text-[#16466f] shrink-0" />
+                          <span className="truncate max-w-[145px]" title={u.email}>
                             {u.role === "student"
                               ? (u.linked_admission_no || u.email.split("@")[0].toUpperCase())
                               : u.role === "teacher"
@@ -973,38 +973,36 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       </td>
 
                       {/* Role Badge */}
-                      <td className="py-3 px-3 whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 whitespace-nowrap">
                         <Badge variant={getRoleBadgeVariant(u.role)} size="sm">
                           {u.role.replace("_", " ")}
                         </Badge>
                       </td>
 
                       {/* Linked Record */}
-                      <td className="py-3 px-3 whitespace-nowrap">
+                      <td className="py-2.5 px-2.5">
                         {linkedStudentName ? (
-                          <div className="inline-flex items-center gap-1.5 text-slate-800">
-                            <GraduationCap size={14} className="text-sky-600 shrink-0" />
-                            <span className="font-semibold">{linkedStudentName}</span>
-                            {linkedAdmNo && (
-                              <span className="text-[11px] text-slate-400 tabular-nums">
-                                ({linkedAdmNo})
-                              </span>
-                            )}
+                          <div
+                            className="inline-flex items-center gap-1.5 text-slate-800 max-w-[165px]"
+                            title={linkedAdmNo ? `${linkedStudentName} (${linkedAdmNo})` : linkedStudentName}
+                          >
+                            <GraduationCap size={13} className="text-sky-600 shrink-0" />
+                            <span className="font-semibold truncate">{linkedStudentName}</span>
                           </div>
                         ) : linkedTeacherName ? (
-                          <div className="inline-flex items-center gap-1.5 text-slate-800">
+                          <div className="inline-flex items-center gap-1.5 text-slate-800 max-w-[165px]" title={linkedTeacherName}>
                             <Briefcase size={13} className="text-amber-600 shrink-0" />
-                            <span className="font-semibold">{linkedTeacherName}</span>
+                            <span className="font-semibold truncate">{linkedTeacherName}</span>
                           </div>
                         ) : (
-                          <span className="text-slate-400 text-[11px]">
+                          <span className="text-slate-400 text-[11px] whitespace-nowrap">
                             Direct Account
                           </span>
                         )}
                       </td>
 
                       {/* Status */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
                         <Badge
                           variant={u.is_active ? "success" : "neutral"}
                           size="sm"
@@ -1015,7 +1013,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       </td>
 
                       {/* Actions — compact non-clipping toolbar */}
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1">
                           <button
                             type="button"
