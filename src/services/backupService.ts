@@ -339,14 +339,25 @@ export async function listAuditLogs(
     }
     const { data, error } = await client
       .from("audit_logs")
-      .select("id, action, entity_type, entity_id, previous_state, new_state, is_reverted, performed_at, performed_by")
-      .order("performed_at", { ascending: false })
+      .select(
+        "id, action, table_name, record_id, before_data, after_data, previous_state, new_state, is_reverted, created_at, actor_id, reverted_at, reverted_by"
+      )
+      .order("created_at", { ascending: false })
       .limit(limit);
 
     if (error) {
       return { data: [], error: error.message };
     }
-    return { data: data || [] };
+    const normalized = (data || []).map((row: any) => ({
+      ...row,
+      entity_type: row.table_name || "system",
+      entity_id: row.record_id || null,
+      performed_at: row.created_at,
+      performed_by: row.actor_id || null,
+      previous_state: row.previous_state ?? row.before_data ?? null,
+      new_state: row.new_state ?? row.after_data ?? null,
+    }));
+    return { data: normalized };
   } catch (err: any) {
     return { data: [], error: err?.message || "Failed to list audit logs." };
   }

@@ -30,7 +30,7 @@ interface ActorProfile {
   id: string;
   full_name: string | null;
   role: string | null;
-  email?: string | null;
+  phone?: string | null;
 }
 
 function summarizeRecord(state: any): string {
@@ -115,7 +115,7 @@ export const OwnerActivityLogTab: React.FC = () => {
       if (actorIds.length > 0 && supabase) {
         const { data: profData } = await supabase
           .from("profiles")
-          .select("id, full_name, role, email")
+          .select("id, full_name, role, phone")
           .in("id", actorIds);
         if (profData) {
           const map: Record<string, ActorProfile> = {};
@@ -180,7 +180,7 @@ export const OwnerActivityLogTab: React.FC = () => {
         log.entity_id || "",
         actor?.full_name || "",
         actor?.role || "",
-        actor?.email || "",
+        actor?.phone || "",
         summarizeRecord(log.new_state),
         summarizeRecord(log.previous_state),
       ]
@@ -473,3 +473,4 @@ export const OwnerActivityLogTab: React.FC = () => {
     </div>
   );
 };
+
