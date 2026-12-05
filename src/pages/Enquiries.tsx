@@ -227,8 +227,93 @@ export const Enquiries: React.FC = () => {
             <p>Leads submitted on the public homepage (`/`, `/courses`, `/contact`) appear here automatically.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <>
+            {/* Mobile Bento Cards */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filtered.map((item) => {
+                const digits = item.phone.replace(/[^0-9]/g, "");
+                const waPhone = digits.length === 10 ? `91${digits}` : digits;
+                return (
+                  <div key={item.id} className="p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-sm text-slate-900 truncate">
+                          {item.student_name}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {item.class_level || "General"}
+                          {item.preferred_batch ? ` • ${item.preferred_batch}` : ""}
+                        </div>
+                        {item.parent_name && (
+                          <div className="text-[11px] text-slate-400">
+                            Guardian: {item.parent_name}
+                          </div>
+                        )}
+                      </div>
+                      <Badge variant={STATUS_BADGE[item.status]} size="sm">
+                        {item.status.replace("_", " ")}
+                      </Badge>
+                    </div>
+
+                    {item.message && (
+                      <p className="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5 line-clamp-2">
+                        {item.message}
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <select
+                        value={item.status}
+                        disabled={updatingId === item.id}
+                        onChange={(e) =>
+                          handleStatusChange(item.id, e.target.value as EnquiryStatus)
+                        }
+                        className="text-[11px] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-slate-700 font-semibold"
+                      >
+                        <option value="new">New</option>
+                        <option value="contacted">Contacted</option>
+                        <option value="demo_scheduled">Demo Scheduled</option>
+                        <option value="enrolled">Enrolled</option>
+                        <option value="closed">Closed</option>
+                      </select>
+
+                      <div className="flex items-center gap-1.5">
+                        <a
+                          href={`tel:${digits}`}
+                          className="p-2 rounded-lg border border-slate-200 text-[#16466f] hover:bg-slate-100"
+                          title="Call parent"
+                        >
+                          <Phone size={14} />
+                        </a>
+                        <a
+                          href={`https://wa.me/${waPhone}?text=${encodeURIComponent(
+                            `Namaste ${item.parent_name || ""}, thank you for your enquiry at Pradeep Classes Mathura for ${item.student_name}.`
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700"
+                          title="WhatsApp"
+                        >
+                          <MessageSquare size={14} />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item.id, item.student_name)}
+                          className="p-2 rounded-lg border border-rose-200 text-rose-600"
+                          title="Delete enquiry"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-3">Date</th>
@@ -333,7 +418,8 @@ export const Enquiries: React.FC = () => {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </div>
 

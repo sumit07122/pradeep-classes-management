@@ -264,9 +264,9 @@ button {
 }
 
 .main-area {
-  margin-left: 258px;
-  width: calc(100% - 258px);
-  max-width: calc(100% - 258px);
+  margin-left: 0;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   min-height: 100vh;
   display: flex;
@@ -371,9 +371,9 @@ button {
 }
 
 .page-content {
-  padding: 24px 28px 32px;
+  padding: 20px 24px 32px;
   flex: 1;
-  max-width: 1600px;
+  max-width: 1440px;
   width: 100%;
   min-width: 0;
   margin: 0 auto;
@@ -1298,17 +1298,18 @@ button {
     gap: 10px;
   }
   .page-content {
-    padding: 16px 12px;
+    padding: 14px 12px;
   }
   .welcome-row {
     align-items: flex-start;
-    gap: 12px;
+    gap: 10px;
+    margin-bottom: 16px;
   }
   .welcome-row h1 {
     font-size: 20px;
   }
   .welcome-row p {
-    max-width: 220px;
+    max-width: 100%;
     line-height: 1.5;
   }
   .welcome-row > .primary-button {

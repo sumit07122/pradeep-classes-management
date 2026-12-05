@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import React, { useState, useEffect, useMemo, useTransition } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Receipt,
   Briefcase,
@@ -22,6 +22,7 @@ import {
   History,
 } from "lucide-react";
 import { Button, AlertNotice } from "../components/common";
+import { DualKpiRow, LauncherSectionCard, BentoSkeleton } from "../components/hub";
 import { FinancialSummaryCards } from "../components/finance/FinancialSummaryCards";
 import { CashFlowChart } from "../components/finance/CashFlowChart";
 import { ExpenseCategoryPie } from "../components/finance/ExpenseCategoryPie";
@@ -63,6 +64,8 @@ import type { FeeRecord } from "../types/fees";
 type PeriodPreset = "all" | "today" | "this_month" | "last_30" | "include_past" | "session" | "custom";
 
 export const FinanceDashboard: React.FC = () => {
+  const navigate = useNavigate();
+  const [, startTransition] = useTransition();
   const [summary, setSummary] = useState<FinancialDashboardSummary | null>(null);
   const [allIncomes, setAllIncomes] = useState<InstituteIncome[]>([]);
   const [allExpenses, setAllExpenses] = useState<InstituteExpense[]>([]);
@@ -161,6 +164,14 @@ export const FinanceDashboard: React.FC = () => {
 
   useEffect(() => {
     loadData();
+  }, [startDate, endDate]);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      loadData();
+    };
+    window.addEventListener("pc:refresh", onRefresh);
+    return () => window.removeEventListener("pc:refresh", onRefresh);
   }, [startDate, endDate]);
 
   // Batch-wise Fee Collection vs Pending Dues
@@ -324,8 +335,12 @@ export const FinanceDashboard: React.FC = () => {
   const recentExpenses = allExpenses.slice(0, 10);
   const recentPayments = feePayments.slice(0, 10);
 
+  if (isLoading && !summary) {
+    return <BentoSkeleton />;
+  }
+
   return (
-    <div className="space-y-6 pb-12 font-sans">
+    <div className="space-y-5 pb-12 font-sans max-w-7xl mx-auto">
       {notice && (
         <AlertNotice type="success" message={notice} onDismiss={() => setNotice(null)} />
       )}
@@ -346,6 +361,134 @@ export const FinanceDashboard: React.FC = () => {
           </Button>
         </div>
       )}
+
+      {/* Bento Top Row: KPIs + Quick Actions + Ledgers */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+        <div className="xl:col-span-4 flex flex-col justify-center">
+          <DualKpiRow
+            left={{
+              icon: IndianRupee,
+              title: "Fee Recovery Rate",
+              valueText: `${
+                summary && summary.total_fees_billed > 0
+                  ? ((summary.total_fees_collected / summary.total_fees_billed) * 100).toFixed(1)
+                  : "0.0"
+              }%`,
+              progressPercent:
+                summary && summary.total_fees_billed > 0
+                  ? (summary.total_fees_collected / summary.total_fees_billed) * 100
+                  : 0,
+              footerLeft: "Collected",
+              footerRight: `₹${(summary?.total_fees_collected ?? 0).toLocaleString("en-IN")}`,
+              onClick: () => navigate("/fees"),
+            }}
+            right={{
+              icon: Wallet,
+              primaryLabel: "Billed",
+              primaryValue: `₹${(summary?.total_fees_billed ?? 0).toLocaleString("en-IN")}`,
+              secondaryLabel: "Expenses",
+              secondaryValue: `₹${(summary?.total_expenses ?? 0).toLocaleString("en-IN")}`,
+              dueLabel: "Pending",
+              dueValue: `₹${(summary?.outstanding_dues ?? 0).toLocaleString("en-IN")}`,
+              ctaLabel: "Collect",
+              onCtaClick: () => {
+                const firstPending = feeRecords.find((r) => (Number(r.balance_due) || 0) > 0);
+                if (firstPending) {
+                  setCollectTarget(firstPending);
+                } else {
+                  setIsCreateInvoiceOpen(true);
+                }
+              },
+            }}
+          />
+        </div>
+
+        <div className="xl:col-span-4">
+          <LauncherSectionCard
+            title="Quick Actions"
+            icon={CreditCard}
+            actionLabel="Fee Ledger"
+            onActionClick={() => navigate("/fees")}
+            items={[
+              {
+                id: "issue-invoice",
+                label: "Issue Fee",
+                icon: IndianRupee,
+                iconBgClass: "bg-emerald-50",
+                iconColorClass: "text-emerald-700",
+                onClick: () => setIsCreateInvoiceOpen(true),
+              },
+              {
+                id: "add-income",
+                label: "Add Income",
+                icon: PlusCircle,
+                iconBgClass: "bg-blue-50",
+                iconColorClass: "text-blue-700",
+                onClick: () => setIsIncomeModalOpen(true),
+              },
+              {
+                id: "add-expense",
+                label: "Add Expense",
+                icon: Receipt,
+                iconBgClass: "bg-rose-50",
+                iconColorClass: "text-rose-700",
+                onClick: () => setIsExpenseModalOpen(true),
+              },
+              {
+                id: "past-fee",
+                label: "Past Fee",
+                icon: History,
+                iconBgClass: "bg-amber-50",
+                iconColorClass: "text-amber-700",
+                onClick: () => setIsHistoricalModalOpen(true),
+              },
+            ]}
+          />
+        </div>
+
+        <div className="xl:col-span-4">
+          <LauncherSectionCard
+            title="Ledgers & Operations"
+            icon={BarChart3}
+            actionLabel="Payroll"
+            onActionClick={() => navigate("/finance/payroll")}
+            items={[
+              {
+                id: "cash-profit",
+                label: "Cash & Profit",
+                icon: Wallet,
+                iconBgClass: "bg-indigo-50",
+                iconColorClass: "text-indigo-700",
+                onClick: () => startTransition(() => setDeskView("cash_profit")),
+              },
+              {
+                id: "sales-leads",
+                label: "Sales & Leads",
+                icon: Users,
+                iconBgClass: "bg-sky-50",
+                iconColorClass: "text-sky-700",
+                onClick: () => startTransition(() => setDeskView("sales_leads")),
+              },
+              {
+                id: "stock-ops",
+                label: "Stock Ops",
+                icon: Layers,
+                iconBgClass: "bg-purple-50",
+                iconColorClass: "text-purple-700",
+                onClick: () => startTransition(() => setDeskView("stock_ops")),
+              },
+              {
+                id: "payroll",
+                label: "Payroll",
+                icon: Briefcase,
+                iconBgClass: "bg-teal-50",
+                iconColorClass: "text-teal-700",
+                onClick: () => navigate("/finance/payroll"),
+              },
+            ]}
+          />
+        </div>
+      </div>
 
       {/* Standardized Page Header */}
       <div className="welcome-row">

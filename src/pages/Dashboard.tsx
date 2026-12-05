@@ -1,20 +1,32 @@
-import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import React, { useEffect, useState, useTransition } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Users,
   GraduationCap,
   ClipboardCheck,
   BookOpen,
   ArrowUpRight,
-  Plus,
   ShieldAlert,
   Calendar,
   Clock,
   BookCheck,
   MessageSquare,
-  CheckCircle2,
+  FileSpreadsheet,
+  FolderDown,
+  Settings,
+  UserPlus,
+  Award,
+  IndianRupee,
 } from "lucide-react";
-import { StatCard, Button, LoadingSpinner, Badge, AlertNotice } from "../components/common";
+import { Button, Badge, AlertNotice } from "../components/common";
+import {
+  WaveHeroCard,
+  MiniDonutRing,
+  DualKpiRow,
+  RemarkStrip,
+  LauncherSectionCard,
+  BentoSkeleton,
+} from "../components/hub";
 import { WhatsAppNotificationModal, type NotificationTarget } from "../components/whatsapp/WhatsAppNotificationModal";
 import { useAuth } from "../hooks/useAuth";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
@@ -26,11 +38,12 @@ export type DashboardPeriod = "today" | "yesterday" | "week" | "month" | "sessio
 
 export const Dashboard: React.FC = () => {
   const { role, user } = useAuth();
+  const navigate = useNavigate();
+  const [, startTransition] = useTransition();
   const [loading, setLoading] = useState(true);
 
-  // Default to Today snapshot on Overview
   const todayStr = new Date().toLocaleDateString("en-CA");
-  const selectedPeriod = "today" as DashboardPeriod;
+  const [selectedPeriod, setSelectedPeriod] = useState<DashboardPeriod>("today");
   const selectedDate: string = todayStr;
 
   const getPeriodInfo = () => {
@@ -115,7 +128,7 @@ export const Dashboard: React.FC = () => {
   const [studentCount, setStudentCount] = useState<number>(0);
   const [teacherCount, setTeacherCount] = useState<number>(0);
   const [batchCount, setBatchCount] = useState<number>(0);
-  const [, setFeeSummary] = useState<{
+  const [feeSummary, setFeeSummary] = useState<{
     total_billed: number;
     total_collected: number;
     total_pending: number;
@@ -160,6 +173,14 @@ export const Dashboard: React.FC = () => {
 
   useEffect(() => {
     loadDashboardMetrics();
+  }, [user, role, selectedPeriod, selectedDate]);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      loadDashboardMetrics();
+    };
+    window.addEventListener("pc:refresh", onRefresh);
+    return () => window.removeEventListener("pc:refresh", onRefresh);
   }, [user, role, selectedPeriod, selectedDate]);
 
   const loadDashboardMetrics = async () => {
@@ -360,14 +381,20 @@ export const Dashboard: React.FC = () => {
   };
 
   if (loading) {
-    return <LoadingSpinner label="Loading real-time institute metrics..." size="lg" />;
+    return <BentoSkeleton />;
   }
 
   const isTeacher = role === "teacher";
   const isExecutive = role === "owner" || role === "admin" || role === "super_admin";
 
+  const attendancePct =
+    todayAttendance.total > 0 ? todayAttendance.percentage : 0;
+  const hourNow = new Date().getHours();
+  const timeGreeting = hourNow < 12 ? "Good Morning" : hourNow < 17 ? "Good Afternoon" : "Good Evening";
+  const firstName = (user?.full_name || "Admin").split(" ")[0];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 max-w-7xl mx-auto">
       {notice && (
         <AlertNotice
           type={notice.type}
@@ -376,39 +403,304 @@ export const Dashboard: React.FC = () => {
         />
       )}
 
-      {/* Top Banner with Institute Branding */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div className="flex items-center gap-4">
-          <img
-            src="/logo.webp"
-            alt="Pradeep Classes"
-            width={56}
-            height={56}
-            className="w-14 h-14 object-contain rounded-2xl bg-white p-1 border border-slate-200 shadow-sm shrink-0"
-          />
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-[#102f50] text-amber-300">
-                {isTeacher
-                  ? "FACULTY ACADEMIC WORKSPACE"
-                  : isExecutive
-                  ? "INSTITUTE EXECUTIVE SUITE"
-                  : "OPERATIONS & ADMINISTRATION"}
-              </span>
-              <span className="text-xs text-slate-400 font-medium">Session 2026-27</span>
-            </div>
-            <h1 className="text-2xl font-black text-[#102f50] font-['Manrope'] mt-1">
-              Pradeep Classes Management Platform
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-2">
-              <span>Narsi Vihar, Transport Nagar, Mathura, UP</span>
-              <span>•</span>
-              <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                <CheckCircle2 size={12} /> System Online
-              </span>
-            </p>
-          </div>
+      {/* Dynamic Greeting + Period Switcher Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 px-0.5">
+        <div>
+          <h1 className="text-base sm:text-lg font-extrabold text-slate-900 font-['Manrope']">
+            {timeGreeting}, {firstName}
+          </h1>
+          <p className="text-[11px] text-slate-500">
+            {todayAttendance.present}/{todayAttendance.total} marked • {defaulters.length} defaulters
+          </p>
         </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        {(
+          [
+            { id: "today", label: "Today" },
+            { id: "week", label: "This Week" },
+            { id: "month", label: "This Month" },
+          ] as const
+        ).map((pill) => {
+          const active = selectedPeriod === pill.id;
+          return (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => startTransition(() => setSelectedPeriod(pill.id))}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition shrink-0 ${
+                active
+                  ? "bg-white border-2 border-emerald-500 text-slate-900 shadow-xs"
+                  : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {pill.label}
+            </button>
+          );
+        })}
+        </div>
+      </div>
+
+      {/* Bento Row 1: Hero Card + Dual KPIs */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-7">
+          <WaveHeroCard
+            avatarUrl="/logo.webp"
+            avatarFallback="PC"
+            isOnline={true}
+            title="Pradeep Classes"
+            badgeText={
+              isTeacher
+                ? "FACULTY WORKSPACE"
+                : isExecutive
+                ? "EXECUTIVE SUITE"
+                : "ADMIN OPERATIONS"
+            }
+            metaLines={[
+              { label: "Active Students", value: `${studentCount} • Batches: ${batchCount}`, tone: "accent" },
+              { label: "Faculty Staff", value: `${teacherCount} Active`, tone: "success" },
+            ]}
+            rightLegend={[
+              { label: "P", value: todayAttendance.present, dotColor: "#22c55e" },
+              { label: "Ab", value: todayAttendance.absent, dotColor: "#f43f5e" },
+            ]}
+            donut={
+              <MiniDonutRing
+                segments={[
+                  { value: todayAttendance.present, color: "#22c55e", label: "P" },
+                  { value: todayAttendance.absent, color: "#f43f5e", label: "Ab" },
+                ]}
+                centerLabel={
+                  selectedPeriod === "today"
+                    ? "Today"
+                    : selectedPeriod === "week"
+                    ? "7d"
+                    : "Month"
+                }
+              />
+            }
+          />
+        </div>
+
+        <div className="lg:col-span-5 flex flex-col justify-center">
+          <DualKpiRow
+            left={{
+              icon: ClipboardCheck,
+              title: `Attendance (${periodInfo.periodLabel})`,
+              valueText: `${attendancePct.toFixed(1)}%`,
+              progressPercent: attendancePct,
+              footerLeft: periodInfo.periodLabel,
+              footerRight: `${todayAttendance.present}/${todayAttendance.total} present`,
+              onClick: () => navigate("/attendance"),
+            }}
+            right={
+              isExecutive
+                ? {
+                    icon: IndianRupee,
+                    primaryLabel: "Billed",
+                    primaryValue: `₹${feeSummary.total_billed.toLocaleString("en-IN")}`,
+                    secondaryLabel: "Collected",
+                    secondaryValue: `₹${feeSummary.total_collected.toLocaleString("en-IN")}`,
+                    dueLabel: "Pending",
+                    dueValue: `₹${feeSummary.total_pending.toLocaleString("en-IN")}`,
+                    ctaLabel: "Roll Call",
+                    onCtaClick: () => navigate("/attendance"),
+                  }
+                : {
+                    icon: BookOpen,
+                    primaryLabel: "Today Classes",
+                    primaryValue: `${todayClasses.length}`,
+                    secondaryLabel: "My Batches",
+                    secondaryValue: `${teacherBatches.length}`,
+                    dueLabel: "Defaulters",
+                    dueValue: `${defaulters.length}`,
+                    ctaLabel: "Roll Call",
+                    onCtaClick: () => navigate("/attendance"),
+                  }
+            }
+          />
+        </div>
+      </div>
+
+      {/* Compact Alert Strip */}
+      <RemarkStrip
+        left={{
+          icon: ShieldAlert,
+          label: "Defaulters (<75%):",
+          value: `${defaulters.length} flagged`,
+          onClick: () => navigate("/attendance"),
+        }}
+        right={{
+          icon: BookCheck,
+          label: "Class Diary:",
+          value: `${todayDiaryLogs.length} logged`,
+          onClick: () => navigate("/diary"),
+        }}
+      />
+
+      {/* Bento Row 3: Categorized 4-Column Quick Launchers (Strict RBAC Preserved) */}
+      <div className={`grid grid-cols-1 md:grid-cols-2 ${isExecutive ? "xl:grid-cols-3" : ""} gap-4`}>
+      <LauncherSectionCard
+        title="Daily Operations"
+        icon={ClipboardCheck}
+        actionLabel="Attendance"
+        onActionClick={() => navigate("/attendance")}
+        items={
+          isTeacher
+            ? [
+                {
+                  id: "roll-call",
+                  label: "Roll Call",
+                  icon: ClipboardCheck,
+                  iconBgClass: "bg-emerald-50",
+                  iconColorClass: "text-emerald-700",
+                  onClick: () => navigate("/attendance"),
+                },
+                {
+                  id: "batches",
+                  label: "Batches",
+                  icon: BookOpen,
+                  iconBgClass: "bg-blue-50",
+                  iconColorClass: "text-blue-700",
+                  onClick: () => navigate("/batches"),
+                },
+                {
+                  id: "timetable",
+                  label: "Timetable",
+                  icon: Clock,
+                  iconBgClass: "bg-indigo-50",
+                  iconColorClass: "text-indigo-700",
+                  onClick: () => navigate("/timetable"),
+                },
+                {
+                  id: "diary",
+                  label: "Class Diary",
+                  icon: BookCheck,
+                  iconBgClass: "bg-amber-50",
+                  iconColorClass: "text-amber-700",
+                  onClick: () => navigate("/diary"),
+                },
+              ]
+            : [
+                {
+                  id: "roll-call",
+                  label: "Roll Call",
+                  icon: ClipboardCheck,
+                  iconBgClass: "bg-emerald-50",
+                  iconColorClass: "text-emerald-700",
+                  onClick: () => navigate("/attendance"),
+                },
+                {
+                  id: "students",
+                  label: "Students",
+                  icon: Users,
+                  iconBgClass: "bg-blue-50",
+                  iconColorClass: "text-blue-700",
+                  onClick: () => navigate("/students"),
+                },
+                {
+                  id: "enquiries",
+                  label: "Leads & CRM",
+                  icon: UserPlus,
+                  iconBgClass: "bg-indigo-50",
+                  iconColorClass: "text-indigo-700",
+                  onClick: () => navigate("/enquiries"),
+                },
+                {
+                  id: "batches",
+                  label: "Batches",
+                  icon: BookOpen,
+                  iconBgClass: "bg-amber-50",
+                  iconColorClass: "text-amber-700",
+                  onClick: () => navigate("/batches"),
+                },
+              ]
+        }
+      />
+
+      <LauncherSectionCard
+        title="Academics & Messaging"
+        icon={Award}
+        actionLabel="View More"
+        onActionClick={() => navigate("/academics")}
+        items={[
+          {
+            id: "exams",
+            label: "Exams & Marks",
+            icon: Award,
+            iconBgClass: "bg-purple-50",
+            iconColorClass: "text-purple-700",
+            onClick: () => navigate("/academics"),
+          },
+          {
+            id: "diary",
+            label: "Class Diary",
+            icon: BookCheck,
+            iconBgClass: "bg-sky-50",
+            iconColorClass: "text-sky-700",
+            onClick: () => navigate("/diary"),
+          },
+          {
+            id: "materials",
+            label: "Materials",
+            icon: FolderDown,
+            iconBgClass: "bg-indigo-50",
+            iconColorClass: "text-indigo-700",
+            onClick: () => navigate("/materials"),
+          },
+          {
+            id: "announcements",
+            label: "Broadcast",
+            icon: MessageSquare,
+            iconBgClass: "bg-rose-50",
+            iconColorClass: "text-rose-700",
+            onClick: () => navigate("/announcements"),
+          },
+        ]}
+      />
+
+      {isExecutive && (
+        <LauncherSectionCard
+          title="Reports & Administration"
+          icon={FileSpreadsheet}
+          actionLabel="Reports"
+          onActionClick={() => navigate("/reports")}
+          items={[
+            {
+              id: "reports",
+              label: "Reports",
+              icon: FileSpreadsheet,
+              iconBgClass: "bg-emerald-50",
+              iconColorClass: "text-emerald-700",
+              onClick: () => navigate("/reports"),
+            },
+            {
+              id: "timetable",
+              label: "Timetable",
+              icon: Clock,
+              iconBgClass: "bg-blue-50",
+              iconColorClass: "text-blue-700",
+              onClick: () => navigate("/timetable"),
+            },
+            {
+              id: "teachers",
+              label: "Faculty",
+              icon: GraduationCap,
+              iconBgClass: "bg-violet-50",
+              iconColorClass: "text-violet-700",
+              onClick: () => navigate("/teachers"),
+            },
+            {
+              id: "settings",
+              label: "Settings",
+              icon: Settings,
+              iconBgClass: "bg-slate-100",
+              iconColorClass: "text-slate-700",
+              onClick: () => navigate("/settings"),
+            },
+          ]}
+        />
+      )}
       </div>
 
       {/* Teacher's Today's Work Section */}
@@ -498,74 +790,6 @@ export const Dashboard: React.FC = () => {
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {/* KPI Cards Grid (Academic & Operations Only — Finance separated to Finance Portal) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <StatCard
-          title="Active Students"
-          value={String(studentCount).padStart(2, "0")}
-          note="enrolled & attending"
-          icon={Users}
-          tone="blue"
-        />
-        <StatCard
-          title="Active Batches"
-          value={String(batchCount).padStart(2, "0")}
-          note="active course sections"
-          icon={BookOpen}
-          tone="amber"
-        />
-        <StatCard
-          title="Faculty Members"
-          value={String(teacherCount).padStart(2, "0")}
-          note="active teaching staff"
-          icon={GraduationCap}
-          tone="violet"
-        />
-        <StatCard
-          title={periodInfo.isSingleDay ? (periodInfo.isHistorical ? `Attendance (${periodInfo.periodLabel})` : "Today's Attendance") : `Attendance (${periodInfo.periodLabel})`}
-          value={todayAttendance.total > 0 ? `${todayAttendance.percentage.toFixed(0)}%` : (periodInfo.isSingleDay && periodInfo.isHistorical ? "0%" : "100%")}
-          note={`${todayAttendance.present} present (${todayAttendance.total} total)`}
-          icon={ClipboardCheck}
-          tone="green"
-        />
-      </section>
-
-      {/* Academic Quick Operations Panel (Owner / Admin / Super Admin) */}
-      {isExecutive && (
-        <div className="bg-gradient-to-br from-[#102f50] to-[#1c4b77] text-white rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Academic Operations</span>
-            <h3 className="text-lg font-bold font-['Manrope'] mt-0.5">Institute Management Shortcuts</h3>
-            <p className="text-xs text-slate-200 leading-relaxed mt-1">
-              Quickly admit students, manage batches, mark daily roll call, or broadcast announcements. (Finance &amp; Fees are managed in the separate Finance Portal.)
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs shrink-0">
-            <Link to="/students">
-              <button className="w-full px-3 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                <Plus size={14} /> Admit Student
-              </button>
-            </Link>
-            <Link to="/batches">
-              <button className="w-full px-3 py-2.5 bg-amber-400 hover:bg-amber-500 text-[#102f50] rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                <BookOpen size={14} /> Batches
-              </button>
-            </Link>
-            <Link to="/attendance">
-              <button className="w-full px-3 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                <ClipboardCheck size={14} /> Roll Call
-              </button>
-            </Link>
-            <Link to="/announcements">
-              <button className="w-full px-3 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                <MessageSquare size={14} /> Broadcast
-              </button>
-            </Link>
-          </div>
         </div>
       )}
 

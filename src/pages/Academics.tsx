@@ -734,7 +734,52 @@ export const Academics: React.FC = () => {
               <span><b>Passing Marks:</b> {activeExam.passing_marks}</span>
             </div>
 
-            <div className="overflow-x-auto max-h-[60vh]">
+            {/* Mobile Scorecard Bento Cards */}
+            <div className="md:hidden divide-y divide-slate-100 max-h-[55vh] overflow-y-auto rounded-xl border border-slate-200">
+              {scorecardMarks.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400 italic">
+                  No marks submitted yet for this exam.
+                </div>
+              ) : (
+                scorecardMarks.map((m) => (
+                  <div key={m.id} className="p-3 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-extrabold text-slate-900 truncate">
+                        {m.rank ? `#${m.rank} ` : ""}
+                        {m.student_name}
+                      </div>
+                      <div className="font-mono text-[11px] text-slate-400">{m.admission_no}</div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-right">
+                        <div className="font-extrabold text-slate-900">
+                          {m.is_absent ? "ABS" : `${m.marks_obtained}/${activeExam.total_marks}`}
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          {m.is_absent ? "0.0%" : `${m.percentage.toFixed(1)}%`}
+                        </div>
+                      </div>
+                      <Badge
+                        variant={
+                          m.is_absent
+                            ? "red"
+                            : m.grade === "A+" || m.grade === "A"
+                            ? "green"
+                            : m.grade === "B" || m.grade === "C"
+                            ? "blue"
+                            : "red"
+                        }
+                        size="sm"
+                      >
+                        {m.grade || "F"}
+                      </Badge>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto max-h-[60vh]">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-100 text-slate-600 uppercase font-semibold text-[11px] tracking-wider border-b border-slate-200">
                   <tr>

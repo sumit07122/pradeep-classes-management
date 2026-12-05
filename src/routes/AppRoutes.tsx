@@ -41,6 +41,7 @@ const TeacherPayroll = lazyPage(() => import("../pages/TeacherPayroll"), "Teache
 const ClassDiary = lazyPage(() => import("../pages/ClassDiary"), "ClassDiary");
 const PlatformAdmin = lazyPage(() => import("../pages/PlatformAdmin"), "PlatformAdmin");
 const DataMigration = lazyPage(() => import("../pages/DataMigration"), "DataMigration");
+const MenuPage = lazyPage(() => import("../pages/MenuPage"), "MenuPage");
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-[60vh] flex items-center justify-center p-6">
@@ -293,6 +294,16 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant", "teacher", "student"]}>
               {wrapWithShell("Settings & Profile", <Settings />)}
+            </ProtectedRoute>
+          }
+        />
+
+        {/* All Modules Menu Page (Accessible by all authenticated roles) */}
+        <Route
+          path="/menu"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant", "teacher", "student"]}>
+              {wrapWithShell("All Modules", <MenuPage />)}
             </ProtectedRoute>
           }
         />

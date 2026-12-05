@@ -1,27 +1,36 @@
 import React, { useState, useEffect } from "react";
 import {
-  Building2,
   MessageSquare,
   Save,
   Info,
   User,
   KeyRound,
   ShieldCheck,
-  ShieldAlert,
   GraduationCap,
   Users,
   Database,
   Activity,
   X,
+  Building2,
 } from "lucide-react";
 import { Button, Input, Badge, LoadingSpinner, AlertNotice } from "../components/common";
 import { settingsService } from "../services/settingsService";
 import { useAuth } from "../hooks/useAuth";
 import { supabase } from "../lib/supabase";
-import type { InstituteSettings, WhatsAppSettings } from "../types/settings";
+import type { WhatsAppSettings } from "../types/settings";
 import { UserManagementTab } from "../components/users/UserManagementTab";
 import { BackupAndRecoveryTab } from "../components/settings/BackupAndRecoveryTab";
 import { OwnerActivityLogTab } from "../components/settings/OwnerActivityLogTab";
+
+const HARDCODED_INSTITUTE = {
+  name: "Pradeep Classes",
+  tagline: "Excellence in Coaching for Entrance Exams & Board Preparations",
+  session: "2026-2027",
+  phone: "+91 81261 80408",
+  email: "pradeepclasses.in@gmail.com",
+  address: "Narsi Vihar, Transport Nagar, Sonkh Road, Mathura, Uttar Pradesh - 281001",
+  website: "https://pradeepclasses.in",
+};
 
 export const Settings: React.FC<{ initialLoading?: boolean }> = ({
   initialLoading = true,
@@ -35,19 +44,11 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
   );
 
   const [activeTab, setActiveTab] = useState<
-    "my-profile" | "profile" | "whatsapp" | "users" | "activity" | "backup"
+    "my-profile" | "whatsapp" | "users" | "activity" | "backup"
   >("my-profile");
 
-  const [instituteSettings, setInstituteSettings] = useState<InstituteSettings | null>(null);
   const [whatsappSettings, setWhatsappSettings] = useState<WhatsAppSettings | null>(null);
-
-  // Personal Profile State
-  const [fullName, setFullName] = useState(user?.full_name || "");
-  const [phone, setPhone] = useState(user?.phone || "");
-  const [studentEmail, setStudentEmail] = useState("");
-  const [studentDob, setStudentDob] = useState("");
   const [linkedDetails, setLinkedDetails] = useState<any | null>(null);
-  const [isCleaningPreDec1, setIsCleaningPreDec1] = useState(false);
 
   // Security / Password State
   const [newPassword, setNewPassword] = useState("");
@@ -73,21 +74,13 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
     setLoading(true);
     try {
       if (user) {
-        setFullName(user.full_name || "");
-        setPhone(user.phone || "");
-
-        // If student or teacher, load their profile details
         if (role === "student" && supabase) {
           const { data: sData } = await supabase
             .from("students")
             .select("*, batches(name, course_name)")
             .eq("profile_id", user.id)
             .maybeSingle();
-          if (sData) {
-            setLinkedDetails(sData);
-            setStudentEmail(sData.email || "");
-            setStudentDob(sData.date_of_birth ? String(sData.date_of_birth).slice(0, 10) : "");
-          }
+          if (sData) setLinkedDetails(sData);
         } else if (role === "teacher" && supabase) {
           const { data: tData } = await supabase
             .from("teachers")
@@ -99,93 +92,13 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
       }
 
       if (isManagement) {
-        const [instRes, waRes] = await Promise.all([
-          settingsService.getInstituteSettings(),
-          settingsService.getWhatsAppSettings(),
-        ]);
-        setInstituteSettings(instRes.data);
+        const waRes = await settingsService.getWhatsAppSettings();
         setWhatsappSettings(waRes.data);
       }
     } catch (err: any) {
       setErrorNotice(err.message || "Failed to load settings.");
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSavePersonalProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user || !supabase) return;
-
-    setIsSaving(true);
-    setErrorNotice(null);
-    setSuccessNotice(null);
-
-    try {
-      if (role === "student") {
-        const { error: rpcErr } = await supabase.rpc("update_own_student_profile", {
-          p_email: studentEmail.trim(),
-          p_date_of_birth: studentDob || null,
-        });
-        if (rpcErr) throw rpcErr;
-        setLinkedDetails((prev: any) =>
-          prev ? { ...prev, email: studentEmail.trim(), date_of_birth: studentDob || null } : prev
-        );
-        setSuccessNotice("Student email & birthday saved successfully! Birthday wishes will trigger automatically once WhatsApp is connected.");
-      } else {
-        const { error } = await supabase
-          .from("profiles")
-          .update({
-            full_name: fullName.trim(),
-            phone: phone.trim() || null,
-          })
-          .eq("id", user.id);
-
-        if (error) throw error;
-        setSuccessNotice("Personal profile details updated successfully!");
-      }
-    } catch (err: any) {
-      setErrorNotice(err.message || "Failed to update profile.");
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleCleanPreDec1Data = async () => {
-    if (!supabase) return;
-    if (
-      !window.confirm(
-        "Permanently delete pre-launch data before 2 Dec 2026 (November invoices, November payroll drafts, old announcements, and queued WhatsApp items)? Students, teachers, batches, timetable, login accounts, and manually recorded historical fee entries will NOT be touched."
-      )
-    ) {
-      return;
-    }
-    setIsCleaningPreDec1(true);
-    setErrorNotice(null);
-    setSuccessNotice(null);
-    try {
-      const results = await Promise.all([
-        supabase
-          .from("whatsapp_message_queue")
-          .delete()
-          .neq("id", "00000000-0000-0000-0000-000000000000"),
-        supabase
-          .from("fee_records")
-          .delete()
-          .lt("created_at", "2026-12-02T00:00:00Z")
-          .eq("is_historical", false),
-        supabase.from("teacher_payrolls").delete().lt("payroll_month", "2026-12"),
-        supabase.from("announcements").delete().lt("created_at", "2026-12-02T00:00:00Z"),
-      ]);
-      const firstErr = results.find((r) => r.error)?.error;
-      if (firstErr) throw firstErr;
-      setSuccessNotice(
-        "Cleaned all pre-Dec 2 records and cleared the WhatsApp queue. Fresh start from 2 Dec 2026!"
-      );
-    } catch (err: any) {
-      setErrorNotice(err.message || "Failed to clean past records.");
-    } finally {
-      setIsCleaningPreDec1(false);
     }
   };
 
@@ -223,43 +136,6 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
       setErrorNotice(err.message || "Failed to update password.");
     } finally {
       setIsUpdatingPassword(false);
-    }
-  };
-
-  const handleSaveInstituteSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!instituteSettings) return;
-
-    setIsSaving(true);
-    setErrorNotice(null);
-    setSuccessNotice(null);
-
-    const res = await settingsService.updateInstituteSettings({
-      institute_name: instituteSettings.institute_name,
-      tagline: instituteSettings.tagline,
-      phone: instituteSettings.phone,
-      email: instituteSettings.email,
-      address: instituteSettings.address,
-      city: instituteSettings.city,
-      state: instituteSettings.state,
-      pincode: instituteSettings.pincode,
-      website: instituteSettings.website,
-      academic_year: instituteSettings.academic_year,
-      default_pass_percentage: Number(instituteSettings.default_pass_percentage),
-      fee_late_fine_daily: Number(instituteSettings.fee_late_fine_daily),
-      currency_symbol: instituteSettings.currency_symbol || "₹",
-      receipt_prefix: instituteSettings.receipt_prefix || "REC",
-      invoice_prefix: instituteSettings.invoice_prefix || "INV",
-      terms_and_conditions: instituteSettings.terms_and_conditions || "",
-    });
-
-    setIsSaving(false);
-
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice("Institute profile updated successfully.");
-      setInstituteSettings(res.data);
     }
   };
 
@@ -301,19 +177,19 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
   }
 
   return (
-    <div className="space-y-6 w-full max-w-7xl">
+    <div className="space-y-6 w-full max-w-7xl mx-auto">
       {/* Top Header */}
       <div>
         <div className="eyebrow">
-          {isManagement ? "INSTITUTE SYSTEM & PROFILE" : "USER ACCOUNT & PROFILE"}
+          {isManagement ? "PRADEEP CLASSES • SYSTEM & SECURITY" : "PRADEEP CLASSES • MY ACCOUNT"}
         </div>
         <h1 className="text-2xl font-extrabold text-[#102f50]">
-          {isManagement ? "Settings & Profile" : "My Profile & Account Settings"}
+          {isManagement ? "Settings & Security" : "Account & Password Settings"}
         </h1>
         <p className="text-sm text-slate-500">
           {isManagement
-            ? "Configure Pradeep Classes profile, academic standards, credentials, and manage your account."
-            : "Manage your personal profile, credentials, security, and linked institute records."}
+            ? "Manage user logins, WhatsApp automation, audit logs, and account password for Pradeep Classes."
+            : "View your Pradeep Classes account details and update your password securely."}
         </p>
       </div>
 
@@ -343,17 +219,6 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
             >
               <Users size={16} />
               User Accounts &amp; Logins
-            </button>
-            <button
-              onClick={() => setActiveTab("profile")}
-              className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                activeTab === "profile"
-                  ? "border-[#16466f] text-[#16466f]"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              <Building2 size={16} />
-              Institute Profile &amp; Academics
             </button>
             <button
               onClick={() => setActiveTab("whatsapp")}
@@ -410,196 +275,148 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
         />
       )}
 
-      {/* TAB 1: My Personal Profile & Security */}
+      {/* TAB 1: Read-Only Profile Bento + Password Security */}
       {activeTab === "my-profile" && (
-        <div className="space-y-6">
-          <form
-            onSubmit={handleSavePersonalProfile}
-            className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-5"
-          >
-            <div className="border-b border-slate-100 pb-4 flex justify-between items-center">
-              <div>
-                <h3 className="font-bold text-slate-800 text-base">Personal Identification</h3>
-                <p className="text-xs text-slate-500">
-                  Your registered account details on Pradeep Classes Management Platform.
-                </p>
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Account Identity Card (Read-Only, Hardcoded Campus) */}
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <div className="border-b border-slate-100 pb-3 flex justify-between items-center gap-3">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base">Account Identity</h3>
+                  <p className="text-xs text-slate-500">
+                    Managed by Pradeep Classes Administration Desk.
+                  </p>
+                </div>
+                <Badge
+                  variant={
+                    role === "super_admin"
+                      ? "violet"
+                      : role === "owner"
+                      ? "amber"
+                      : role === "admin"
+                      ? "info"
+                      : role === "accountant"
+                      ? "success"
+                      : role === "teacher"
+                      ? "warning"
+                      : "neutral"
+                  }
+                  size="md"
+                >
+                  {role === "accountant" ? "FINANCE OFFICER" : role.toUpperCase()}
+                </Badge>
               </div>
-              <Badge
-                variant={
-                  role === "super_admin"
-                    ? "violet"
-                    : role === "owner"
-                    ? "amber"
-                    : role === "admin"
-                    ? "info"
-                    : role === "accountant"
-                    ? "success"
-                    : role === "teacher"
-                    ? "warning"
-                    : "neutral"
-                }
-                size="md"
-              >
-                {role === "accountant" ? "FINANCE OFFICER" : role.toUpperCase()}
-              </Badge>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Input
-                label="Full Name"
-                required
-                disabled={role === "student"}
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-              />
-              <Input
-                label="Login Username / Identifier"
-                disabled
-                value={
-                  role === "student"
-                    ? (linkedDetails?.admission_no || "PC-Student")
-                    : role === "teacher"
-                    ? (linkedDetails?.full_name || user?.full_name || "Faculty")
-                    : (user?.email || "admin")
-                }
-              />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Input
-                label="Contact Phone"
-                placeholder="+91 98765 43210"
-                disabled={role === "student"}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
-              <Input
-                label="Institute / Branch"
-                disabled
-                value="Pradeep Classes (Main Campus)"
-              />
-            </div>
-
-            {role === "student" && (
-              <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                  <Input
-                    label="Student Email Address"
-                    type="email"
-                    placeholder="e.g. student@example.com"
-                    value={studentEmail}
-                    onChange={(e) => setStudentEmail(e.target.value)}
-                  />
-                  <Input
-                    label="Date of Birth (Birthday)"
-                    type="date"
-                    value={studentDob}
-                    onChange={(e) => setStudentDob(e.target.value)}
-                  />
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Full Name</span>
+                  <b className="text-slate-900 mt-0.5 block truncate">{user?.full_name || "Institute User"}</b>
                 </div>
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 flex items-center gap-2">
-                  <ShieldAlert size={16} className="text-amber-600 shrink-0" />
-                  <span>
-                    <strong>Core Identity Locked:</strong> Your registered name, admission number, and primary phone are locked by admin. You can update your <b>Email</b> and <b>Birthday</b> here anytime.
-                  </span>
+                <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Login ID</span>
+                  <b className="text-slate-900 font-mono mt-0.5 block truncate">
+                    {role === "student"
+                      ? linkedDetails?.admission_no || "PC-Student"
+                      : role === "teacher"
+                      ? linkedDetails?.full_name || user?.full_name || "Faculty"
+                      : user?.email || "admin"}
+                  </b>
                 </div>
-              </>
-            )}
-
-            {/* If Student: Show Academic Info */}
-            {role === "student" && linkedDetails && (
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs space-y-2">
-                <div className="font-bold text-slate-800 flex items-center gap-1.5 text-sm mb-1">
-                  <GraduationCap size={16} className="text-[#16466f]" />
-                  Enrolled Student Records
+                <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Contact Phone</span>
+                  <b className="text-slate-900 mt-0.5 block truncate">{user?.phone || HARDCODED_INSTITUTE.phone}</b>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-slate-700">
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Admission No</span>
-                    <b className="font-mono">{linkedDetails.admission_no || "N/A"}</b>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Enrolled Batch</span>
-                    <b>{linkedDetails.batches?.name || "Assigned Batch"}</b>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Parent / Emergency Phone</span>
-                    <b>{linkedDetails.parent_phone || "Not set"}</b>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Academic Status</span>
-                    <Badge variant={linkedDetails.status === "active" ? "success" : "neutral"} size="sm">
-                      {linkedDetails.status || "Active"}
-                    </Badge>
-                  </div>
+                <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Campus</span>
+                  <b className="text-slate-900 mt-0.5 block truncate">Mathura Main</b>
                 </div>
               </div>
-            )}
 
-            {/* If Teacher: Show Faculty Info */}
-            {role === "teacher" && linkedDetails && (
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs space-y-2">
-                <div className="font-bold text-slate-800 flex items-center gap-1.5 text-sm mb-1">
-                  <Users size={16} className="text-[#16466f]" />
-                  Faculty Profile
+              {role === "student" && linkedDetails && (
+                <div className="bg-blue-50/60 p-3.5 rounded-xl border border-blue-100 text-xs space-y-2">
+                  <div className="font-bold text-slate-800 flex items-center gap-1.5 text-sm">
+                    <GraduationCap size={16} className="text-[#16466f]" />
+                    Enrolled Student Record
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-slate-700">
+                    <div>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Admission No</span>
+                      <b className="font-mono">{linkedDetails.admission_no || "N/A"}</b>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Batch</span>
+                      <b>{linkedDetails.batches?.name || "Assigned Batch"}</b>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Parent Phone</span>
+                      <b>{linkedDetails.parent_phone || "Not set"}</b>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Status</span>
+                      <Badge variant={linkedDetails.status === "active" ? "success" : "neutral"} size="sm">
+                        {linkedDetails.status || "Active"}
+                      </Badge>
+                    </div>
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-slate-700">
+              )}
+
+              {role === "teacher" && linkedDetails && (
+                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs grid grid-cols-3 gap-3 text-slate-700">
                   <div>
                     <span className="text-slate-400 block text-[10px] uppercase font-bold">Specialization</span>
                     <b>{linkedDetails.specialization || "Senior Faculty"}</b>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Qualifications</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Qualification</span>
                     <b>{linkedDetails.qualification || "M.Sc., B.Ed."}</b>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Faculty Status</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Status</span>
                     <Badge variant="success" size="sm">Active Faculty</Badge>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* If Accountant / Finance Officer: Show Finance Desk Info */}
-            {role === "accountant" && (
-              <div className="bg-emerald-50/70 p-4 rounded-xl border border-emerald-200 text-xs space-y-2">
-                <div className="font-bold text-emerald-950 flex items-center gap-1.5 text-sm mb-1">
-                  <ShieldCheck size={16} className="text-emerald-700" />
-                  Finance &amp; Accounts Officer Access
+              {role === "accountant" && (
+                <div className="bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200 text-xs flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 font-bold text-emerald-950">
+                    <ShieldCheck size={16} className="text-emerald-700" />
+                    Finance &amp; Accounts Officer — Fees, Expenses &amp; Payroll
+                  </div>
+                  <Badge variant="success" size="sm">Active Officer</Badge>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-slate-700">
-                  <div>
-                    <span className="text-slate-500 block text-[10px] uppercase font-bold">Assigned Workspace</span>
-                    <b>Finance Desk, Fees, Expenses &amp; Payroll</b>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block text-[10px] uppercase font-bold">Self-Service Permissions</span>
-                    <b>Profile Name, Contact Phone &amp; Password</b>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block text-[10px] uppercase font-bold">Account Status</span>
-                    <Badge variant="success" size="sm">Active Officer</Badge>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end pt-3 border-t border-slate-100">
-              <Button
-                type="submit"
-                variant="primary"
-                isLoading={isSaving}
-                icon={<Save size={16} />}
-              >
-                {role === "student" ? "Save Email & Birthday" : "Save Profile Details"}
-              </Button>
+              )}
             </div>
-          </form>
+
+            {/* Hardcoded Pradeep Classes Official Card */}
+            <div className="lg:col-span-5 bg-gradient-to-br from-[#102f50] to-[#1d5284] rounded-2xl p-5 text-white shadow-sm flex flex-col justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                  <Building2 size={20} className="text-amber-300" />
+                </div>
+                <div>
+                  <div className="text-[10px] font-extrabold uppercase tracking-widest text-amber-300">
+                    Official Institute Profile
+                  </div>
+                  <h3 className="text-lg font-extrabold leading-tight">{HARDCODED_INSTITUTE.name}</h3>
+                </div>
+              </div>
+              <p className="text-xs text-slate-200 leading-relaxed">{HARDCODED_INSTITUTE.tagline}</p>
+              <div className="space-y-1 text-xs text-slate-200 border-t border-white/15 pt-3">
+                <div><b className="text-white">Session:</b> {HARDCODED_INSTITUTE.session}</div>
+                <div><b className="text-white">Phone:</b> {HARDCODED_INSTITUTE.phone}</div>
+                <div><b className="text-white">Email:</b> {HARDCODED_INSTITUTE.email}</div>
+                <div><b className="text-white">Campus:</b> {HARDCODED_INSTITUTE.address}</div>
+              </div>
+            </div>
+          </div>
 
           {/* Security & Password Reset */}
           <form
             onSubmit={handleUpdatePassword}
-            className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4"
+            className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4"
           >
             <div className="border-b border-slate-100 pb-3 flex items-center gap-2">
               <KeyRound size={18} className="text-[#16466f]" />
@@ -674,159 +491,6 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
             )}
           </form>
         </div>
-      )}
-
-      {/* TAB 2: Institute Profile & Academics */}
-      {activeTab === "profile" && isManagement && instituteSettings && (
-        <form onSubmit={handleSaveInstituteSettings} className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-6">
-          <div className="border-b border-slate-100 pb-4">
-            <h3 className="font-bold text-slate-800 text-base">Institute Identification</h3>
-            <p className="text-xs text-slate-500">Official information shown on invoices, report cards, and receipts.</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Input
-              label="Institute Name"
-              required
-              value={instituteSettings.institute_name}
-              onChange={(e) => setInstituteSettings({ ...instituteSettings, institute_name: e.target.value })}
-            />
-            <Input
-              label="Tagline / Motto"
-              value={instituteSettings.tagline || ""}
-              onChange={(e) => setInstituteSettings({ ...instituteSettings, tagline: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Input
-              label="Official Phone"
-              value={instituteSettings.phone || ""}
-              onChange={(e) => setInstituteSettings({ ...instituteSettings, phone: e.target.value })}
-            />
-            <Input
-              label="Official Email"
-              type="email"
-              value={instituteSettings.email || ""}
-              onChange={(e) => setInstituteSettings({ ...instituteSettings, email: e.target.value })}
-            />
-            <Input
-              label="Public Website"
-              value={instituteSettings.website || ""}
-              onChange={(e) => setInstituteSettings({ ...instituteSettings, website: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="md:col-span-2">
-              <Input
-                label="Campus Address"
-                value={instituteSettings.address || ""}
-                onChange={(e) => setInstituteSettings({ ...instituteSettings, address: e.target.value })}
-              />
-            </div>
-            <Input
-              label="City"
-              value={instituteSettings.city || ""}
-              onChange={(e) => setInstituteSettings({ ...instituteSettings, city: e.target.value })}
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <Input
-                label="State"
-                placeholder="e.g. Maharashtra"
-                value={instituteSettings.state || ""}
-                onChange={(e) => setInstituteSettings({ ...instituteSettings, state: e.target.value })}
-              />
-              <Input
-                label="Pincode"
-                placeholder="e.g. 400001"
-                value={instituteSettings.pincode || ""}
-                onChange={(e) => setInstituteSettings({ ...instituteSettings, pincode: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="border-t border-slate-100 pt-6">
-            <h3 className="font-bold text-slate-800 text-base mb-1">Academic & Financial Rules</h3>
-            <p className="text-xs text-slate-500 mb-4">Default standards for grading calculations and late fee collections.</p>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Input
-                label="Current Academic Session"
-                value={instituteSettings.academic_year}
-                onChange={(e) => setInstituteSettings({ ...instituteSettings, academic_year: e.target.value })}
-              />
-              <Input
-                label="Passing Percentage Threshold (%)"
-                type="number"
-                value={instituteSettings.default_pass_percentage}
-                onChange={(e) => setInstituteSettings({ ...instituteSettings, default_pass_percentage: Number(e.target.value) })}
-              />
-              <Input
-                label="Daily Late Fee Fine (INR)"
-                type="number"
-                value={instituteSettings.fee_late_fine_daily}
-                onChange={(e) => setInstituteSettings({ ...instituteSettings, fee_late_fine_daily: Number(e.target.value) })}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-              <Input
-                label="Receipt Prefix"
-                placeholder="e.g. REC or PC-REC-"
-                value={instituteSettings.receipt_prefix || ""}
-                onChange={(e) => setInstituteSettings({ ...instituteSettings, receipt_prefix: e.target.value })}
-              />
-              <Input
-                label="Invoice Prefix"
-                placeholder="e.g. INV or PC-INV-"
-                value={instituteSettings.invoice_prefix || ""}
-                onChange={(e) => setInstituteSettings({ ...instituteSettings, invoice_prefix: e.target.value })}
-              />
-              <Input
-                label="Currency Symbol"
-                placeholder="e.g. ₹"
-                value={instituteSettings.currency_symbol || "₹"}
-                onChange={(e) => setInstituteSettings({ ...instituteSettings, currency_symbol: e.target.value })}
-              />
-            </div>
-
-            <div className="mt-4">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Receipt Terms & Conditions / Institute Notice
-              </label>
-              <textarea
-                rows={3}
-                className="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:border-[#16466f] focus:outline-none focus:ring-1 focus:ring-[#16466f]"
-                placeholder="e.g. Fees once paid are non-refundable. Minimum 75% attendance required."
-                value={instituteSettings.terms_and_conditions || ""}
-                onChange={(e) => setInstituteSettings({ ...instituteSettings, terms_and_conditions: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-between items-center pt-4 border-t border-slate-100 gap-3 flex-wrap">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              isLoading={isCleaningPreDec1}
-              onClick={handleCleanPreDec1Data}
-              className="border-rose-200 text-rose-700 hover:bg-rose-50"
-            >
-              Clean Past Data (Before Dec 2) &amp; Queue
-            </Button>
-
-            <Button
-              type="submit"
-              variant="primary"
-              isLoading={isSaving}
-              icon={<Save size={16} />}
-            >
-              Save Profile Changes
-            </Button>
-          </div>
-        </form>
       )}
 
       {/* TAB 3: WhatsApp Cloud API */}

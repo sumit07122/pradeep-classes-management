@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import React, { useState, useEffect, useTransition } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ClipboardCheck,
   IndianRupee,
@@ -10,16 +10,11 @@ import {
   FolderDown,
   Clock,
   Printer,
-  ShieldAlert,
-  ShieldCheck,
-  Camera,
   Flame,
   Trophy,
   FileCheck2,
   Sparkles,
-  Settings,
   GraduationCap,
-  Home,
   Bell,
   BookCheck,
   FileText,
@@ -27,9 +22,21 @@ import {
   Send,
   Upload,
   ExternalLink,
+  ArrowLeft,
+  BookOpen,
+  Receipt,
+  CreditCard,
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
-import { StatCard, Badge, LoadingSpinner, Button, AlertNotice, Modal } from "../components/common";
+import { StatCard, Badge, Button, AlertNotice, Modal } from "../components/common";
+import {
+  WaveHeroCard,
+  MiniDonutRing,
+  DualKpiRow,
+  RemarkStrip,
+  LauncherSectionCard,
+  BentoSkeleton,
+} from "../components/hub";
 import { StudentPhotoUploadModal } from "../components/portal/StudentPhotoUploadModal";
 import { attendanceService } from "../services/attendanceService";
 import { feesService } from "../services/feesService";
@@ -38,8 +45,10 @@ import { materialsService } from "../services/materialsService";
 import { timetableService } from "../services/timetableService";
 import { diaryService } from "../services/diaryService";
 import { announcementsService } from "../services/announcementsService";
+import { settingsService } from "../services/settingsService";
 import { PrintableReceiptModal } from "../components/fees";
 import { supabase } from "../lib/supabase";
+import { buildPortalFeeInstructions } from "../utils/portalHubHelpers";
 import type { StudentAttendanceStats, FeeRecord, Announcement } from "../types";
 import type { StudentExamResult } from "../types/academics";
 import type { StudyMaterial, Homework, StudentDoubt, HomeworkSubmission } from "../types/materials";
@@ -54,6 +63,8 @@ import type {
 
 export const Portal: React.FC = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const [, startTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<
     | "overview"
     | "homework"
@@ -130,10 +141,27 @@ export const Portal: React.FC = () => {
 
   const [portalNotice, setPortalNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<any | null>(null);
+  const [isPayModalOpen, setIsPayModalOpen] = useState(false);
+  const [instituteInfo, setInstituteInfo] = useState<{ name: string; phone?: string | null }>({
+    name: "Pradeep Classes",
+    phone: "+91 81261 80408",
+  });
   const [loading, setLoading] = useState(true);
+
+  const openTab = (tab: typeof activeTab) => {
+    startTransition(() => setActiveTab(tab));
+  };
 
   useEffect(() => {
     loadPortalData();
+  }, [user]);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      loadPortalData();
+    };
+    window.addEventListener("pc:refresh", onRefresh);
+    return () => window.removeEventListener("pc:refresh", onRefresh);
   }, [user]);
 
   const loadPortalData = async () => {
@@ -219,6 +247,15 @@ export const Portal: React.FC = () => {
         setStudentDocs(docsRes?.data || []);
         setDoubts(doubtsRes.data || []);
         setHomeworkList(hwRes.data || []);
+
+        settingsService.getInstituteSettings().then((sRes) => {
+          if (sRes.data) {
+            setInstituteInfo({
+              name: sRes.data.institute_name || "Pradeep Classes",
+              phone: sRes.data.phone || "+91 81261 80408",
+            });
+          }
+        }).catch(() => {});
 
         const subMap: Record<string, HomeworkSubmission> = {};
         (subsRes.data || []).forEach((s) => {
@@ -400,7 +437,7 @@ export const Portal: React.FC = () => {
   };
 
   if (loading) {
-    return <LoadingSpinner label="Loading your academic portal..." size="lg" />;
+    return <BentoSkeleton />;
   }
 
   if (!studentInfo) {
@@ -428,222 +465,110 @@ export const Portal: React.FC = () => {
     );
   }
 
+  const currentMonthShort = new Intl.DateTimeFormat("en-US", { month: "short" }).format(new Date());
+  const absentSessions = Math.max(0, totalSessions - attendedSessions);
+  const latestAttendanceStatus = recentLogs[0]?.status
+    ? recentLogs[0].status.toUpperCase()
+    : totalSessions > 0
+    ? "TRACKED"
+    : "NOT MARKED";
+  const latestPaidReceipt = feeRecords.find((r) => r.paid_amount > 0) || null;
+  const hourNow = new Date().getHours();
+  const timeGreeting = hourNow < 12 ? "Good Morning" : hourNow < 17 ? "Good Afternoon" : "Good Evening";
+  const pendingHomeworkCount = homeworkList.filter((hw) => !submissions[hw.id]).length;
+  const feeInstruction = buildPortalFeeInstructions({
+    totalDue: totalFeeDue,
+    instituteName: instituteInfo.name,
+    institutePhone: instituteInfo.phone,
+  });
+
   return (
-    <div className="space-y-6 max-w-full overflow-hidden">
-      {/* Student Banner */}
-      <div className="bg-gradient-to-r from-[#102f50] to-[#1d5284] rounded-2xl p-6 text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-6 max-w-full overflow-hidden">
-        <div className="flex items-center gap-4">
-          {/* Passport Photo Box */}
-          {studentInfo.photo_url ? (
-            <div className="relative w-20 h-24 rounded-xl overflow-hidden border-2 border-white/60 shadow-md shrink-0 bg-slate-800">
-              <img
-                src={studentInfo.photo_url}
-                alt={displayName}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute bottom-0 inset-x-0 bg-emerald-950/90 text-[8px] tracking-wider text-emerald-300 font-extrabold text-center py-0.5 flex items-center justify-center gap-0.5">
-                <ShieldCheck size={9} />
-                LOCKED
-              </div>
-            </div>
-          ) : (
+    <div className="space-y-4 max-w-7xl mx-auto overflow-hidden">
+      {/* Dynamic Greeting + Live Status Chips */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+        <div>
+          <h1 className="text-base sm:text-lg font-extrabold text-slate-900 font-['Manrope']">
+            {timeGreeting}, {displayName.split(" ")[0]}
+          </h1>
+          <p className="text-[11px] text-slate-500">
+            {currentDayName} • {todayClasses.length} {todayClasses.length === 1 ? "class" : "classes"} today
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {pendingHomeworkCount > 0 && (
             <button
-              onClick={() => setIsPhotoModalOpen(true)}
-              className="w-20 h-24 rounded-xl border-2 border-dashed border-amber-300/80 bg-white/10 hover:bg-white/20 transition flex flex-col items-center justify-center text-center p-2 text-white shrink-0 group shadow-inner"
-              title="Click to Upload Official Passport Photo"
+              type="button"
+              onClick={() => openTab("homework")}
+              className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold hover:bg-amber-100 transition"
             >
-              <Camera size={22} className="text-amber-300 group-hover:scale-110 transition-transform mb-1" />
-              <span className="text-[9px] font-extrabold leading-tight text-amber-200">
-                UPLOAD PHOTO
-              </span>
+              {pendingHomeworkCount} Homework Due
             </button>
           )}
-
-          <div>
-            <div className="text-xs uppercase tracking-widest text-[#f4b942] font-extrabold">
-              STUDENT ACADEMIC PORTAL
-            </div>
-            <h1 className="text-2xl font-extrabold mt-1 tracking-tight">{displayName}</h1>
-            <p className="text-xs text-slate-300 mt-1 flex items-center gap-3 flex-wrap">
-              <span>Admission No: <strong className="text-white font-mono">{admissionNo}</strong></span>
-              <span>•</span>
-              <span>Batch: <strong className="text-white">{batchName}</strong></span>
-              {studentInfo.is_profile_locked && (
-                <>
-                  <span>•</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 bg-emerald-950/40 px-2 py-0.5 rounded">
-                    <ShieldCheck size={12} /> Identity Locked
-                  </span>
-                </>
-              )}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {gamification.streak && gamification.streak.current_attendance_streak > 0 && (
-            <div className="px-3 py-1.5 rounded-lg bg-orange-500/20 border border-orange-400 text-orange-200 text-xs font-extrabold flex items-center gap-1.5">
-              <Flame size={15} className="text-orange-400 animate-pulse" />
-              <span>{gamification.streak.current_attendance_streak} Day Streak!</span>
-            </div>
-          )}
-
-          <div className="px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400 text-emerald-200 text-xs font-bold flex items-center gap-1.5">
-            <Sparkles size={15} />
-            <span>{gamification.totalPoints} Learning Points</span>
-          </div>
-
-          <Link
-            to="/settings"
-            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center gap-1.5 transition"
+          <span
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+              totalFeeDue > 0
+                ? "bg-rose-50 border-rose-200 text-rose-700"
+                : "bg-emerald-50 border-emerald-200 text-emerald-700"
+            }`}
           >
-            <Settings size={14} />
-            <span>My Profile</span>
-          </Link>
-
-          {isDefaulter && (
-            <div className="px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400 text-rose-200 text-xs font-bold flex items-center gap-1.5">
-              <ShieldAlert size={15} />
-              <span>Attendance Warning: Below 75%</span>
-            </div>
-          )}
+            {totalFeeDue > 0 ? `Due ₹${totalFeeDue.toLocaleString("en-IN")}` : "Fees Cleared"}
+          </span>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex border-b border-slate-200 overflow-x-auto w-full max-w-full min-w-0 pb-0.5 no-scrollbar">
+      {/* Top Profile / Ward Pill Switcher (ready for multi-ward parent switching) */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
         <button
-          onClick={() => setActiveTab("overview")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
-            activeTab === "overview"
-              ? "border-[#16466f] text-[#16466f]"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
+          type="button"
+          onClick={() => openTab("overview")}
+          className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white border-2 border-emerald-500 shadow-xs shrink-0"
         >
-          <Home size={16} />
-          Daily Home
+          <span className="w-6 h-6 rounded-full overflow-hidden bg-slate-100 flex items-center justify-center text-[10px] font-extrabold text-[#16466f]">
+            {studentInfo.photo_url ? (
+              <img src={studentInfo.photo_url} alt={displayName} className="w-full h-full object-cover" />
+            ) : (
+              displayName
+                .split(" ")
+                .map((p) => p[0])
+                .slice(0, 2)
+                .join("")
+                .toUpperCase()
+            )}
+          </span>
+          <span className="text-[11px] font-extrabold text-slate-800 uppercase tracking-tight">
+            {displayName}
+          </span>
         </button>
 
-        <button
-          onClick={() => setActiveTab("homework")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
-            activeTab === "homework"
-              ? "border-[#16466f] text-[#16466f]"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <BookCheck size={16} />
-          Homework & Lessons ({classSessions.length})
-        </button>
+        {gamification.streak && gamification.streak.current_attendance_streak > 0 && (
+          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold shrink-0">
+            <Flame size={13} className="text-amber-500" />
+            {gamification.streak.current_attendance_streak}d Streak
+          </span>
+        )}
 
-        <button
-          onClick={() => setActiveTab("attendance")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
-            activeTab === "attendance"
-              ? "border-[#16466f] text-[#16466f]"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <ClipboardCheck size={16} />
-          Attendance ({attendanceRate.toFixed(1)}%)
-        </button>
-
-        <button
-          onClick={() => setActiveTab("exams")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
-            activeTab === "exams"
-              ? "border-[#16466f] text-[#16466f]"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <Award size={16} />
-          Exams & Report Cards ({examResults.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("fees")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
-            activeTab === "fees"
-              ? "border-[#16466f] text-[#16466f]"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <IndianRupee size={16} />
-          Fee Ledger & Receipts
-        </button>
-
-        <button
-          onClick={() => setActiveTab("materials")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
-            activeTab === "materials"
-              ? "border-[#16466f] text-[#16466f]"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <FolderDown size={16} />
-          Study Materials ({materials.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("timetable")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
-            activeTab === "timetable"
-              ? "border-[#16466f] text-[#16466f]"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <Clock size={16} />
-          Class Timetable
-        </button>
-
-        <button
-          onClick={() => setActiveTab("gamification")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
-            activeTab === "gamification"
-              ? "border-[#16466f] text-[#16466f]"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <Trophy size={16} />
-          Badges & Streaks ({gamification.badges.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("certificates")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
-            activeTab === "certificates"
-              ? "border-[#16466f] text-[#16466f]"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <FileCheck2 size={16} />
-          Certificates ({certificates.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("documents")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
-            activeTab === "documents"
-              ? "border-[#16466f] text-[#16466f]"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <FileText size={16} />
-          Document Vault ({studentDocs.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("doubts")}
-          className={`px-5 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition flex items-center gap-2 ${
-            activeTab === "doubts"
-              ? "border-[#16466f] text-[#16466f]"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <HelpCircle size={16} />
-          Doubt Desk ({doubts.length})
-        </button>
+        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-bold shrink-0">
+          <Sparkles size={13} />
+          {gamification.totalPoints} Pts
+        </span>
       </div>
+
+      {/* Back Bar when drilled into a module */}
+      {activeTab !== "overview" && (
+        <div className="bg-white rounded-xl border border-slate-200 px-3 py-2.5 shadow-xs flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => openTab("overview")}
+            className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#16466f] hover:text-blue-700 transition"
+          >
+            <ArrowLeft size={15} />
+            <span>Back to Portal Home</span>
+          </button>
+          <Badge variant="blue" size="sm">
+            {activeTab.toUpperCase()}
+          </Badge>
+        </div>
+      )}
 
       {portalNotice && (
         <AlertNotice
@@ -653,44 +578,231 @@ export const Portal: React.FC = () => {
         />
       )}
 
-      {/* Tab: Overview (Daily Home) */}
+      {/* Tab: Overview (Bento App-Hub Home) */}
       {activeTab === "overview" && (
-        <div className="space-y-6">
-          {/* Quick Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <StatCard
-              title="Attendance Compliance"
-              value={`${attendanceRate.toFixed(0)}%`}
-              delta={isDefaulter ? "Action Needed" : "Compliant"}
-              note={`${attendedSessions} of ${totalSessions} lectures`}
-              icon={ClipboardCheck}
-              tone={isDefaulter ? "rose" : "green"}
-            />
-            <StatCard
-              title="Study Streak"
-              value={`${gamification.streak?.current_attendance_streak || 0} Days`}
-              note="Consecutive active days"
-              icon={Flame}
-              tone="amber"
-            />
-            <StatCard
-              title="Exams Evaluated"
-              value={String(examResults.length)}
-              note="Assessment tests recorded"
-              icon={Award}
-              tone="violet"
-            />
-            <StatCard
-              title="Outstanding Dues"
-              value={`₹${totalFeeDue.toLocaleString()}`}
-              note={totalFeeDue > 0 ? "Pending payment" : "All cleared"}
-              icon={IndianRupee}
-              tone={totalFeeDue > 0 ? "amber" : "blue"}
-            />
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            <div className="lg:col-span-7">
+              <WaveHeroCard
+                avatarUrl={studentInfo.photo_url}
+                avatarFallback={displayName
+                  .split(" ")
+                  .map((p) => p[0])
+                  .slice(0, 2)
+                  .join("")
+                  .toUpperCase()}
+                isOnline={true}
+                title={displayName}
+                badgeText={batchName}
+                onAvatarClick={!studentInfo.photo_url ? () => setIsPhotoModalOpen(true) : undefined}
+                metaLines={[
+                  { label: "Admission No", value: admissionNo, tone: "accent" },
+                  {
+                    label: "Attend",
+                    value: latestAttendanceStatus,
+                    tone:
+                      latestAttendanceStatus === "ABSENT" || latestAttendanceStatus === "AB"
+                        ? "danger"
+                        : "success",
+                  },
+                ]}
+                rightLegend={[
+                  { label: "P", value: attendedSessions, dotColor: "#22c55e" },
+                  { label: "Ab", value: absentSessions, dotColor: "#f43f5e" },
+                ]}
+                donut={
+                  <MiniDonutRing
+                    segments={[
+                      { value: attendedSessions, color: "#22c55e", label: "P" },
+                      { value: absentSessions, color: "#f43f5e", label: "Ab" },
+                    ]}
+                    centerLabel={currentMonthShort}
+                  />
+                }
+              />
+            </div>
+
+            <div className="lg:col-span-5 flex flex-col justify-center">
+              <DualKpiRow
+                left={{
+                  icon: GraduationCap,
+                  title: "Attendance",
+                  valueText: `${attendanceRate.toFixed(1)}%`,
+                  progressPercent: attendanceRate,
+                  footerLeft: "This Month",
+                  footerRight: `↑ ${attendanceRate.toFixed(1)}%`,
+                  onClick: () => openTab("attendance"),
+                }}
+                right={{
+                  icon: IndianRupee,
+                  primaryLabel: "Total Fee",
+                  primaryValue: `₹${totalFeeBilled.toLocaleString("en-IN")}`,
+                  secondaryLabel: "T. Paid",
+                  secondaryValue: `₹${totalFeePaid.toLocaleString("en-IN")}`,
+                  dueLabel: "Total due",
+                  dueValue: `₹${totalFeeDue.toLocaleString("en-IN")}`,
+                  ctaLabel: "Pay",
+                  onCtaClick: () => setIsPayModalOpen(true),
+                }}
+              />
+            </div>
           </div>
 
-          {/* Today's Schedule & Notice Board */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <RemarkStrip
+            left={{
+              icon: FileText,
+              label: "Document Remark:",
+              value: `${studentDocs.length} files`,
+              onClick: () => openTab("documents"),
+            }}
+            right={{
+              icon: Bell,
+              label: "General/Fee Remark:",
+              value: `${announcements.length} notices`,
+              onClick: () => navigate("/announcements"),
+            }}
+          />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+
+          <LauncherSectionCard
+            title="Academics"
+            icon={BookOpen}
+            actionLabel="View More"
+            onActionClick={() => navigate("/diary")}
+            items={[
+              {
+                id: "homework",
+                label: "Homework",
+                icon: BookCheck,
+                iconBgClass: "bg-indigo-50",
+                iconColorClass: "text-indigo-700",
+                badgeCount: homeworkList.length,
+                onClick: () => openTab("homework"),
+              },
+              {
+                id: "syllabus",
+                label: "Syllabus",
+                icon: BookOpen,
+                iconBgClass: "bg-blue-50",
+                iconColorClass: "text-blue-700",
+                onClick: () => navigate("/diary"),
+              },
+              {
+                id: "materials",
+                label: "Study Material",
+                icon: FolderDown,
+                iconBgClass: "bg-sky-50",
+                iconColorClass: "text-sky-700",
+                badgeCount: materials.length,
+                onClick: () => openTab("materials"),
+              },
+              {
+                id: "timetable",
+                label: "Timetable",
+                icon: Clock,
+                iconBgClass: "bg-violet-50",
+                iconColorClass: "text-violet-700",
+                onClick: () => openTab("timetable"),
+              },
+            ]}
+          />
+
+          <LauncherSectionCard
+            title="Fees & Payments"
+            icon={IndianRupee}
+            actionLabel="View More"
+            onActionClick={() => openTab("fees")}
+            items={[
+              {
+                id: "fee-ledger",
+                label: "Fee",
+                icon: IndianRupee,
+                iconBgClass: "bg-emerald-50",
+                iconColorClass: "text-emerald-700",
+                onClick: () => openTab("fees"),
+              },
+              {
+                id: "fee-receipt",
+                label: "Fee Receipt",
+                icon: Receipt,
+                iconBgClass: "bg-indigo-50",
+                iconColorClass: "text-indigo-700",
+                onClick: () => {
+                  if (latestPaidReceipt) {
+                    handleOpenReceipt(latestPaidReceipt);
+                  } else {
+                    openTab("fees");
+                  }
+                },
+              },
+              {
+                id: "pay-dues",
+                label: "Pay Dues",
+                icon: CreditCard,
+                iconBgClass: "bg-amber-50",
+                iconColorClass: "text-amber-700",
+                onClick: () => setIsPayModalOpen(true),
+              },
+              {
+                id: "notices",
+                label: "Notices",
+                icon: Bell,
+                iconBgClass: "bg-rose-50",
+                iconColorClass: "text-rose-700",
+                badgeCount: announcements.length,
+                onClick: () => navigate("/announcements"),
+              },
+            ]}
+          />
+
+          <LauncherSectionCard
+            title="Exam & Result"
+            icon={Award}
+            actionLabel="View More"
+            onActionClick={() => openTab("exams")}
+            items={[
+              {
+                id: "exams",
+                label: "Exam & Result",
+                icon: Award,
+                iconBgClass: "bg-purple-50",
+                iconColorClass: "text-purple-700",
+                badgeCount: examResults.length,
+                onClick: () => openTab("exams"),
+              },
+              {
+                id: "certificates",
+                label: "Certificates",
+                icon: FileCheck2,
+                iconBgClass: "bg-emerald-50",
+                iconColorClass: "text-emerald-700",
+                badgeCount: certificates.length,
+                onClick: () => openTab("certificates"),
+              },
+              {
+                id: "doubts",
+                label: "Doubt Desk",
+                icon: HelpCircle,
+                iconBgClass: "bg-sky-50",
+                iconColorClass: "text-sky-700",
+                badgeCount: doubts.length,
+                onClick: () => openTab("doubts"),
+              },
+              {
+                id: "badges",
+                label: "Badges & Docs",
+                icon: Trophy,
+                iconBgClass: "bg-amber-50",
+                iconColorClass: "text-amber-700",
+                onClick: () => openTab("gamification"),
+              },
+            ]}
+          />
+          </div>
+
+          {/* Compact Today's Classes + Notice Preview */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Today's Classes */}
             <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -1756,6 +1868,74 @@ export const Portal: React.FC = () => {
               </Button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* Fee Due & Payment Instructions Modal */}
+      {isPayModalOpen && (
+        <Modal
+          isOpen={isPayModalOpen}
+          onClose={() => setIsPayModalOpen(false)}
+          title="Fee Due & Payment Instructions"
+          subtitle={`${displayName} • Admission ID: ${admissionNo}`}
+        >
+          <div className="space-y-4">
+            <div
+              className={`p-4 rounded-xl border ${
+                feeInstruction.hasDue
+                  ? "bg-amber-50 border-amber-200 text-amber-950"
+                  : "bg-emerald-50 border-emerald-200 text-emerald-950"
+              }`}
+            >
+              <div className="text-sm font-extrabold">{feeInstruction.headline}</div>
+              <p className="text-xs mt-1.5 leading-relaxed opacity-90">
+                {feeInstruction.instructionText}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+              <div>
+                <div className="text-slate-500">Total Fee</div>
+                <div className="font-extrabold text-slate-900 mt-0.5">
+                  ₹{totalFeeBilled.toLocaleString("en-IN")}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-500">Paid</div>
+                <div className="font-extrabold text-emerald-600 mt-0.5">
+                  ₹{totalFeePaid.toLocaleString("en-IN")}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-500">Balance Due</div>
+                <div className="font-extrabold text-rose-600 mt-0.5">
+                  ₹{totalFeeDue.toLocaleString("en-IN")}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setIsPayModalOpen(false)}
+              >
+                Close
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setIsPayModalOpen(false);
+                  openTab("fees");
+                }}
+              >
+                View Full Fee Ledger
+              </Button>
+            </div>
+          </div>
         </Modal>
       )}
 

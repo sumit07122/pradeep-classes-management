@@ -72,8 +72,117 @@ export const RollCallTable: React.FC<RollCallTableProps> = ({
         )}
       </div>
 
+      {/* Mobile Roll Call Bento Cards */}
+      <div className="md:hidden divide-y divide-slate-100">
+        {filteredStudents.length === 0 ? (
+          <div className="py-8 text-center text-xs text-slate-400">
+            {students.length === 0
+              ? `No active students currently enrolled in ${batchName}.`
+              : 'No students match your search.'}
+          </div>
+        ) : (
+          filteredStudents.map((s) => (
+            <div key={s.student_id} className="p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-extrabold text-sm text-slate-900 truncate">{s.full_name}</div>
+                  <div className="text-[11px] text-slate-500 font-mono">
+                    {s.admission_no} • {s.class_name || 'Standard'}
+                  </div>
+                </div>
+                <Badge
+                  variant={
+                    s.status === 'present'
+                      ? 'success'
+                      : s.status === 'absent'
+                      ? 'danger'
+                      : s.status === 'late'
+                      ? 'warning'
+                      : 'info'
+                  }
+                  size="sm"
+                  showDot
+                >
+                  {s.status.toUpperCase()}
+                </Badge>
+              </div>
+
+              {!readOnly && (
+                <div className="grid grid-cols-5 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onStatusChange(s.student_id, 'present')}
+                    className={`py-2 rounded-xl font-extrabold text-xs transition ${
+                      s.status === 'present'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    P
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onStatusChange(s.student_id, 'absent')}
+                    className={`py-2 rounded-xl font-extrabold text-xs transition ${
+                      s.status === 'absent'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    A
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onStatusChange(s.student_id, 'late')}
+                    className={`py-2 rounded-xl font-extrabold text-xs transition ${
+                      s.status === 'late'
+                        ? 'bg-amber-500 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    L
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onStatusChange(s.student_id, 'leave')}
+                    className={`py-2 rounded-xl font-extrabold text-xs transition ${
+                      s.status === 'leave'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    E
+                  </button>
+                  {onNotifyStudent ? (
+                    <button
+                      type="button"
+                      onClick={() => onNotifyStudent(s)}
+                      className="py-2 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center"
+                      title="WhatsApp Alert"
+                    >
+                      <MessageSquare size={15} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveNoteStudent(activeNoteStudent === s.student_id ? null : s.student_id)
+                      }
+                      className="py-2 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center"
+                      title="Note"
+                    >
+                      <MessageSquare size={15} />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+
       {/* Table Body */}
-      <div className="overflow-x-auto">
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="border-b border-slate-200/80 bg-slate-50 text-slate-600 font-semibold tracking-wider text-[11px] uppercase">

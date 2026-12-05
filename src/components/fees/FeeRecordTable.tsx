@@ -132,8 +132,88 @@ export const FeeRecordTable: React.FC<FeeRecordTableProps> = ({
         </div>
       </div>
 
+      {/* Mobile Fee Bento Cards */}
+      <div className="md:hidden divide-y divide-slate-100">
+        {records.length === 0 ? (
+          <div className="py-10 text-center text-xs text-slate-400">
+            No fee records found matching your filter criteria.
+          </div>
+        ) : (
+          records.map((r) => {
+            const isSettled = r.status === 'paid';
+            const hasReceipt = Boolean(r.receipt_no);
+            return (
+              <div key={r.id} className="p-3.5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-extrabold text-sm text-slate-900 truncate">{r.student_name}</div>
+                    <div className="text-[11px] text-slate-500 font-mono">
+                      {r.admission_no} • {r.batch_name}
+                    </div>
+                    <div className="text-xs font-semibold text-slate-700 mt-0.5">{r.title}</div>
+                  </div>
+                  <Badge
+                    variant={
+                      r.status === 'paid'
+                        ? 'success'
+                        : r.status === 'partial'
+                        ? 'warning'
+                        : r.status === 'overdue'
+                        ? 'danger'
+                        : 'info'
+                    }
+                    size="sm"
+                    showDot
+                  >
+                    {r.status.toUpperCase()}
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-xl p-2 text-center text-[11px]">
+                  <div>
+                    <div className="text-slate-400">Total</div>
+                    <div className="font-extrabold text-slate-900">₹{r.amount.toLocaleString('en-IN')}</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">Paid</div>
+                    <div className="font-extrabold text-emerald-700">₹{r.paid_amount.toLocaleString('en-IN')}</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">Due</div>
+                    <div className="font-extrabold text-rose-600">₹{r.balance_due.toLocaleString('en-IN')}</div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                  {hasReceipt && (
+                    <Button variant="outline" size="sm" onClick={() => onViewReceipt(r)} icon={<FileText size={12} />}>
+                      Receipt
+                    </Button>
+                  )}
+                  {canManageFees && !isSettled && onSendWhatsAppReminder && (
+                    <button
+                      type="button"
+                      onClick={() => onSendWhatsAppReminder(r)}
+                      className="p-1.5 text-emerald-600 bg-emerald-50 hover:bg-emerald-100 rounded-lg"
+                      title="WhatsApp Reminder"
+                    >
+                      <MessageSquare size={14} />
+                    </button>
+                  )}
+                  {canManageFees && !isSettled && (
+                    <Button variant="primary" size="sm" onClick={() => onCollectPayment(r)} icon={<IndianRupee size={12} />}>
+                      Collect
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
       {/* Records Table */}
-      <div className="overflow-x-auto">
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="border-b border-slate-200/80 bg-slate-50 text-slate-600 font-semibold tracking-wider text-[11px] uppercase">

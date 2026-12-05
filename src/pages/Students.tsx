@@ -802,7 +802,34 @@ export const Students: React.FC = () => {
                   </button>
 
                   {!isCollapsed && (
-                    <div className="table-wrap">
+                    <>
+                      <div className="md:hidden divide-y divide-slate-100">
+                        {group.students.map((s) => {
+                          const bp = getStatusBadgeProps(s.status);
+                          const phoneVal = s.phone?.trim() || s.parent_phone?.trim();
+                          return (
+                            <div
+                              key={s.id}
+                              onClick={() => setSelectedStudentForDrawer(s)}
+                              className="p-3.5 flex items-center justify-between gap-3 active:bg-slate-50 cursor-pointer"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="font-extrabold text-sm text-slate-900 truncate">{s.full_name}</div>
+                                <div className="text-[11px] text-slate-500 font-mono">
+                                  {s.admission_no} • {s.class_name || "Class"}
+                                </div>
+                                {phoneVal && (
+                                  <div className="text-[11px] text-slate-500 font-mono">{phoneVal}</div>
+                                )}
+                              </div>
+                              <Badge variant={bp.variant} size="sm" showDot>
+                                {bp.label}
+                              </Badge>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="table-wrap hidden md:block">
                       <table className="data-table">
                         <thead>
                           <tr>
@@ -821,6 +848,7 @@ export const Students: React.FC = () => {
                         </tbody>
                       </table>
                     </div>
+                    </>
                   )}
                 </div>
               );
@@ -828,7 +856,35 @@ export const Students: React.FC = () => {
           </div>
         ) : (
           <>
-            <div className="table-wrap">
+            {/* Mobile Student Bento Cards */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {paginatedStudents.map((s) => {
+                const bp = getStatusBadgeProps(s.status);
+                const phoneVal = s.phone?.trim() || s.parent_phone?.trim();
+                return (
+                  <div
+                    key={s.id}
+                    onClick={() => setSelectedStudentForDrawer(s)}
+                    className="p-3.5 flex items-center justify-between gap-3 active:bg-slate-50 cursor-pointer"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-extrabold text-sm text-slate-900 truncate">{s.full_name}</div>
+                      <div className="text-[11px] text-slate-500 font-mono">
+                        {s.admission_no} • {s.batch_name || "Unassigned"}
+                      </div>
+                      {phoneVal && (
+                        <div className="text-[11px] text-slate-500 font-mono">{phoneVal}</div>
+                      )}
+                    </div>
+                    <Badge variant={bp.variant} size="sm" showDot>
+                      {bp.label}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="table-wrap hidden md:block">
               <table className="data-table">
                 <thead>
                   <tr>

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { SeoHead } from "../components/common/SeoHead";
 import { AlertNotice, Button } from "../components/common";
+import { PWAInstallPrompt } from "../components/common/PWAInstallPrompt";
 import { useAuth } from "../hooks/useAuth";
 import { enquiryService, type PublicInstituteShowcase } from "../services/enquiryService";
 
@@ -285,6 +286,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
           </nav>
 
           <div className="flex items-center gap-2">
+            <PWAInstallPrompt />
             <a
               href={`tel:${cleanPhoneHref}`}
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
@@ -346,6 +348,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
                 <LogIn size={16} />
                 <span>{isAuthenticated ? "Go to Workspace" : "Student / Parent Login"}</span>
               </Link>
+              <PWAInstallPrompt className="!bg-emerald-500/20 !border-emerald-300/40 !text-emerald-100 hover:!bg-emerald-500/30 !px-4 !py-3 !rounded-xl !text-sm" />
             </div>
 
             <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/15 max-w-lg">

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { Menu, CalendarDays, Bell, LogOut } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { LayoutGrid, CalendarDays, Bell, LogOut, Settings, RefreshCw, Search } from "lucide-react";
 import type { UserRole } from "../../types";
 import { NotificationDrawer } from "./NotificationDrawer";
-import { PWAInstallPrompt } from "../common/PWAInstallPrompt";
+import { GlobalQuickSearchModal } from "./GlobalQuickSearchModal";
 import { useAuth } from "../../hooks/useAuth";
 import {
   notificationService,
@@ -10,9 +11,6 @@ import {
 } from "../../services/notificationService";
 
 export interface TopbarProps {
-  onOpenMobileNav: () => void;
-  onToggleSidebar?: () => void;
-  isSidebarCollapsed?: boolean;
   pageTitle: string;
   userRole: UserRole;
   userName?: string;
@@ -20,17 +18,50 @@ export interface TopbarProps {
 }
 
 export const Topbar: React.FC<TopbarProps> = ({
-  onOpenMobileNav,
-  onToggleSidebar,
-  isSidebarCollapsed = false,
   pageTitle,
   userRole,
   userName = "Administrator",
   onSignOut,
 }) => {
   const { user } = useAuth();
+  const location = useLocation();
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const isStaff = userRole !== "student";
+
+  useEffect(() => {
+    if (!isStaff) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isStaff]);
+
+  const homePath =
+    userRole === "student"
+      ? "/portal"
+      : userRole === "accountant"
+      ? "/finance"
+      : userRole === "super_admin"
+      ? "/platform"
+      : "/dashboard";
+
+  const isMenuOpen = location.pathname === "/menu";
+
+  const handleSoftRefresh = () => {
+    setIsRefreshing(true);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("pc:refresh"));
+    }
+    setTimeout(() => setIsRefreshing(false), 600);
+  };
 
   useEffect(() => {
     let active = true;
@@ -63,41 +94,93 @@ export const Topbar: React.FC<TopbarProps> = ({
   };
 
   return (
-    <header className="topbar">
-      <div className="flex items-center gap-2 sm:gap-3">
-        <button
-          className="sidebar-toggle-btn icon-button"
-          onClick={onToggleSidebar || onOpenMobileNav}
-          aria-label={isSidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
-          title={isSidebarCollapsed ? "Show sidebar navigation" : "Hide sidebar navigation"}
+    <header className="topbar sticky top-0 z-30 bg-white/95 backdrop-blur-md">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <Link
+          to={homePath}
+          className="flex items-center gap-2 shrink-0 group"
+          title="Go to Home Hub"
         >
-          <Menu size={20} />
-        </button>
-        <div className="breadcrumb">
-          Workspace <span>/</span> <b>{pageTitle}</b>
+          <img
+            src="/logo.webp"
+            alt="Pradeep Classes"
+            className="w-8 h-8 rounded-lg object-contain border border-slate-200 bg-white p-0.5 shadow-xs"
+          />
+          <span className="hidden sm:inline font-extrabold text-sm text-[#102f50] tracking-tight group-hover:text-blue-700 transition">
+            Pradeep Classes
+          </span>
+        </Link>
+
+        <Link
+          to={isMenuOpen ? homePath : "/menu"}
+          className={`w-9 h-9 rounded-xl border flex items-center justify-center transition shrink-0 ${
+            isMenuOpen
+              ? "bg-blue-600 border-blue-600 text-white shadow-xs"
+              : "bg-slate-50 border-slate-200 text-[#1b436c] hover:bg-blue-50 hover:border-blue-200"
+          }`}
+          aria-label={isMenuOpen ? "Back to Home Hub" : "Open All Modules Menu"}
+          title={isMenuOpen ? "Back to Home Hub" : "All Modules Menu"}
+        >
+          <LayoutGrid size={17} />
+        </Link>
+
+        <div className="md:hidden font-extrabold text-sm text-slate-900 truncate">
+          {pageTitle === "Student Academic Portal" ? "PRADEEP CLASSES" : pageTitle}
+        </div>
+        <div className="breadcrumb hidden md:flex items-center">
+          <span>/</span> <b>{pageTitle}</b>
         </div>
       </div>
 
-      <div className="top-actions flex items-center gap-3 sm:gap-4">
-        <PWAInstallPrompt />
-
-        <div className="today">
+      <div className="top-actions flex items-center gap-2 sm:gap-2.5">
+        <div className="today hidden lg:flex">
           <CalendarDays size={15} />
           <span>{todayFormatted}</span>
         </div>
 
+        {isStaff && (
+          <button
+            type="button"
+            onClick={() => setIsSearchOpen(true)}
+            className="w-9 h-9 rounded-full border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 flex items-center justify-center transition shrink-0"
+            aria-label="Quick search"
+            title="Quick Search Students (Ctrl+K)"
+          >
+            <Search size={16} />
+          </button>
+        )}
+
         <button
-          className="icon-button notification relative"
+          className="w-9 h-9 rounded-full border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 flex items-center justify-center relative transition shrink-0"
           aria-label="Notifications"
           onClick={() => setIsNotificationsOpen(true)}
           title="Open Notifications & Announcements"
         >
-          <Bell size={18} />
+          <Bell size={17} />
           {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-extrabold flex items-center justify-center leading-none border border-white tabular-nums">
+            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-extrabold flex items-center justify-center leading-none border border-white tabular-nums">
               {unreadCount > 9 ? "9+" : unreadCount}
             </span>
           )}
+        </button>
+
+        <Link
+          to="/settings"
+          className="w-9 h-9 rounded-full border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 flex items-center justify-center transition shrink-0"
+          aria-label="Settings"
+          title="Settings & Profile"
+        >
+          <Settings size={17} />
+        </Link>
+
+        <button
+          type="button"
+          onClick={handleSoftRefresh}
+          className="w-9 h-9 rounded-full border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 flex items-center justify-center transition shrink-0"
+          aria-label="Refresh workspace"
+          title="Sync & Refresh Data"
+        >
+          <RefreshCw size={16} className={isRefreshing ? "animate-spin" : ""} />
         </button>
 
         <NotificationDrawer
@@ -107,9 +190,17 @@ export const Topbar: React.FC<TopbarProps> = ({
           onUnreadCountChange={setUnreadCount}
         />
 
+        {isStaff && (
+          <GlobalQuickSearchModal
+            isOpen={isSearchOpen}
+            onClose={() => setIsSearchOpen(false)}
+            userRole={userRole}
+          />
+        )}
+
         <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
           <span
-            className={`px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full border ${roleBadgeStyles[userRole]}`}
+            className={`hidden sm:inline-flex px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full border ${roleBadgeStyles[userRole]}`}
           >
             {userRole}
           </span>
