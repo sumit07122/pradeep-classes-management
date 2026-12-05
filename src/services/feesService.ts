@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { whatsappAutomationService } from "./whatsappAutomationService";
+import { computeNetFeeTotals } from "../utils/financeHelpers";
 import type {
   FeeRecord,
   FeeSummary,
@@ -87,9 +88,8 @@ export const feesService = {
 
       let mapped: FeeRecord[] = (data || []).map((row: any) => {
         const student = row.students;
-        const total = Number(row.amount) || 0;
-        const paid = Number(row.paid_amount) || 0;
-        const balance = Math.max(0, total - paid);
+        const { grossAmount: total, concession, paidAmount: paid, balanceDue: balance } =
+          computeNetFeeTotals(row);
 
         return {
           id: row.id,
@@ -100,7 +100,7 @@ export const feesService = {
           title: row.title || "Tuition Fee",
           amount: total,
           paid_amount: paid,
-          discount_amount: Number(row.discount_amount) || 0,
+          discount_amount: concession,
           balance_due: balance,
           status: row.status as FeeStatus,
           due_date: row.due_date,
@@ -168,10 +168,9 @@ export const feesService = {
       const today = new Date().toISOString().split("T")[0];
 
       data.forEach((r: any) => {
-        const amt = Number(r.amount) || 0;
-        const paid = Number(r.paid_amount) || 0;
-        totalBilled += amt;
-        totalCollected += paid;
+        const { netAmount, paidAmount } = computeNetFeeTotals(r);
+        totalBilled += netAmount;
+        totalCollected += paidAmount;
 
         if (r.status !== "paid") {
           pendingStudentIds.add(r.student_id);
@@ -628,8 +627,8 @@ export const feesService = {
       if (error) throw error;
 
       return (data || []).map((row: any) => {
-        const total = Number(row.amount) || 0;
-        const paid = Number(row.paid_amount) || 0;
+        const { grossAmount: total, concession, paidAmount: paid, balanceDue } =
+          computeNetFeeTotals(row);
 
         return {
           id: row.id,
@@ -637,8 +636,8 @@ export const feesService = {
           title: row.title || "Tuition Fee",
           amount: total,
           paid_amount: paid,
-          discount_amount: Number(row.discount_amount) || 0,
-          balance_due: Math.max(0, total - paid),
+          discount_amount: concession,
+          balance_due: balanceDue,
           status: row.status as FeeStatus,
           due_date: row.due_date,
           paid_date: row.paid_date,

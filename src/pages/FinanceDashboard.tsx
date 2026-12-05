@@ -52,6 +52,7 @@ import {
   exportFinancialStatementCsv,
 } from "../services/financeService";
 import { feesService } from "../services/feesService";
+import { buildUnifiedLedgerEntries } from "../utils/financeHelpers";
 import type {
   FinancialDashboardSummary,
   InstituteIncome,
@@ -335,12 +336,17 @@ export const FinanceDashboard: React.FC = () => {
   const recentExpenses = allExpenses.slice(0, 10);
   const recentPayments = feePayments.slice(0, 10);
 
+  const sortedLedgerRows = useMemo(
+    () => buildUnifiedLedgerEntries(recentPayments, recentIncomes, recentExpenses, ledgerTab),
+    [recentPayments, recentIncomes, recentExpenses, ledgerTab]
+  );
+
   if (isLoading && !summary) {
     return <BentoSkeleton />;
   }
 
   return (
-    <div className="space-y-5 pb-12 font-sans max-w-7xl mx-auto">
+    <div className="space-y-5 sm:space-y-6 pb-12 font-sans max-w-7xl mx-auto overflow-x-hidden">
       {notice && (
         <AlertNotice type="success" message={notice} onDismiss={() => setNotice(null)} />
       )}
@@ -500,12 +506,13 @@ export const FinanceDashboard: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
           <Button
             variant="outline"
             size="sm"
             onClick={loadData}
             disabled={isLoading}
+            className="w-full sm:w-auto justify-center"
             icon={<RefreshCw size={14} className={isLoading ? "animate-spin" : ""} />}
           >
             Refresh
@@ -516,6 +523,7 @@ export const FinanceDashboard: React.FC = () => {
             size="sm"
             onClick={handleExportStatement}
             disabled={!summary}
+            className="w-full sm:w-auto justify-center"
             icon={<Download size={14} />}
           >
             Export P&amp;L
@@ -526,9 +534,9 @@ export const FinanceDashboard: React.FC = () => {
             size="sm"
             onClick={() => setIsHistoricalModalOpen(true)}
             icon={<History size={14} className="text-amber-600" />}
-            className="border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100"
+            className="w-full sm:w-auto justify-center border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100"
           >
-            Record Past Fee
+            Past Fee
           </Button>
 
           <Button
@@ -536,9 +544,9 @@ export const FinanceDashboard: React.FC = () => {
             size="sm"
             onClick={() => setIsIncomeModalOpen(true)}
             icon={<PlusCircle size={14} className="text-emerald-600" />}
-            className="border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100"
+            className="w-full sm:w-auto justify-center border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100"
           >
-            Record Income
+            Add Income
           </Button>
 
           <Button
@@ -546,45 +554,46 @@ export const FinanceDashboard: React.FC = () => {
             size="sm"
             onClick={() => setIsExpenseModalOpen(true)}
             icon={<PlusCircle size={14} className="text-rose-600" />}
-            className="border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100"
+            className="w-full sm:w-auto justify-center border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100"
           >
-            Record Expense
+            Add Expense
           </Button>
 
           <Button
             variant="primary"
             size="sm"
             onClick={() => setIsCreateInvoiceOpen(true)}
+            className="w-full sm:w-auto justify-center"
             icon={<IndianRupee size={14} />}
           >
-            Issue Fee Invoice
+            Issue Invoice
           </Button>
         </div>
       </div>
 
       {/* Organized Period Filter Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-slate-200/80 px-3 sm:px-4 py-3 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1.5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
             Period:
           </span>
           {(
             [
-              { id: "all", label: "Since Launch (2 Dec+)" },
+              { id: "all", label: "Since Launch" },
               { id: "today", label: "Today" },
               { id: "this_month", label: "This Month" },
               { id: "last_30", label: "Last 30 Days" },
-              { id: "include_past", label: "Include Past History" },
-              { id: "session", label: "Session 2026-27" },
+              { id: "include_past", label: "All History" },
+              { id: "session", label: "Session 26-27" },
             ] as const
           ).map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => applyPreset(p.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
                 periodPreset === p.id
-                  ? "bg-[#102f50] text-white shadow-xs"
+                  ? "bg-[#102f50] text-white shadow-sm"
                   : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80"
               }`}
             >
@@ -593,10 +602,10 @@ export const FinanceDashboard: React.FC = () => {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-            <Calendar size={13} className="text-slate-400" />
-            <span className="text-[11px] font-semibold text-slate-500">From</span>
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 text-xs w-full lg:w-auto">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 min-w-0">
+            <Calendar size={13} className="text-slate-400 shrink-0 hidden sm:block" />
+            <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 shrink-0">From</span>
             <input
               type="date"
               value={startDate}
@@ -604,13 +613,13 @@ export const FinanceDashboard: React.FC = () => {
                 setPeriodPreset("custom");
                 setStartDate(e.target.value);
               }}
-              className="bg-transparent text-xs font-medium text-slate-800 focus:outline-none tabular-nums"
+              className="bg-transparent text-[11px] sm:text-xs font-medium text-slate-800 focus:outline-none tabular-nums min-w-0 w-full"
             />
           </div>
 
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-            <Calendar size={13} className="text-slate-400" />
-            <span className="text-[11px] font-semibold text-slate-500">To</span>
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 min-w-0">
+            <Calendar size={13} className="text-slate-400 shrink-0 hidden sm:block" />
+            <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 shrink-0">To</span>
             <input
               type="date"
               value={endDate}
@@ -618,7 +627,7 @@ export const FinanceDashboard: React.FC = () => {
                 setPeriodPreset("custom");
                 setEndDate(e.target.value);
               }}
-              className="bg-transparent text-xs font-medium text-slate-800 focus:outline-none tabular-nums"
+              className="bg-transparent text-[11px] sm:text-xs font-medium text-slate-800 focus:outline-none tabular-nums min-w-0 w-full"
             />
           </div>
 
@@ -626,22 +635,22 @@ export const FinanceDashboard: React.FC = () => {
             <button
               type="button"
               onClick={() => applyPreset("all")}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
+              className="col-span-2 sm:col-span-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
             >
-              Reset
+              Reset Dates
             </button>
           )}
         </div>
       </div>
 
       {/* Pradeep Classes Customized Sub-Dashboards Switcher */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-1.5 shadow-xs flex flex-wrap gap-1.5">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-1.5 shadow-sm grid grid-cols-2 lg:grid-cols-4 gap-1.5">
         {(
           [
             { id: "overview", label: "Overview & P&L", icon: BarChart3 },
-            { id: "cash_profit", label: "Cash & Profit Collections", icon: Wallet },
-            { id: "sales_leads", label: "Sales & Admission Leads", icon: Users },
-            { id: "stock_ops", label: "Stock & Operations", icon: Layers },
+            { id: "cash_profit", label: "Cash & Profit", icon: Wallet },
+            { id: "sales_leads", label: "Sales & Leads", icon: Users },
+            { id: "stock_ops", label: "Stock & Ops", icon: Layers },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -651,14 +660,14 @@ export const FinanceDashboard: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => React.startTransition(() => setDeskView(tab.id))}
-              className={`flex-1 min-w-[170px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+              className={`w-full min-w-0 px-2.5 sm:px-4 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition cursor-pointer ${
                 active
                   ? "bg-[#102f50] text-white shadow-sm"
                   : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               }`}
             >
-              <Icon size={15} className={active ? "text-amber-300" : "text-slate-400"} />
-              <span>{tab.label}</span>
+              <Icon size={15} className={`shrink-0 ${active ? "text-amber-300" : "text-slate-400"}`} />
+              <span className="truncate">{tab.label}</span>
             </button>
           );
         })}
@@ -673,7 +682,7 @@ export const FinanceDashboard: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Link
           to="/fees"
-          className="bg-white rounded-2xl border border-slate-200/90 hover:border-[#16466f] p-4 shadow-xs transition group flex items-center justify-between"
+          className="bg-white rounded-2xl border border-slate-200/90 hover:border-[#16466f] p-4 shadow-sm transition group flex items-center justify-between"
         >
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#102f50] text-amber-300 flex items-center justify-center shrink-0">
@@ -696,7 +705,7 @@ export const FinanceDashboard: React.FC = () => {
         <button
           type="button"
           onClick={() => setIsFeeStructuresOpen(true)}
-          className="text-left bg-white rounded-2xl border border-slate-200/90 hover:border-amber-400 p-4 shadow-xs transition group flex items-center justify-between cursor-pointer"
+          className="text-left bg-white rounded-2xl border border-slate-200/90 hover:border-amber-400 p-4 shadow-sm transition group flex items-center justify-between cursor-pointer"
         >
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
@@ -714,7 +723,7 @@ export const FinanceDashboard: React.FC = () => {
 
         <Link
           to="/finance/payroll"
-          className="bg-white rounded-2xl border border-slate-200/90 hover:border-emerald-400 p-4 shadow-xs transition group flex items-center justify-between"
+          className="bg-white rounded-2xl border border-slate-200/90 hover:border-emerald-400 p-4 shadow-sm transition group flex items-center justify-between"
         >
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
@@ -736,7 +745,7 @@ export const FinanceDashboard: React.FC = () => {
 
         <Link
           to="/finance/expenses"
-          className="bg-white rounded-2xl border border-slate-200/90 hover:border-rose-400 p-4 shadow-xs transition group flex items-center justify-between"
+          className="bg-white rounded-2xl border border-slate-200/90 hover:border-rose-400 p-4 shadow-sm transition group flex items-center justify-between"
         >
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
@@ -775,7 +784,7 @@ export const FinanceDashboard: React.FC = () => {
                     type="button"
                     onClick={() => setDuesTab("overdue")}
                     className={`px-2.5 py-1 rounded-md transition cursor-pointer tabular-nums ${
-                      duesTab === "overdue" ? "bg-white text-rose-700 shadow-xs" : "text-slate-600"
+                      duesTab === "overdue" ? "bg-white text-rose-700 shadow-sm" : "text-slate-600"
                     }`}
                   >
                     Overdue ({defaulterRecords.overdueCount})
@@ -784,7 +793,7 @@ export const FinanceDashboard: React.FC = () => {
                     type="button"
                     onClick={() => setDuesTab("pending")}
                     className={`px-2.5 py-1 rounded-md transition cursor-pointer tabular-nums ${
-                      duesTab === "pending" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
+                      duesTab === "pending" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
                     }`}
                   >
                     All Pending ({defaulterRecords.pendingCount})
@@ -827,69 +836,124 @@ export const FinanceDashboard: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200 text-[11px]">
-                    <tr>
-                      <th className="py-2.5 px-3">Student</th>
-                      <th className="py-2.5 px-3">Batch &amp; Fee</th>
-                      <th className="py-2.5 px-3">Due Date</th>
-                      <th className="py-2.5 px-3 text-right">Balance Due</th>
-                      <th className="py-2.5 px-3 text-right">Quick Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {defaulterRecords.list.map((rec) => {
-                      const isOverdue = rec.status === "overdue" || (rec.due_date && rec.due_date < todayStr);
-                      return (
-                        <tr key={rec.id} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="py-2.5 px-3">
-                            <div className="font-bold text-slate-900">{rec.student_name}</div>
-                            <div className="text-[11px] text-slate-400 tabular-nums">{rec.admission_no}</div>
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <div className="font-medium text-slate-700 truncate max-w-[180px]" title={rec.title}>
-                              {rec.title}
+              <>
+                {/* Mobile Card List */}
+                <div className="md:hidden space-y-2.5">
+                  {defaulterRecords.list.map((rec) => {
+                    const isOverdue = rec.status === "overdue" || (rec.due_date && rec.due_date < todayStr);
+                    return (
+                      <div
+                        key={rec.id}
+                        className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-2 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 truncate">{rec.student_name}</div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {rec.admission_no} • {rec.batch_name}
                             </div>
-                            <div className="text-[11px] text-slate-400">{rec.batch_name}</div>
-                          </td>
-                          <td className="py-2.5 px-3 tabular-nums">
-                            <span
-                              className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                isOverdue ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"
-                              }`}
-                            >
-                              {rec.due_date}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-extrabold text-rose-600 tabular-nums">
+                          </div>
+                          <span className="font-extrabold text-rose-600 tabular-nums shrink-0">
                             ₹{rec.balance_due.toLocaleString("en-IN")}
-                          </td>
-                          <td className="py-2.5 px-3 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setCollectTarget(rec)}
-                                className="px-2.5 py-1 rounded-lg bg-[#102f50] hover:bg-[#16466f] text-white text-[11px] font-bold transition cursor-pointer"
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-600 truncate">{rec.title}</span>
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                              isOverdue ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"
+                            }`}
+                          >
+                            Due {rec.due_date}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 pt-1.5 border-t border-slate-200/70">
+                          <button
+                            type="button"
+                            onClick={() => setCollectTarget(rec)}
+                            className="flex-1 py-1.5 rounded-lg bg-[#102f50] hover:bg-[#16466f] text-white text-[11px] font-bold transition cursor-pointer"
+                          >
+                            Collect Payment
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReminder([rec])}
+                            className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                          >
+                            <MessageSquare size={12} />
+                            Remind
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200 text-[11px]">
+                      <tr>
+                        <th className="py-2.5 px-3">Student</th>
+                        <th className="py-2.5 px-3">Batch &amp; Fee</th>
+                        <th className="py-2.5 px-3">Due Date</th>
+                        <th className="py-2.5 px-3 text-right">Balance Due</th>
+                        <th className="py-2.5 px-3 text-right">Quick Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {defaulterRecords.list.map((rec) => {
+                        const isOverdue = rec.status === "overdue" || (rec.due_date && rec.due_date < todayStr);
+                        return (
+                          <tr key={rec.id} className="hover:bg-slate-50/70 transition-colors">
+                            <td className="py-2.5 px-3">
+                              <div className="font-bold text-slate-900">{rec.student_name}</div>
+                              <div className="text-[11px] text-slate-400 tabular-nums">{rec.admission_no}</div>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-medium text-slate-700 truncate max-w-[180px]" title={rec.title}>
+                                {rec.title}
+                              </div>
+                              <div className="text-[11px] text-slate-400">{rec.batch_name}</div>
+                            </td>
+                            <td className="py-2.5 px-3 tabular-nums">
+                              <span
+                                className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  isOverdue ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"
+                                }`}
                               >
-                                Collect
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenReminder([rec])}
-                                className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition cursor-pointer"
-                                title="Send WhatsApp fee reminder"
-                              >
-                                <MessageSquare size={12} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                                {rec.due_date}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-extrabold text-rose-600 tabular-nums">
+                              ₹{rec.balance_due.toLocaleString("en-IN")}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setCollectTarget(rec)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#102f50] hover:bg-[#16466f] text-white text-[11px] font-bold transition cursor-pointer"
+                                >
+                                  Collect
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenReminder([rec])}
+                                  className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition cursor-pointer"
+                                  title="Send WhatsApp fee reminder"
+                                >
+                                  <MessageSquare size={12} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
 
@@ -1141,23 +1205,23 @@ export const FinanceDashboard: React.FC = () => {
       </div>
 
       {/* Unified Recent Ledger Transactions */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
           <div>
             <h3 className="text-base font-bold text-slate-900 font-display">
               Recent Ledger Transactions
             </h3>
             <p className="text-xs text-slate-500">
-              Combined view of student fee receipts, direct income inflows, and expense vouchers
+              Chronological view of student fee receipts, direct income inflows, and expense vouchers
             </p>
           </div>
 
-          <div className="flex flex-wrap rounded-lg bg-slate-100 p-1 border border-slate-200 text-xs font-semibold">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap rounded-lg bg-slate-100 p-1 border border-slate-200 text-xs font-semibold gap-1">
             {(
               [
                 { id: "all", label: "All Activity" },
-                { id: "fees", label: `Fee Receipts (${recentPayments.length})` },
-                { id: "incomes", label: `Direct Incomes (${recentIncomes.length})` },
+                { id: "fees", label: `Fees (${recentPayments.length})` },
+                { id: "incomes", label: `Incomes (${recentIncomes.length})` },
                 { id: "expenses", label: `Expenses (${recentExpenses.length})` },
               ] as const
             ).map((t) => (
@@ -1165,9 +1229,9 @@ export const FinanceDashboard: React.FC = () => {
                 key={t.id}
                 type="button"
                 onClick={() => setLedgerTab(t.id)}
-                className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                   ledgerTab === t.id
-                    ? "bg-white text-slate-900 shadow-xs"
+                    ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
@@ -1177,7 +1241,60 @@ export const FinanceDashboard: React.FC = () => {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Unified Ledger Cards */}
+        <div className="md:hidden space-y-2.5">
+          {sortedLedgerRows.length === 0 ? (
+            <div className="py-10 text-center text-xs text-slate-400">
+              No financial transactions recorded in this period.
+            </div>
+          ) : (
+            sortedLedgerRows.map((entry) => {
+              const isOut = entry.direction === "out";
+              return (
+                <div
+                  key={entry.id}
+                  className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-1.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 truncate">{entry.title}</div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {entry.sortDate} • {entry.modeOrParty}
+                      </div>
+                    </div>
+                    <span
+                      className={`font-extrabold tabular-nums shrink-0 ${
+                        isOut ? "text-rose-600" : "text-emerald-600"
+                      }`}
+                    >
+                      {isOut ? "-" : "+"}₹{entry.amount.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold capitalize ${
+                        entry.kind === "expense" || entry.isReversed
+                          ? "bg-rose-50 text-rose-700"
+                          : entry.kind === "income"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-blue-50 text-[#16466f]"
+                      }`}
+                    >
+                      {isOut ? <ArrowDownRight size={11} /> : <ArrowUpRight size={11} />}
+                      {entry.categoryLabel}
+                    </span>
+                    <span className="text-[10px] font-bold uppercase text-slate-500">
+                      {entry.statusLabel}
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Chronological Ledger Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200 text-[11px]">
               <tr>
@@ -1190,115 +1307,59 @@ export const FinanceDashboard: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(ledgerTab === "all" || ledgerTab === "fees") &&
-                recentPayments.map((fp) => (
-                  <tr key={`fp-${fp.id}`} className="hover:bg-slate-50/60 transition-colors">
+              {sortedLedgerRows.map((entry) => {
+                const isOut = entry.direction === "out";
+                return (
+                  <tr key={entry.id} className="hover:bg-slate-50/60 transition-colors">
                     <td className="py-3 px-4 text-slate-600 tabular-nums whitespace-nowrap">
-                      {fp.payment_date}
+                      {entry.sortDate}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold ${
-                          fp.is_reversal ? "bg-rose-50 text-rose-700" : "bg-blue-50 text-[#16466f]"
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold capitalize ${
+                          entry.kind === "expense" || entry.isReversed
+                            ? "bg-rose-50 text-rose-700"
+                            : entry.kind === "income"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-blue-50 text-[#16466f]"
                         }`}
                       >
-                        {fp.is_reversal ? <ArrowDownRight size={12} /> : <ArrowUpRight size={12} />}
-                        {fp.is_reversal ? "Fee Reversal" : "Tuition Fee"}
+                        {isOut ? <ArrowDownRight size={12} /> : <ArrowUpRight size={12} />}
+                        {entry.categoryLabel}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-slate-800 font-medium">
-                      {fp.student_name} ({fp.admission_no}) — Receipt {fp.receipt_no}
+                      {entry.title}
+                      {entry.kind === "fee" && entry.subtitle ? ` — ${entry.subtitle}` : ""}
                     </td>
                     <td className="py-3 px-4 uppercase text-slate-500 font-semibold text-[11px]">
-                      {fp.payment_mode.replace("_", " ")}
+                      {entry.modeOrParty}
                     </td>
                     <td
                       className={`py-3 px-4 text-right font-extrabold tabular-nums whitespace-nowrap ${
-                        fp.is_reversal ? "text-rose-600" : "text-emerald-600"
+                        isOut ? "text-rose-600" : "text-emerald-600"
                       }`}
                     >
-                      {fp.is_reversal ? "-" : "+"}₹{fp.amount.toLocaleString("en-IN")}
+                      {isOut ? "-" : "+"}₹{entry.amount.toLocaleString("en-IN")}
                     </td>
                     <td className="py-3 px-4 text-center">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          fp.is_reversal
+                          entry.isReversed
                             ? "bg-rose-100 text-rose-800"
+                            : entry.kind === "expense"
+                            ? "bg-slate-100 text-slate-700"
                             : "bg-emerald-100 text-emerald-800"
                         }`}
                       >
-                        {fp.is_reversal ? "Reversed" : "Collected"}
+                        {entry.statusLabel}
                       </span>
                     </td>
                   </tr>
-                ))}
+                );
+              })}
 
-              {(ledgerTab === "all" || ledgerTab === "incomes") &&
-                recentIncomes.map((inc) => (
-                  <tr key={`inc-${inc.id}`} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-3 px-4 text-slate-600 tabular-nums whitespace-nowrap">
-                      {inc.income_date}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 capitalize">
-                        <ArrowUpRight size={12} />
-                        {inc.source_type.replace("_", " ")}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-slate-800 font-medium">
-                      {inc.description || "Direct income"}
-                    </td>
-                    <td className="py-3 px-4 uppercase text-slate-500 font-semibold text-[11px]">
-                      {inc.payment_method.replace("_", " ")}
-                    </td>
-                    <td className="py-3 px-4 text-right font-extrabold text-emerald-600 tabular-nums whitespace-nowrap">
-                      +₹{Number(inc.amount).toLocaleString("en-IN")}
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 uppercase">
-                        {inc.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-
-              {(ledgerTab === "all" || ledgerTab === "expenses") &&
-                recentExpenses.map((exp) => (
-                  <tr key={`exp-${exp.id}`} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-3 px-4 text-slate-600 tabular-nums whitespace-nowrap">
-                      {exp.expense_date}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-50 text-rose-700 capitalize">
-                        <ArrowDownRight size={12} />
-                        {exp.category.replace("_", " ")}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-slate-800 font-medium">
-                      {exp.vendor_name ? `${exp.vendor_name} — ` : ""}
-                      {exp.description || "Operational expense"}
-                    </td>
-                    <td className="py-3 px-4 uppercase text-slate-500 font-semibold text-[11px]">
-                      {exp.payment_method.replace("_", " ")}
-                    </td>
-                    <td className="py-3 px-4 text-right font-extrabold text-rose-600 tabular-nums whitespace-nowrap">
-                      -₹{Number(exp.amount).toLocaleString("en-IN")}
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          exp.status === "approved"
-                            ? "bg-slate-100 text-slate-700"
-                            : "bg-rose-100 text-rose-800"
-                        }`}
-                      >
-                        {exp.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-
-              {recentPayments.length === 0 && recentIncomes.length === 0 && recentExpenses.length === 0 && (
+              {sortedLedgerRows.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-slate-400">
                     No financial transactions recorded in this period.

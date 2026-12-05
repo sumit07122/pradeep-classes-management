@@ -387,7 +387,7 @@ export const Timetable: React.FC = () => {
               type="button"
               onClick={() => setViewMode("builder")}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition cursor-pointer ${
-                viewMode === "builder" ? "bg-white text-[#102f50] shadow-xs" : "text-slate-600"
+                viewMode === "builder" ? "bg-white text-[#102f50] shadow-sm" : "text-slate-600"
               }`}
             >
               <LayoutGrid size={13} />
@@ -397,7 +397,7 @@ export const Timetable: React.FC = () => {
               type="button"
               onClick={() => setViewMode("cards")}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition cursor-pointer ${
-                viewMode === "cards" ? "bg-white text-[#102f50] shadow-xs" : "text-slate-600"
+                viewMode === "cards" ? "bg-white text-[#102f50] shadow-sm" : "text-slate-600"
               }`}
             >
               <CalendarDays size={13} />

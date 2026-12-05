@@ -166,7 +166,7 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({
           <button
             type="button"
             onClick={handleCopyCredentials}
-            className="w-full h-10 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 transition shadow-xs cursor-pointer"
+            className="w-full h-10 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 transition shadow-sm cursor-pointer"
           >
             {copiedState ? (
               <>

@@ -6,6 +6,7 @@ import { User, Lock, ShieldCheck, Eye, EyeOff, Info, Phone, Building2 } from "lu
 import { supabase } from "../lib/supabase";
 import { AnimatedLoginMascot } from "../components/auth/AnimatedLoginMascot";
 import { SeoHead } from "../components/common/SeoHead";
+import { resolveWorkspacePath } from "../utils/financeHelpers";
 
 export const Login: React.FC = () => {
   const [email, setEmail] = useState("");
@@ -56,13 +57,7 @@ export const Login: React.FC = () => {
       : state?.from?.pathname || "/dashboard";
 
   const handleReturnToWorkspace = () => {
-    if (currentRole === "student") {
-      navigate("/portal", { replace: true });
-    } else if (currentRole === "super_admin") {
-      navigate("/platform", { replace: true });
-    } else {
-      navigate("/dashboard", { replace: true });
-    }
+    navigate(resolveWorkspacePath(currentRole), { replace: true });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -116,21 +111,14 @@ export const Login: React.FC = () => {
     if (result.success) {
       setFailedAttempts(0);
       setLockoutUntil(0);
-      const userRole = (result as any).role || (authIdentifier.toLowerCase().includes("student") ? "student" : (authIdentifier.toLowerCase().includes("finance") ? "accountant" : "admin"));
-      let destination = from;
-
-      if (userRole === "student") {
-        // Students are restricted to /portal and /settings
-        destination = (from && (from.startsWith("/portal") || from.startsWith("/settings"))) ? from : "/portal";
-      } else if (userRole === "accountant" || userRole === "finance_officer") {
-        destination = (from && from.startsWith("/finance")) ? from : "/finance";
-      } else if (userRole === "super_admin") {
-        destination = (from && !from.includes("login") && from !== "/") ? from : "/platform";
-      } else {
-        // Owner, Admin, Teacher
-        destination = (from && from !== "/" && from !== "/unauthorized" && from !== "/login") ? from : "/dashboard";
-      }
-
+      const userRole =
+        (result as any).role ||
+        (authIdentifier.toLowerCase().includes("student")
+          ? "student"
+          : authIdentifier.toLowerCase().includes("finance")
+          ? "accountant"
+          : "admin");
+      const destination = resolveWorkspacePath(userRole, from);
       navigate(destination, { replace: true });
     } else {
       const nextFails = failedAttempts + 1;

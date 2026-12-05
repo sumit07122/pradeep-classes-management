@@ -502,7 +502,7 @@ export const AdmissionModal: React.FC<AdmissionModalProps> = ({
                     <button
                       type="button"
                       onClick={handleCopyPassword}
-                      className="h-10 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+                      className="h-10 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1.5 transition shadow-sm cursor-pointer"
                       title="Copy temporary password"
                     >
                       {copiedPassword ? (

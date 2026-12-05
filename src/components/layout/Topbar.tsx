@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useContext } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { LayoutGrid, CalendarDays, Bell, LogOut, Settings, RefreshCw, Search } from "lucide-react";
 import type { UserRole } from "../../types";
 import { NotificationDrawer } from "./NotificationDrawer";
 import { GlobalQuickSearchModal } from "./GlobalQuickSearchModal";
-import { useAuth } from "../../hooks/useAuth";
+import { AuthContext } from "../../context/AuthContext";
 import {
   notificationService,
   getReadNotificationIds,
@@ -23,7 +23,8 @@ export const Topbar: React.FC<TopbarProps> = ({
   userName = "Administrator",
   onSignOut,
 }) => {
-  const { user } = useAuth();
+  const authCtx = useContext(AuthContext);
+  const user = authCtx?.user ?? null;
   const location = useLocation();
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);

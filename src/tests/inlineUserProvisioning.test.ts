@@ -40,11 +40,9 @@ function createMockAuthContext(role: UserRole): AuthContextType {
     role,
     isAuthenticated: true,
     isLoading: false,
-    isDemoMode: false,
     authError: null,
     signIn: async () => ({ success: true }),
     signOut: async () => {},
-    setDevRole: () => {},
     clearError: () => {},
   };
 }
@@ -191,8 +189,8 @@ export async function runInlineUserProvisioningTests() {
       "Teachers page modal should include Temporary Password input"
     );
     assertTrue(
-      html.includes("Email is required for faculty portal access"),
-      "Teachers page modal should inform that Email is required for faculty portal access"
+      html.includes("Faculty members log in directly using their Name"),
+      "Teachers page modal should explain how faculty log in"
     );
 
     console.log("✓ Teachers page includes Email field and Faculty Portal Login Account toggle");

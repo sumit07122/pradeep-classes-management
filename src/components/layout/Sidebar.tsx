@@ -32,7 +32,6 @@ export interface SidebarProps {
   userRole: UserRole;
   userName?: string;
   onSignOut: () => void;
-  onDevRoleChange?: (role: UserRole) => void;
 }
 
 interface NavItem {
@@ -89,25 +88,25 @@ const NAV_ITEMS: NavItem[] = [
     label: "Finance Executive Desk",
     path: "/finance",
     icon: TrendingUp,
-    roles: ["accountant"],
+    roles: ["super_admin", "owner", "admin", "accountant"],
   },
   {
     label: "Fee Records & Collections",
     path: "/fees",
     icon: IndianRupee,
-    roles: ["accountant"],
+    roles: ["super_admin", "owner", "admin", "accountant"],
   },
   {
     label: "Expense Ledger",
     path: "/finance/expenses",
     icon: Receipt,
-    roles: ["accountant"],
+    roles: ["super_admin", "owner", "admin", "accountant"],
   },
   {
     label: "Teacher Payroll",
     path: "/finance/payroll",
     icon: Briefcase,
-    roles: ["accountant"],
+    roles: ["super_admin", "owner", "admin", "accountant"],
   },
   {
     label: "Exams & Marks",

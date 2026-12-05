@@ -45,11 +45,9 @@ function createMockAuthContext(role: UserRole): AuthContextType {
     role,
     isAuthenticated: true,
     isLoading: false,
-    isDemoMode: false,
     authError: null,
     signIn: async () => ({ success: true }),
     signOut: async () => {},
-    setDevRole: () => {},
     clearError: () => {},
   };
 }

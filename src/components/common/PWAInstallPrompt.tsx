@@ -100,7 +100,7 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
         type="button"
         onClick={handlePillClick}
         disabled={isInstalling}
-        className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-[#102f50] hover:bg-[#184574] text-white border border-[#2b5177] shadow-xs transition-all duration-200 active:scale-95 group text-xs font-semibold cursor-pointer select-none ${className}`}
+        className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-[#102f50] hover:bg-[#184574] text-white border border-[#2b5177] shadow-sm transition-all duration-200 active:scale-95 group text-xs font-semibold cursor-pointer select-none ${className}`}
         title="Install Pradeep Classes as App"
         aria-label="Install App"
       >
@@ -117,7 +117,7 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
       {/* Installation Guide & Prompt Modal */}
       {isModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150"
           role="dialog"
           aria-modal="true"
           aria-labelledby="pwa-install-title"
@@ -135,7 +135,7 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
                   alt="Pradeep Classes"
                   width={40}
                   height={40}
-                  className="w-10 h-10 rounded-xl shadow-xs border border-slate-100 object-cover"
+                  className="w-10 h-10 rounded-xl shadow-sm border border-slate-100 object-cover"
                 />
                 <div>
                   <h3

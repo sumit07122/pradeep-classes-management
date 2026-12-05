@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { ShieldX, ArrowLeft, LogOut, BookOpen, Clock, FolderDown, Users } from "lucide-react";
 import { Button } from "../components/common";
+import { resolveWorkspacePath } from "../utils/financeHelpers";
 
 export const Unauthorized: React.FC = () => {
   const { role, isAuthenticated, signOut } = useAuth();
@@ -13,13 +14,7 @@ export const Unauthorized: React.FC = () => {
       navigate("/login", { replace: true });
       return;
     }
-    if (role === "student") {
-      navigate("/portal", { replace: true });
-    } else if (role === "super_admin") {
-      navigate("/platform", { replace: true });
-    } else {
-      navigate("/dashboard", { replace: true });
-    }
+    navigate(resolveWorkspacePath(role), { replace: true });
   };
 
   const handleSignOut = async () => {

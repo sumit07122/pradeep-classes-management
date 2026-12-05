@@ -18,8 +18,6 @@ export const env = {
   isDev: Boolean(meta.DEV),
   isProd: Boolean(meta.PROD),
   mode: (meta.MODE as string) || procEnv.NODE_ENV || "development",
-  // Strictly disabled across all builds
-  enableDevRoleSwitch: false,
 };
 
 export const isSupabaseConfigured: boolean = Boolean(

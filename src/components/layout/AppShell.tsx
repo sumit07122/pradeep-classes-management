@@ -9,9 +9,7 @@ export interface AppShellProps {
   userRole: UserRole;
   userName?: string;
   pageTitle: string;
-  isDemoMode?: boolean;
   onSignOut: () => void;
-  onDevRoleChange?: (role: UserRole) => void;
 }
 
 export const AppShell: React.FC<AppShellProps> = ({
@@ -28,7 +26,6 @@ export const AppShell: React.FC<AppShellProps> = ({
         description="Pradeep Classes Private Management Workspace"
         robots="noindex, nofollow"
       />
-
       {/* Full-Width Bento Main Area (No Sidebar) */}
       <main className="main-area min-w-0 max-w-full overflow-x-hidden flex flex-col min-h-screen">
         <Topbar

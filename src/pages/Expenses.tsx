@@ -25,6 +25,7 @@ import {
   getExpenseReceiptSignedUrl,
 } from "../services/financeService";
 import { useAuth } from "../hooks/useAuth";
+import { openExternalUrl } from "../utils/domHelpers";
 import type { InstituteExpense, InstituteIncome } from "../types/finance";
 
 const EXPENSE_CATEGORIES: Record<string, string> = {
@@ -127,9 +128,9 @@ export const Expenses: React.FC = () => {
   const handleViewReceipt = async (url: string) => {
     try {
       const signed = await getExpenseReceiptSignedUrl(url);
-      window.open(signed, "_blank", "noopener,noreferrer");
+      openExternalUrl(signed);
     } catch {
-      window.open(url, "_blank", "noopener,noreferrer");
+      openExternalUrl(url);
     }
   };
 
@@ -275,7 +276,7 @@ export const Expenses: React.FC = () => {
       </div>
 
       {/* Sub-tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
         <button
           onClick={() => setActiveTab("expenses")}
           className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition ${activeTab === "expenses"
@@ -347,7 +348,7 @@ export const Expenses: React.FC = () => {
                   type="date"
                   value={filterStartDate}
                   onChange={(e) => setFilterStartDate(e.target.value)}
-                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-none cursor-pointer"
                   title="Filter expenses from date"
                 />
                 {filterStartDate && (
@@ -369,7 +370,7 @@ export const Expenses: React.FC = () => {
                   type="date"
                   value={filterEndDate}
                   onChange={(e) => setFilterEndDate(e.target.value)}
-                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-none cursor-pointer"
                   title="Filter expenses to date"
                 />
                 {filterEndDate && (
@@ -408,9 +409,101 @@ export const Expenses: React.FC = () => {
             </div>
           </div>
 
-          {/* Expenses Table */}
+          {/* Expenses Ledger */}
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredExpenses.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400">
+                  No expense records matching your criteria.
+                </div>
+              ) : (
+                filteredExpenses.map((exp) => (
+                  <div key={exp.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 text-sm truncate">
+                          {exp.vendor_name || EXPENSE_CATEGORIES[exp.category] || exp.category}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {exp.expense_date} • {exp.payment_method.replace("_", " ").toUpperCase()}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-extrabold text-slate-900 tabular-nums text-sm">
+                          ₹{Number(exp.amount).toLocaleString("en-IN")}
+                        </div>
+                        <span
+                          className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            exp.status === "approved"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-rose-100 text-rose-800"
+                          }`}
+                        >
+                          {exp.status}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700">
+                        {EXPENSE_CATEGORIES[exp.category] || exp.category}
+                      </span>
+                      {exp.receipt_url && (
+                        <button
+                          type="button"
+                          onClick={() => handleViewReceipt(exp.receipt_url!)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline"
+                        >
+                          <FileText size={12} /> Receipt <ExternalLink size={10} />
+                        </button>
+                      )}
+                    </div>
+                    {exp.description && (
+                      <p className="text-xs text-slate-600 leading-relaxed">{exp.description}</p>
+                    )}
+                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+                      {exp.category === "teacher_payroll" ? (
+                        <span className="text-[10px] font-semibold text-slate-400">Payroll Linked</span>
+                      ) : (
+                        <>
+                          {canManage && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingExpense(exp);
+                                  setIsAddExpenseOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-600 bg-slate-100 rounded-md"
+                              >
+                                <Edit2 size={12} /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeletingExpense(exp)}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-rose-600 bg-rose-50 rounded-md"
+                              >
+                                <Trash2 size={12} /> Delete
+                              </button>
+                            </>
+                          )}
+                          {exp.status === "approved" && canManage && (
+                            <button
+                              type="button"
+                              onClick={() => setExpenseReversalTarget(exp)}
+                              className="px-2 py-1 text-xs font-semibold text-rose-700 underline"
+                            >
+                              Reverse
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
                   <tr>
@@ -593,7 +686,7 @@ export const Expenses: React.FC = () => {
                   type="date"
                   value={filterStartDate}
                   onChange={(e) => setFilterStartDate(e.target.value)}
-                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-none cursor-pointer"
                   title="Filter incomes from date"
                 />
                 {filterStartDate && (
@@ -615,7 +708,7 @@ export const Expenses: React.FC = () => {
                   type="date"
                   value={filterEndDate}
                   onChange={(e) => setFilterEndDate(e.target.value)}
-                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                  className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-none cursor-pointer"
                   title="Filter incomes to date"
                 />
                 {filterEndDate && (
@@ -654,9 +747,82 @@ export const Expenses: React.FC = () => {
             </div>
           </div>
 
-          {/* Incomes Table */}
+          {/* Incomes Ledger */}
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredIncomes.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400">
+                  No direct income records matching your criteria.
+                </div>
+              ) : (
+                filteredIncomes.map((inc) => (
+                  <div key={inc.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-100">
+                          {INCOME_CATEGORIES[inc.source_type] || inc.source_type}
+                        </span>
+                        <div className="text-[11px] text-slate-500 mt-1">
+                          {inc.income_date} • {inc.payment_method.replace("_", " ").toUpperCase()}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-extrabold text-emerald-700 tabular-nums text-sm">
+                          +₹{Number(inc.amount).toLocaleString("en-IN")}
+                        </div>
+                        <span
+                          className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            inc.status === "completed"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-rose-100 text-rose-800"
+                          }`}
+                        >
+                          {inc.status}
+                        </span>
+                      </div>
+                    </div>
+                    {inc.description && (
+                      <p className="text-xs text-slate-700 leading-relaxed">{inc.description}</p>
+                    )}
+                    {inc.transaction_reference && (
+                      <div className="text-[11px] font-mono text-slate-500">Ref: {inc.transaction_reference}</div>
+                    )}
+                    {canManage && (
+                      <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingIncome(inc);
+                            setIsAddIncomeOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-600 bg-slate-100 rounded-md"
+                        >
+                          <Edit2 size={12} /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingIncome(inc)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-rose-600 bg-rose-50 rounded-md"
+                        >
+                          <Trash2 size={12} /> Delete
+                        </button>
+                        {inc.status === "completed" && (
+                          <button
+                            type="button"
+                            onClick={() => setIncomeReversalTarget(inc)}
+                            className="px-2 py-1 text-xs font-semibold text-rose-700 underline"
+                          >
+                            Reverse
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
                   <tr>
