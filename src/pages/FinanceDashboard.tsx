@@ -27,6 +27,9 @@ import { CashFlowChart } from "../components/finance/CashFlowChart";
 import { ExpenseCategoryPie } from "../components/finance/ExpenseCategoryPie";
 import { IncomeModal } from "../components/finance/IncomeModal";
 import { ExpenseModal } from "../components/finance/ExpenseModal";
+import { CashAndProfitPanel } from "../components/finance/CashAndProfitPanel";
+import { SalesAndLeadsPanel } from "../components/finance/SalesAndLeadsPanel";
+import { StockAndOperationsPanel } from "../components/finance/StockAndOperationsPanel";
 import {
   FeeStructuresModal,
   CollectFeeModal,
@@ -71,6 +74,9 @@ export const FinanceDashboard: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [deskView, setDeskView] = useState<
+    "overview" | "cash_profit" | "sales_leads" | "stock_ops"
+  >("overview");
   const [ledgerTab, setLedgerTab] = useState<"all" | "fees" | "incomes" | "expenses">("all");
   const [duesTab, setDuesTab] = useState<"overdue" | "pending">("overdue");
 
@@ -485,6 +491,38 @@ export const FinanceDashboard: React.FC = () => {
         </div>
       </div>
 
+      {/* Pradeep Classes Customized Sub-Dashboards Switcher */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-1.5 shadow-xs flex flex-wrap gap-1.5">
+        {(
+          [
+            { id: "overview", label: "Overview & P&L", icon: BarChart3 },
+            { id: "cash_profit", label: "Cash & Profit Collections", icon: Wallet },
+            { id: "sales_leads", label: "Sales & Admission Leads", icon: Users },
+            { id: "stock_ops", label: "Stock & Operations", icon: Layers },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = deskView === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setDeskView(tab.id)}
+              className={`flex-1 min-w-[170px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+                active
+                  ? "bg-[#102f50] text-white shadow-sm"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <Icon size={15} className={active ? "text-amber-300" : "text-slate-400"} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {deskView === "overview" && (
+        <>
       {/* Financial KPI Cards */}
       {summary && <FinancialSummaryCards summary={summary} />}
 
@@ -1128,6 +1166,35 @@ export const FinanceDashboard: React.FC = () => {
           </table>
         </div>
       </div>
+        </>
+      )}
+
+      {deskView === "cash_profit" && (
+        <CashAndProfitPanel
+          summary={summary}
+          feePayments={feePayments}
+          incomes={allIncomes}
+          expenses={allExpenses}
+          feeRecords={feeRecords}
+          onExportStatement={handleExportStatement}
+          onOpenIncomeModal={() => setIsIncomeModalOpen(true)}
+          onOpenExpenseModal={() => setIsExpenseModalOpen(true)}
+        />
+      )}
+
+      {deskView === "sales_leads" && (
+        <SalesAndLeadsPanel
+          incomes={allIncomes}
+          onOpenIncomeModal={() => setIsIncomeModalOpen(true)}
+        />
+      )}
+
+      {deskView === "stock_ops" && (
+        <StockAndOperationsPanel
+          expenses={allExpenses}
+          onDataMutated={loadData}
+        />
+      )}
 
       {/* Action Modals */}
       <IncomeModal

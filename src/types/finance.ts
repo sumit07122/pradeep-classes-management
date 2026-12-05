@@ -155,3 +155,46 @@ export interface RecentFeePaymentRow {
   is_reversal: boolean;
   created_at: string;
 }
+
+export type StockCategory =
+  | 'study_material'
+  | 'test_stationery'
+  | 'classroom_asset'
+  | 'office_supplies'
+  | 'uniform_kit'
+  | 'other';
+
+export type StockMovementType = 'restock' | 'issue_internal' | 'student_sale' | 'adjustment';
+
+export interface InstituteStockItem {
+  id: string;
+  institute_id: string;
+  item_name: string;
+  sku_code?: string | null;
+  category: StockCategory;
+  unit_label: string;
+  quantity_in_stock: number;
+  min_stock_alert: number;
+  unit_cost: number;
+  selling_price: number;
+  location_room?: string | null;
+  vendor_name?: string | null;
+  notes?: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InstituteStockMovement {
+  id: string;
+  stock_item_id: string;
+  movement_type: StockMovementType;
+  quantity_delta: number;
+  unit_price: number;
+  total_value: number;
+  reference_note?: string | null;
+  movement_date: string;
+  created_at: string;
+  item_name?: string;
+  unit_label?: string;
+}
