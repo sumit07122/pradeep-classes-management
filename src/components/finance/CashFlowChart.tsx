@@ -20,7 +20,7 @@ export const CashFlowChart: React.FC<CashFlowChartProps> = ({ trends }) => {
   );
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm font-sans h-full flex flex-col justify-between">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-6 shadow-sm font-sans h-full flex flex-col justify-between overflow-hidden">
       <div>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
           <div>
@@ -43,7 +43,7 @@ export const CashFlowChart: React.FC<CashFlowChartProps> = ({ trends }) => {
           </div>
         </div>
 
-        <div className="h-52 flex items-end justify-between gap-3 pt-4 pb-2 border-b border-slate-100">
+        <div className="h-48 sm:h-52 flex items-end justify-between gap-1.5 sm:gap-3 pt-4 pb-2 border-b border-slate-100">
           {trends.length === 0 ? (
             <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
               No cash flow activity recorded yet.
@@ -54,20 +54,20 @@ export const CashFlowChart: React.FC<CashFlowChartProps> = ({ trends }) => {
               const expHeight = Math.round((t.expense / maxVal) * 100);
 
               return (
-                <div key={idx} className="flex-1 flex flex-col items-center h-full justify-end group">
-                  <div className="w-full flex items-end justify-center gap-1.5 h-full">
+                <div key={idx} className="flex-1 min-w-0 flex flex-col items-center h-full justify-end group">
+                  <div className="w-full flex items-end justify-center gap-1 sm:gap-1.5 h-full">
                     <div
                       style={{ height: `${Math.max(incHeight, 4)}%` }}
-                      className="w-4 sm:w-6 bg-emerald-500 rounded-t-md transition-all group-hover:bg-emerald-600"
+                      className="w-3 sm:w-6 bg-emerald-500 rounded-t-md transition-all group-hover:bg-emerald-600"
                       title={`${formatMonthShort(t.month)} Income: ₹${t.income.toLocaleString("en-IN")}`}
                     />
                     <div
                       style={{ height: `${Math.max(expHeight, 4)}%` }}
-                      className="w-4 sm:w-6 bg-rose-500 rounded-t-md transition-all group-hover:bg-rose-600"
+                      className="w-3 sm:w-6 bg-rose-500 rounded-t-md transition-all group-hover:bg-rose-600"
                       title={`${formatMonthShort(t.month)} Expense: ₹${t.expense.toLocaleString("en-IN")}`}
                     />
                   </div>
-                  <span className="text-[11px] font-semibold text-slate-500 mt-2 tabular-nums">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 mt-2 tabular-nums truncate max-w-full">
                     {formatMonthShort(t.month)}
                   </span>
                 </div>

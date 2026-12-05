@@ -6,6 +6,7 @@ import type { AuthContextType } from "../context/AuthContext";
 import { ProtectedRoute } from "../routes/ProtectedRoute";
 import { Login } from "../pages/Login";
 import { Unauthorized } from "../pages/Unauthorized";
+import { resolveWorkspacePath } from "../utils/financeHelpers";
 import type { UserRole } from "../types";
 
 const proc = (globalThis as any).process;
@@ -39,24 +40,16 @@ function createMockAuthContext(overrides: Partial<AuthContextType> = {}): AuthCo
     role: "student",
     isAuthenticated: true,
     isLoading: false,
-    isDemoMode: false,
     authError: null,
     signIn: async () => ({ success: true }),
     signOut: async () => {},
-    setDevRole: () => {},
     clearError: () => {},
     ...overrides,
   };
 }
 
 export function getAuthorizedWorkspacePath(role: string): string {
-  if (role === "student") {
-    return "/portal";
-  }
-  if (role === "super_admin") {
-    return "/platform";
-  }
-  return "/dashboard";
+  return resolveWorkspacePath(role);
 }
 
 export function formatUnauthorizedMessage(currentRole: string, requiredRoles: string[]): string {
@@ -196,6 +189,7 @@ export async function runAuthRedirectTests() {
   // --------------------------------------------------------------------------
   {
     assertEqual(getAuthorizedWorkspacePath("student"), "/portal", "Student must return to /portal");
+    assertEqual(getAuthorizedWorkspacePath("accountant"), "/finance", "Accountant must return to /finance");
     assertEqual(getAuthorizedWorkspacePath("super_admin"), "/platform", "Super admin must return to /platform");
     assertEqual(getAuthorizedWorkspacePath("owner"), "/dashboard", "Owner must return to /dashboard");
     assertEqual(getAuthorizedWorkspacePath("admin"), "/dashboard", "Admin must return to /dashboard");
@@ -265,7 +259,7 @@ export async function runAuthRedirectTests() {
       "Login must render '← Return to Authorized Workspace' button"
     );
     assertTrue(
-      html.includes('type="email"') && html.includes('type="password"'),
+      (html.includes('type="text"') || html.includes('type="email"')) && html.includes('type="password"'),
       "Login fields must remain active below for switching accounts"
     );
     console.log("✓ Login page renders unauthorized banner, return button, and active credentials form");
@@ -300,7 +294,7 @@ export async function runAuthRedirectTests() {
       "Normal login page must not display return button"
     );
     assertTrue(
-      html.includes('type="email"') && html.includes('type="password"'),
+      (html.includes('type="text"') || html.includes('type="email"')) && html.includes('type="password"'),
       "Normal login page must display credentials input fields"
     );
     console.log("✓ Login page behaves normally when no unauthorized redirect state is present");

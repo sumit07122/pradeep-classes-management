@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useContext } from "react";
 import { Link } from "react-router-dom";
 import { Bell, X, CheckCircle2, ExternalLink, Info } from "lucide-react";
-import { useAuth } from "../../hooks/useAuth";
+import { AuthContext } from "../../context/AuthContext";
 import {
   notificationService,
   getReadNotificationIds,
@@ -24,7 +24,8 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
   userRole,
   onUnreadCountChange,
 }) => {
-  const { user } = useAuth();
+  const authCtx = useContext(AuthContext);
+  const user = authCtx?.user ?? null;
   const [notifications, setNotifications] = useState<AppNotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [filterTab, setFilterTab] = useState<"all" | "unread">("all");
@@ -93,7 +94,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
   const roleAlerts = ROLE_NOTIFICATION_GUIDE[userRole] || ROLE_NOTIFICATION_GUIDE.student;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/30 backdrop-blur-xs flex justify-end">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/30 backdrop-blur-sm flex justify-end">
       <div
         ref={drawerRef}
         className="w-full max-w-sm bg-white h-full shadow-2xl flex flex-col border-l border-slate-200 animate-slideLeft"
@@ -140,7 +141,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
               type="button"
               onClick={() => setFilterTab("all")}
               className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
-                filterTab === "all" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
+                filterTab === "all" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
               }`}
             >
               All ({notifications.length})
@@ -149,7 +150,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
               type="button"
               onClick={() => setFilterTab("unread")}
               className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
-                filterTab === "unread" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
+                filterTab === "unread" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
               }`}
             >
               Unread ({unreadCount})
@@ -201,7 +202,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
                   className={`p-3 rounded-xl border text-xs transition relative cursor-pointer ${
                     isRead
                       ? "bg-slate-50/50 border-slate-200/70 opacity-75"
-                      : "bg-white border-[#16466f]/30 shadow-xs"
+                      : "bg-white border-[#16466f]/30 shadow-sm"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-1">

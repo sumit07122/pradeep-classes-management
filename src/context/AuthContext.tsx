@@ -8,11 +8,9 @@ export interface AuthContextType {
   role: UserRole;
   isAuthenticated: boolean;
   isLoading: boolean;
-  isDemoMode: boolean;
   authError: string | null;
   signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signOut: () => Promise<void>;
-  setDevRole: (role: UserRole) => void;
   clearError: () => void;
 }
 
@@ -24,10 +22,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
-
-  const isDemoMode = useMemo(() => {
-    return !isSupabaseConfigured;
-  }, []);
 
   // Fail-closed profile loader
   const loadUserProfile = useCallback(async (userId: string) => {
@@ -151,10 +145,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsLoading(false);
   };
 
-  const setDevRole = (_newRole: UserRole) => {
-    // Dev role switching permanently disabled across all environments
-  };
-
   const clearError = () => setAuthError(null);
 
   const value = useMemo(
@@ -163,14 +153,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       role,
       isAuthenticated,
       isLoading,
-      isDemoMode,
       authError,
       signIn,
       signOut,
-      setDevRole,
       clearError,
     }),
-    [user, role, isAuthenticated, isLoading, isDemoMode, authError]
+    [user, role, isAuthenticated, isLoading, authError]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -257,7 +257,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
               alt="Pradeep Classes Mathura Logo"
               width={40}
               height={40}
-              className="w-10 h-10 rounded-xl object-contain border border-slate-200 bg-white p-0.5 shadow-xs"
+              className="w-10 h-10 rounded-xl object-contain border border-slate-200 bg-white p-0.5 shadow-sm"
             />
             <div>
               <div className="font-extrabold text-[#102f50] text-base leading-tight font-['Manrope']">
@@ -445,7 +445,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
           {showcase.batches.map((b) => (
             <div
               key={b.id}
-              className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-[#16466f]/50 hover:shadow-md transition flex flex-col justify-between gap-4"
+              className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm hover:border-[#16466f]/50 hover:shadow-md transition flex flex-col justify-between gap-4"
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">

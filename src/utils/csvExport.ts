@@ -1,10 +1,9 @@
 import type { Student } from "../types";
 import { sanitizeCsvCell } from "./sanitize";
 
-export function exportStudentsToCSV(students: Student[], filename?: string): void {
+export function exportStudentsToCSV(students: Student[], filename?: string): boolean {
   if (!students || students.length === 0) {
-    alert("No student records available to export.");
-    return;
+    return false;
   }
 
   const headers = [
@@ -59,4 +58,5 @@ export function exportStudentsToCSV(students: Student[], filename?: string): voi
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+  return true;
 }

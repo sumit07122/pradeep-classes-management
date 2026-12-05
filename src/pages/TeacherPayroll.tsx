@@ -98,7 +98,7 @@ export const TeacherPayroll: React.FC = () => {
             type="month"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
-            className="text-xs rounded-lg border border-slate-200 px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#102f50]/20 tabular-nums shadow-xs"
+            className="text-xs rounded-lg border border-slate-200 px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#102f50]/20 tabular-nums shadow-sm"
           />
 
           <Button
@@ -117,7 +117,7 @@ export const TeacherPayroll: React.FC = () => {
             size="sm"
             onClick={fetchData}
             disabled={isLoading}
-            className="text-xs text-slate-700 border-slate-200 hover:bg-slate-50 shadow-xs"
+            className="text-xs text-slate-700 border-slate-200 hover:bg-slate-50 shadow-sm"
           >
             <RefreshCw size={13} className={`mr-1.5 ${isLoading ? "animate-spin" : ""}`} />
             Refresh
@@ -126,7 +126,7 @@ export const TeacherPayroll: React.FC = () => {
       </div>
 
       {successMessage && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between shadow-xs">
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-2">
             <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
             <span>{successMessage}</span>
@@ -141,7 +141,7 @@ export const TeacherPayroll: React.FC = () => {
       )}
 
       {error && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between shadow-xs">
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between shadow-sm">
           <span>{error}</span>
           <Button variant="outline" size="sm" onClick={fetchData} className="text-xs text-rose-700 border-rose-300">
             Retry
@@ -151,7 +151,7 @@ export const TeacherPayroll: React.FC = () => {
 
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
             Total Monthly Liability
           </span>
@@ -161,7 +161,7 @@ export const TeacherPayroll: React.FC = () => {
           <span className="text-[11px] text-slate-400 mt-1 block">Month: {selectedMonth}</span>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
             Settled Outflow
           </span>
@@ -173,7 +173,7 @@ export const TeacherPayroll: React.FC = () => {
           </span>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
             Pending Liabilities
           </span>
@@ -187,7 +187,7 @@ export const TeacherPayroll: React.FC = () => {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-slate-200">
+      <div className="flex border-b border-slate-200 overflow-x-auto whitespace-nowrap">
         <button
           onClick={() => setActiveTab("payroll")}
           className={`pb-3 px-4 text-xs font-bold transition-colors border-b-2 ${
@@ -213,7 +213,103 @@ export const TeacherPayroll: React.FC = () => {
       {/* Tab 1: Monthly Payroll Sheets */}
       {activeTab === "payroll" && (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="md:hidden divide-y divide-slate-100">
+            {payrolls.length === 0 ? (
+              <div className="py-12 px-4 text-center">
+                <div className="flex flex-col items-center justify-center max-w-sm mx-auto gap-3">
+                  <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center shadow-inner">
+                    <Layers size={22} className="text-[#102f50]" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900">No Payroll Sheets for {selectedMonth}</h4>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                      Generate monthly compensation sheets from active faculty salary configurations and logged lectures.
+                    </p>
+                  </div>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={handleGeneratePayroll}
+                    isLoading={isGenerating}
+                    className="text-xs mt-1 shadow-sm"
+                  >
+                    <Calculator size={14} className="mr-1.5" />
+                    Generate Payroll Sheets
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              payrolls.map((p) => (
+                <div key={p.id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 text-sm truncate">{p.teacher_name}</div>
+                      <div className="text-[11px] text-slate-500">{p.teacher_subject}</div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-extrabold text-slate-900 tabular-nums text-sm">
+                        ₹{Number(p.net_amount).toLocaleString("en-IN")}
+                      </div>
+                      <span
+                        className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          p.status === "paid"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {p.status}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 border border-slate-100 p-2.5 text-center text-xs">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Base</div>
+                      <div className="font-semibold text-slate-800 tabular-nums">₹{Number(p.base_salary).toLocaleString("en-IN")}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Lectures</div>
+                      <div className="font-semibold text-slate-800 tabular-nums">{p.lecture_count} (₹{Number(p.lecture_amount).toLocaleString("en-IN")})</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Extras</div>
+                      <div className="font-semibold text-emerald-700 tabular-nums">+₹{Number(p.allowances + p.bonus).toLocaleString("en-IN")}</div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {p.status === "pending" ? (
+                      <Button
+                        size="sm"
+                        onClick={() => setDisbursingPayroll(p)}
+                        className="text-[11px] py-1 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                      >
+                        Disburse
+                      </Button>
+                    ) : (
+                      <span className="text-[10px] text-slate-400 font-mono mr-auto">Paid {p.payment_date}</span>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSlipPayroll(p)}
+                      className="text-[11px] py-1 px-2 border-slate-200 text-slate-700"
+                    >
+                      <FileText size={12} className="mr-1" /> Slip
+                    </Button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingPayroll(p)}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
+                      title="Delete payroll sheet"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
                 <tr>
@@ -336,8 +432,67 @@ export const TeacherPayroll: React.FC = () => {
 
       {/* Tab 2: Salary Configurations */}
       {activeTab === "configs" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="md:hidden divide-y divide-slate-100">
+            {salaryConfigs.length === 0 ? (
+              <div className="py-12 px-4 text-center">
+                <Users size={24} className="text-slate-400 mx-auto mb-2" />
+                <h4 className="text-sm font-bold text-slate-800">No Faculty Registered</h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  Register faculty in the Teachers module to configure compensation models.
+                </p>
+              </div>
+            ) : (
+              salaryConfigs.map((cfg) => {
+                const isUnconfigured =
+                  cfg.id.startsWith("unconfigured-") ||
+                  (Number(cfg.base_amount) === 0 && Number(cfg.per_lecture_rate) === 0);
+                return (
+                  <div key={cfg.id} className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="font-bold text-slate-900 text-sm">{cfg.teacher_name}</div>
+                      {isUnconfigured ? (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 uppercase">
+                          Not Set
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 uppercase">
+                          {cfg.calculation_type.replace("_", " ")}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 border border-slate-100 p-2.5 text-xs">
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-slate-400">Base Salary</div>
+                        <div className="font-semibold text-slate-900 tabular-nums">
+                          ₹{Number(cfg.base_amount).toLocaleString("en-IN")}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-slate-400">Per-Lecture Rate</div>
+                        <div className="font-semibold text-slate-900 tabular-nums">
+                          ₹{Number(cfg.per_lecture_rate).toLocaleString("en-IN")}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <Button
+                        variant={isUnconfigured ? "primary" : "outline"}
+                        size="sm"
+                        onClick={() => setEditingConfig(cfg)}
+                        className="text-[11px] py-1 px-3 shadow-sm"
+                      >
+                        <Settings size={12} className="mr-1 opacity-70" />
+                        {isUnconfigured ? "Set Salary" : "Edit Rate"}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs font-sans">
               <thead className="bg-slate-50/80 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200 text-[11px]">
                 <tr>
@@ -378,7 +533,7 @@ export const TeacherPayroll: React.FC = () => {
                           variant={isUnconfigured ? "primary" : "outline"}
                           size="sm"
                           onClick={() => setEditingConfig(cfg)}
-                          className="text-[11px] py-1 px-3 shadow-2xs"
+                          className="text-[11px] py-1 px-3 shadow-sm"
                         >
                           <Settings size={12} className="mr-1 opacity-70" />
                           {isUnconfigured ? "Set Salary" : "Edit Rate"}

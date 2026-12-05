@@ -18,6 +18,7 @@ import {
 import { Badge, Button, LoadingSpinner } from "../common";
 import { studentsService } from "../../services/studentsService";
 import { supabase } from "../../lib/supabase";
+import { openExternalUrl } from "../../utils/domHelpers";
 import type { Student, StudentBatchHistory } from "../../types";
 
 interface StudentDetailDrawerProps {
@@ -124,10 +125,10 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
         .createSignedUrl(doc.file_url, 3600);
       if (error) throw error;
       if (data?.signedUrl) {
-        window.open(data.signedUrl, "_blank");
+        openExternalUrl(data.signedUrl);
       }
     } catch (err: any) {
-      alert("Failed to open document: " + err.message);
+      setDocNotice(`Error: Failed to open document: ${err?.message || "Unknown error"}`);
     }
   };
 

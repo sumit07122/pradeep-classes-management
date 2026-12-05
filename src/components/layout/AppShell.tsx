@@ -9,9 +9,7 @@ export interface AppShellProps {
   userRole: UserRole;
   userName?: string;
   pageTitle: string;
-  isDemoMode?: boolean;
   onSignOut: () => void;
-  onDevRoleChange?: (role: UserRole) => void;
 }
 
 export const AppShell: React.FC<AppShellProps> = ({
@@ -20,7 +18,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   userName = "Administrator",
   pageTitle,
   onSignOut,
-  onDevRoleChange,
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     if (typeof window !== "undefined") {
@@ -61,7 +58,6 @@ export const AppShell: React.FC<AppShellProps> = ({
         userRole={userRole}
         userName={userName}
         onSignOut={onSignOut}
-        onDevRoleChange={onDevRoleChange}
       />
 
       {/* Mobile scrim / backdrop */}

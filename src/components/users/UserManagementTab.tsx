@@ -1030,6 +1030,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                             onClick={() => handleOpenResetModal(u)}
                             className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition cursor-pointer"
                             title="Reset password and dispatch credentials"
+                            aria-label="Reset Password"
                           >
                             <KeyRound size={12} className="text-amber-600" />
                             <span>Reset</span>
@@ -1045,6 +1046,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                                 : "border-emerald-200 text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100/70"
                             }`}
                             title={u.is_active ? "Deactivate user login" : "Activate user login"}
+                            aria-label={u.is_active ? "Deactivate" : "Activate"}
                           >
                             {u.is_active ? (
                               <>
@@ -1436,7 +1438,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
               <button
                 type="button"
                 onClick={handleCopyCredentials}
-                className="w-full h-10 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 transition shadow-xs"
+                className="w-full h-10 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 transition shadow-sm"
               >
                 {copiedState ? (
                   <>

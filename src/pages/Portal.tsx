@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { openExternalUrl } from "../utils/domHelpers";
 import {
   ClipboardCheck,
   IndianRupee,
@@ -250,7 +251,7 @@ export const Portal: React.FC = () => {
       if (upErr) throw upErr;
 
       const { error: insErr } = await supabase.from("student_documents").insert({
-        institute_id: "11111111-2222-3333-4444-555555555555",
+        institute_id: user?.institute_id || "11111111-2222-3333-4444-555555555555",
         student_id: studentInfo.id,
         document_type: docType,
         title: docTitle.trim(),
@@ -285,10 +286,13 @@ export const Portal: React.FC = () => {
         .createSignedUrl(doc.file_url, 3600);
       if (error) throw error;
       if (data?.signedUrl) {
-        window.open(data.signedUrl, "_blank");
+        openExternalUrl(data.signedUrl);
       }
     } catch (err: any) {
-      alert("Failed to access document: " + err.message);
+      setPortalNotice({
+        type: "error",
+        message: "Failed to access document: " + (err?.message || "Unknown error"),
+      });
     }
   };
 
@@ -377,10 +381,13 @@ export const Portal: React.FC = () => {
     .filter((t) => t.day_of_week.toLowerCase() === currentDayName.toLowerCase())
     .sort((a, b) => a.start_time.localeCompare(b.start_time));
 
-  // Fee calculation
-  const totalFeeBilled = feeRecords.reduce((acc, r) => acc + r.amount, 0);
-  const totalFeePaid = feeRecords.reduce((acc, r) => acc + r.paid_amount, 0);
-  const totalFeeDue = Math.max(0, totalFeeBilled - totalFeePaid);
+  // Fee calculation (concession-aware via balance_due)
+  const totalFeeBilled = feeRecords.reduce(
+    (acc, r) => acc + Math.max(0, Number(r.amount || 0) - Number(r.discount_amount || 0)),
+    0
+  );
+  const totalFeePaid = feeRecords.reduce((acc, r) => acc + Number(r.paid_amount || 0), 0);
+  const totalFeeDue = feeRecords.reduce((acc, r) => acc + Math.max(0, Number(r.balance_due || 0)), 0);
 
   const handleOpenReceipt = (rec: FeeRecord) => {
     setActiveReceipt({

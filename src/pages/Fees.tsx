@@ -230,7 +230,7 @@ export const Fees: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {canManageFees && records.some((r) => r.balance_due > 0) && (
             <Button
               variant="outline"
@@ -300,7 +300,7 @@ export const Fees: React.FC = () => {
       <FeeStatsSummary summary={summary} />
 
       {/* Finance Portal Sub-Tabs: Fee Ledger vs Per-Student Custom Fee Plans */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
         <button
           type="button"
           onClick={() => setActiveTab("ledger")}
@@ -355,7 +355,73 @@ export const Fees: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="md:hidden divide-y divide-slate-100">
+            {studentFeeRows.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                No matching students found.
+              </div>
+            ) : (
+              studentFeeRows.map(({ student: st, billed, paid, due, latestRecord }) => (
+                <div key={st.id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 text-sm truncate">{st.full_name}</div>
+                      <div className="font-mono text-[11px] text-slate-400">{st.admission_no}</div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-xs font-semibold text-slate-700">{st.class_name}</div>
+                      <div className="text-[11px] font-semibold text-[#16466f]">{st.batch_name || "Unassigned"}</div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 border border-slate-100 p-2.5 text-center">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Plan</div>
+                      <div className="font-mono text-xs font-bold text-slate-900">
+                        {billed > 0 ? `₹${billed.toLocaleString("en-IN")}` : "Not set"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Paid</div>
+                      <div className="font-mono text-xs font-semibold text-emerald-700">
+                        ₹{paid.toLocaleString("en-IN")}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Due</div>
+                      <div className="font-mono text-xs font-bold text-rose-700">
+                        ₹{due.toLocaleString("en-IN")}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {latestRecord && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={<Edit2 size={12} />}
+                        onClick={() => setEditRecord(latestRecord)}
+                      >
+                        Edit Fee
+                      </Button>
+                    )}
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={<Plus size={12} />}
+                      onClick={() => {
+                        setDefaultStudentForInvoice(st.id);
+                        setIsCreateInvoiceOpen(true);
+                      }}
+                    >
+                      {latestRecord ? "Add Fee" : "Set Custom Fee"}
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200/80 bg-slate-50 text-slate-600 font-semibold tracking-wider text-[11px] uppercase">

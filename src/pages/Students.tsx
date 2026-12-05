@@ -37,6 +37,7 @@ import { StudentEditModal } from "../components/students/StudentEditModal";
 import { StudentStatusModal } from "../components/students/StudentStatusModal";
 import { StudentDeleteModal } from "../components/students/StudentDeleteModal";
 import { exportStudentsToCSV } from "../utils/csvExport";
+import { printHtmlViaHiddenFrame } from "../utils/domHelpers";
 import type { Student, StudentStatus } from "../types";
 
 const STATUSES = [
@@ -309,15 +310,13 @@ export const Students: React.FC = () => {
   };
 
   const handleExport = () => {
-    exportStudentsToCSV(filteredStudents);
+    const exported = exportStudentsToCSV(filteredStudents);
+    if (!exported) {
+      setNotice({ message: "No student records available to export.", type: "error" });
+    }
   };
 
   const handlePrintCredentialsRoster = () => {
-    const win = window.open("", "_blank", "width=960,height=720");
-    if (!win) {
-      setNotice({ message: "Please allow popups to generate the printable Credentials PDF.", type: "error" });
-      return;
-    }
     const esc = (v?: string | null) =>
       String(v || "")
         .replace(/&/g, "&amp;")
@@ -357,7 +356,7 @@ export const Students: React.FC = () => {
       )
       .join("");
 
-    win.document.write(`<!doctype html><html><head><title>Pradeep Classes — Student Credentials Roster</title>
+    const html = `<!doctype html><html><head><title>Pradeep Classes — Student Credentials Roster</title>
       <style>
         body{font-family:system-ui,-apple-system,sans-serif;color:#1e293b;padding:24px;font-size:12px}
         h1{margin:0;color:#102f50;font-size:20px} .sub{color:#64748b;margin:4px 0 18px}
@@ -369,14 +368,15 @@ export const Students: React.FC = () => {
         .mono{font-family:ui-monospace,monospace}
         @media print{.no-print{display:none}}
       </style></head><body>
-      <div class="no-print" style="margin-bottom:16px;text-align:right">
-        <button onclick="window.print()" style="background:#102f50;color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:700">Print / Save as PDF</button>
-      </div>
       <h1>Pradeep Classes — Official Student Portal Credentials Roster</h1>
       <div class="sub">Total Students: ${allStudents.length} · Portal: ${esc(window.location.origin)}/login · Generated: ${new Date().toLocaleDateString("en-IN")}</div>
       ${sections}
-      </body></html>`);
-    win.document.close();
+      </body></html>`;
+
+    const ok = printHtmlViaHiddenFrame(html);
+    if (!ok) {
+      setNotice({ message: "Unable to open print preview for the Credentials Roster.", type: "error" });
+    }
   };
 
   const toggleBatchCollapse = (batchName: string) => {
@@ -545,7 +545,7 @@ export const Students: React.FC = () => {
 
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex items-center gap-3 shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex items-center gap-3 shadow-sm">
           <div className="w-10 h-10 rounded-lg bg-[#16466f]/10 text-[#16466f] flex items-center justify-center shrink-0">
             <Users size={18} />
           </div>
@@ -557,7 +557,7 @@ export const Students: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex items-center gap-3 shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex items-center gap-3 shadow-sm">
           <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
             <CheckCircle2 size={18} />
           </div>
@@ -569,7 +569,7 @@ export const Students: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex items-center gap-3 shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex items-center gap-3 shadow-sm">
           <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
             <Layers size={18} />
           </div>
@@ -587,7 +587,7 @@ export const Students: React.FC = () => {
             setMissingPhoneOnly((v) => !v);
             setPage(1);
           }}
-          className={`text-left rounded-xl border p-3.5 flex items-center gap-3 shadow-xs transition cursor-pointer ${
+          className={`text-left rounded-xl border p-3.5 flex items-center gap-3 shadow-sm transition cursor-pointer ${
             missingPhoneOnly
               ? "bg-amber-50 border-amber-300 ring-2 ring-amber-200"
               : "bg-white border-slate-200/90 hover:border-amber-300"
@@ -724,7 +724,7 @@ export const Students: React.FC = () => {
                 onClick={() => setViewMode("table")}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   viewMode === "table"
-                    ? "bg-white text-[#16466f] shadow-xs"
+                    ? "bg-white text-[#16466f] shadow-sm"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
@@ -736,7 +736,7 @@ export const Students: React.FC = () => {
                 onClick={() => setViewMode("grouped")}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   viewMode === "grouped"
-                    ? "bg-white text-[#16466f] shadow-xs"
+                    ? "bg-white text-[#16466f] shadow-sm"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >

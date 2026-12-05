@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useContext } from "react";
 import { Menu, CalendarDays, Bell, LogOut } from "lucide-react";
 import type { UserRole } from "../../types";
 import { NotificationDrawer } from "./NotificationDrawer";
 import { PWAInstallPrompt } from "../common/PWAInstallPrompt";
-import { useAuth } from "../../hooks/useAuth";
+import { AuthContext } from "../../context/AuthContext";
 import {
   notificationService,
   getReadNotificationIds,
@@ -28,7 +28,8 @@ export const Topbar: React.FC<TopbarProps> = ({
   userName = "Administrator",
   onSignOut,
 }) => {
-  const { user } = useAuth();
+  const authCtx = useContext(AuthContext);
+  const user = authCtx?.user ?? null;
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 

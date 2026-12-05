@@ -81,7 +81,7 @@ export const StudentPhotoUploadModal: React.FC<StudentPhotoUploadModalProps> = (
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Upload Official Passport Photo">
       <div className="space-y-5">
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800 space-y-1.5 shadow-xs">
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800 space-y-1.5 shadow-sm">
           <div className="flex items-center gap-2 font-bold text-amber-900 text-sm">
             <AlertTriangle size={16} className="text-amber-600 shrink-0" />
             Permanent Identity Lock Notice
@@ -115,7 +115,7 @@ export const StudentPhotoUploadModal: React.FC<StudentPhotoUploadModalProps> = (
               <div className="text-xs text-slate-500 font-mono">Admission No: {admissionNo}</div>
             </div>
 
-            <label className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer shadow-xs transition">
+            <label className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer shadow-sm transition">
               <Upload size={14} className="text-[#102f50]" />
               <span>Choose Image File...</span>
               <input

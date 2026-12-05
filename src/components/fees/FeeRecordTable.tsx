@@ -71,14 +71,14 @@ export const FeeRecordTable: React.FC<FeeRecordTableProps> = ({
         {/* Date Filters & Search Field */}
         <div className="flex flex-wrap items-center gap-2">
           {onStartDateChange && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs shadow-2xs">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs shadow-sm">
               <Calendar size={13} className="text-[#102f50]" />
               <span className="text-[10px] uppercase font-bold text-slate-400">From</span>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => onStartDateChange(e.target.value)}
-                className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-none cursor-pointer"
                 title="Filter records from date"
               />
               {startDate && (
@@ -95,14 +95,14 @@ export const FeeRecordTable: React.FC<FeeRecordTableProps> = ({
           )}
 
           {onEndDateChange && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs shadow-2xs">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs shadow-sm">
               <Calendar size={13} className="text-[#102f50]" />
               <span className="text-[10px] uppercase font-bold text-slate-400">To</span>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => onEndDateChange(e.target.value)}
-                className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-hidden cursor-pointer"
+                className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-none cursor-pointer"
                 title="Filter records to date"
               />
               {endDate && (
@@ -132,8 +132,116 @@ export const FeeRecordTable: React.FC<FeeRecordTableProps> = ({
         </div>
       </div>
 
-      {/* Records Table */}
-      <div className="overflow-x-auto">
+      {/* Mobile Fee Record Cards */}
+      <div className="md:hidden divide-y divide-slate-100">
+        {records.length === 0 ? (
+          <div className="py-12 text-center text-xs text-slate-400">
+            No fee records found matching your filter criteria.
+          </div>
+        ) : (
+          records.map((r) => {
+            const isSettled = r.status === 'paid';
+            const hasReceipt = Boolean(r.receipt_no);
+            return (
+              <div key={r.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 text-sm truncate">{r.student_name}</div>
+                    <div className="font-mono text-[11px] text-slate-500">{r.admission_no}</div>
+                  </div>
+                  <Badge
+                    variant={
+                      r.status === 'paid'
+                        ? 'success'
+                        : r.status === 'partial'
+                        ? 'warning'
+                        : r.status === 'overdue'
+                        ? 'danger'
+                        : 'info'
+                    }
+                    size="sm"
+                    showDot
+                  >
+                    {r.status.toUpperCase()}
+                  </Badge>
+                </div>
+
+                <div>
+                  <div className="text-xs font-semibold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                    <span>{r.title}</span>
+                    {r.is_historical && (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-amber-100 text-amber-800 border border-amber-300">
+                        Historical
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {r.batch_name || 'General'} • {r.paid_date ? `Paid ${r.paid_date}` : `Due ${r.due_date}`}
+                  </div>
+                  {r.receipt_no && (
+                    <div className="font-mono text-[11px] font-semibold text-indigo-700 mt-0.5">
+                      Receipt: {r.receipt_no}
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 border border-slate-100 p-2.5 text-center">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Total</div>
+                    <div className="text-xs font-bold text-slate-900">₹{r.amount.toLocaleString('en-IN')}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Paid</div>
+                    <div className="text-xs font-semibold text-emerald-700">₹{r.paid_amount.toLocaleString('en-IN')}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Due</div>
+                    <div className={`text-xs font-bold ${r.balance_due > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                      {r.balance_due > 0 ? `₹${r.balance_due.toLocaleString('en-IN')}` : 'Settled'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  {canManageFees && onEditRecord && (
+                    <Button variant="outline" size="sm" onClick={() => onEditRecord(r)} icon={<Edit2 size={12} />}>
+                      Edit
+                    </Button>
+                  )}
+                  {canManageFees && onViewHistory && (
+                    <Button variant="outline" size="sm" onClick={() => onViewHistory(r)} icon={<IndianRupee size={12} />}>
+                      History
+                    </Button>
+                  )}
+                  {hasReceipt && (
+                    <Button variant="outline" size="sm" onClick={() => onViewReceipt(r)} icon={<FileText size={12} />}>
+                      Receipt
+                    </Button>
+                  )}
+                  {canManageFees && !isSettled && onSendWhatsAppReminder && (
+                    <button
+                      type="button"
+                      onClick={() => onSendWhatsAppReminder(r)}
+                      className="p-2 text-emerald-600 bg-emerald-50 hover:bg-emerald-100 transition rounded-lg"
+                      title="Send WhatsApp Fee Reminder"
+                    >
+                      <MessageSquare size={14} />
+                    </button>
+                  )}
+                  {canManageFees && !isSettled && (
+                    <Button variant="primary" size="sm" onClick={() => onCollectPayment(r)} icon={<IndianRupee size={12} />}>
+                      Collect
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Records Table */}
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="border-b border-slate-200/80 bg-slate-50 text-slate-600 font-semibold tracking-wider text-[11px] uppercase">

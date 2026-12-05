@@ -18,7 +18,6 @@ export interface AuthSessionState {
   role: UserRole | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  isDemoMode: boolean;
 }
 
 export interface RolePermissions {

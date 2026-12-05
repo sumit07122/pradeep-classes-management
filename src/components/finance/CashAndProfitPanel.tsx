@@ -183,7 +183,7 @@ export const CashAndProfitPanel: React.FC<CashAndProfitPanelProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-extrabold text-[#102f50] font-['Manrope'] flex items-center gap-2">
             <PiggyBank size={18} className="text-emerald-600" />
@@ -215,7 +215,7 @@ export const CashAndProfitPanel: React.FC<CashAndProfitPanelProps> = ({
 
       {/* 4 Cash & Profit KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Net Cash-in-Hand Drawer
@@ -233,7 +233,7 @@ export const CashAndProfitPanel: React.FC<CashAndProfitPanelProps> = ({
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               UPI / QR &amp; Bank Net
@@ -251,7 +251,7 @@ export const CashAndProfitPanel: React.FC<CashAndProfitPanelProps> = ({
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Total Period Collections
@@ -296,7 +296,7 @@ export const CashAndProfitPanel: React.FC<CashAndProfitPanelProps> = ({
       {/* Split Tables: Daily Closing Register & Batch-Wise Profitability */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Daily Cash & Collection Closing */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
           <div className="p-5 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 font-['Manrope']">
@@ -366,7 +366,7 @@ export const CashAndProfitPanel: React.FC<CashAndProfitPanelProps> = ({
         </div>
 
         {/* Batch-Wise Collection Efficiency */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
           <div className="p-5 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 font-['Manrope']">

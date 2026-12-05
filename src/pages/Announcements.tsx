@@ -366,7 +366,7 @@ export const Announcements: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {activeTab === "whatsapp_queue" && (
             <>
               {canBroadcast && (
@@ -420,7 +420,7 @@ export const Announcements: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200">
+      <div className="flex border-b border-slate-200 overflow-x-auto whitespace-nowrap">
         <button
           onClick={() => setActiveTab("broadcasts")}
           className={`px-5 py-3 text-sm font-bold border-b-2 transition flex items-center gap-2 ${
@@ -495,13 +495,13 @@ export const Announcements: React.FC = () => {
                 key={a.id}
                 className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:shadow transition"
               >
-                <div className="flex items-center justify-between gap-3 mb-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge
                       variant={
                         a.priority === "urgent"
                           ? "red"
-                          : a.priority === "high"
+                          : a.priority === "announcement" || (a.priority as string) === "high"
                           ? "amber"
                           : "blue"
                       }
@@ -697,12 +697,12 @@ export const Announcements: React.FC = () => {
                 exam scorecards, daily class homework, and birthday greetings with zero manual dispatch overhead.
               </p>
             </div>
-            <div className="absolute right-0 top-0 bottom-0 w-80 bg-radial from-amber-400/10 via-transparent to-transparent pointer-events-none" />
+            <div className="absolute right-0 top-0 bottom-0 w-80 bg-gradient-to-l from-amber-400/10 via-transparent to-transparent pointer-events-none" />
           </div>
 
           {/* Last Automation Execution Log */}
           {automationLog && (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-xs text-emerald-900 flex items-start justify-between gap-3 shadow-xs">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-xs text-emerald-900 flex items-start justify-between gap-3 shadow-sm">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 size={18} className="text-emerald-600 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
@@ -731,7 +731,7 @@ export const Announcements: React.FC = () => {
           {/* Automations Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {/* 1. Batch Attendance 5-Min Auto-Dispatch */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between hover:shadow-md transition">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold">
@@ -758,7 +758,7 @@ export const Announcements: React.FC = () => {
             </div>
 
             {/* 2. Daily Absence Digest (6:30 PM) */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between hover:shadow-md transition">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center font-bold">
@@ -795,7 +795,7 @@ export const Announcements: React.FC = () => {
             </div>
 
             {/* 3. Monthly Fee Due Auto-Reminder (1st & 10th) */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between hover:shadow-md transition">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold">
@@ -832,7 +832,7 @@ export const Announcements: React.FC = () => {
             </div>
 
             {/* 4. Instant Fee Deposit Receipt */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between hover:shadow-md transition">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
@@ -859,7 +859,7 @@ export const Announcements: React.FC = () => {
             </div>
 
             {/* 5. Daily Class Diary & Homework Broadcast (7:00 PM) */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between hover:shadow-md transition">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold">
@@ -896,7 +896,7 @@ export const Announcements: React.FC = () => {
             </div>
 
             {/* 6. Automated Student Birthday Wishes */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between hover:shadow-md transition">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-xl bg-pink-50 text-pink-700 flex items-center justify-center font-bold">

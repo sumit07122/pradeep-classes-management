@@ -49,7 +49,7 @@ const RouteFallback: React.FC = () => (
 );
 
 export const AppRoutes: React.FC = () => {
-  const { isAuthenticated, role, user, signOut, setDevRole } = useAuth();
+  const { isAuthenticated, role, user, signOut } = useAuth();
 
   const workspacePath =
     role === "student"
@@ -66,7 +66,6 @@ export const AppRoutes: React.FC = () => {
       userRole={role}
       userName={user?.full_name || "Institute User"}
       onSignOut={signOut}
-      onDevRoleChange={setDevRole}
     >
       <Suspense fallback={<RouteFallback />}>{component}</Suspense>
     </AppShell>
@@ -181,7 +180,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/fees"
           element={
-            <ProtectedRoute allowedRoles={["accountant"]}>
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
               {wrapWithShell("Fee Management", <Fees />)}
             </ProtectedRoute>
           }
@@ -191,7 +190,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/finance"
           element={
-            <ProtectedRoute allowedRoles={["accountant"]}>
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
               {wrapWithShell("Finance & Analytics", <FinanceDashboard />)}
             </ProtectedRoute>
           }
@@ -201,7 +200,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/finance/expenses"
           element={
-            <ProtectedRoute allowedRoles={["accountant"]}>
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
               {wrapWithShell("Expense Ledger", <Expenses />)}
             </ProtectedRoute>
           }
@@ -211,7 +210,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/finance/payroll"
           element={
-            <ProtectedRoute allowedRoles={["accountant"]}>
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
               {wrapWithShell("Teacher Payroll", <TeacherPayroll />)}
             </ProtectedRoute>
           }
@@ -301,7 +300,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/portal"
           element={
-            <ProtectedRoute allowedRoles={["student", "super_admin", "owner", "admin"]}>
+            <ProtectedRoute allowedRoles={["student"]}>
               {wrapWithShell("Student Portal", <Portal />)}
             </ProtectedRoute>
           }

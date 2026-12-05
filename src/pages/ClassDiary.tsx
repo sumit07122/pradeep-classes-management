@@ -423,7 +423,7 @@ export const ClassDiary: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2.5">
           {role === "student" ? (
-            <div className="flex items-center gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-[#16466f] shadow-xs">
+            <div className="flex items-center gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-[#16466f] shadow-sm">
               <BookOpen size={14} className="text-[#16466f]" />
               <span>
                 {batches[0]?.name ? `${batches[0].name} (${batches[0].course_name || "Enrolled"})` : "My Enrolled Batch"}
@@ -433,7 +433,7 @@ export const ClassDiary: React.FC = () => {
             <select
               value={selectedBatchId}
               onChange={(e) => setSelectedBatchId(e.target.value)}
-              className="text-xs font-semibold bg-white border border-slate-300 rounded-lg px-3 py-2 shadow-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#16466f]"
+              className="text-xs font-semibold bg-white border border-slate-300 rounded-lg px-3 py-2 shadow-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#16466f]"
             >
               <option value="all">All Institute Batches</option>
               {batches.map((b) => (
@@ -601,7 +601,7 @@ export const ClassDiary: React.FC = () => {
                 return (
                   <div
                     key={sess.id}
-                    className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs hover:border-[#16466f]/40 transition space-y-3"
+                    className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-[#16466f]/40 transition space-y-3"
                   >
                     <div className="flex justify-between items-start gap-2">
                       <div>
