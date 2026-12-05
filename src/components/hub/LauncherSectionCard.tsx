@@ -28,7 +28,7 @@ export const LauncherSectionCard: React.FC<LauncherSectionCardProps> = ({
   items,
 }) => {
   return (
-    <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3.5 sm:p-5 space-y-3.5">
+    <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3 sm:p-4 space-y-3 h-full">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="w-8 h-8 rounded-xl bg-slate-100 text-[#16466f] flex items-center justify-center shrink-0">

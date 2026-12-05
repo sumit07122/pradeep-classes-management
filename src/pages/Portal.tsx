@@ -809,9 +809,9 @@ export const Portal: React.FC = () => {
           </div>
 
           {/* Compact Today's Classes + Notice Preview */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             {/* Today's Classes */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <div className="bg-white rounded-2xl border border-slate-100 p-3.5 sm:p-4 shadow-sm space-y-2.5">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
                   <Clock className="text-[#16466f]" size={18} />
@@ -854,7 +854,7 @@ export const Portal: React.FC = () => {
             </div>
 
             {/* Institute Announcements */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <div className="bg-white rounded-2xl border border-slate-100 p-3.5 sm:p-4 shadow-sm space-y-2.5">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
                   <Bell className="text-[#16466f]" size={18} />

@@ -43,7 +43,7 @@ export const WaveHeroCard: React.FC<WaveHeroCardProps> = ({
   };
 
   return (
-    <section className="relative bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden px-3.5 py-4 sm:p-5">
+    <section className="relative bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden px-3.5 py-3.5 sm:p-4 h-full flex flex-col justify-center">
       {/* Subtle decorative bottom blue wave matching modern app hero */}
       <svg
         viewBox="0 0 400 44"

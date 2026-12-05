@@ -16,10 +16,8 @@ import {
   Settings,
   UserPlus,
   Award,
-  Plus,
-  TrendingUp,
 } from "lucide-react";
-import { StatCard, Button, Badge, AlertNotice } from "../components/common";
+import { Button, Badge, AlertNotice } from "../components/common";
 import {
   WaveHeroCard,
   MiniDonutRing,
@@ -367,8 +365,12 @@ export const Dashboard: React.FC = () => {
     return <BentoSkeleton />;
   }
 
+  const activeAttendance = isTeacher ? teacherAttendance : todayAttendance;
+  const activeAbsent = isTeacher
+    ? Math.max(0, teacherAttendance.total - teacherAttendance.present)
+    : todayAttendance.absent;
   const attendancePct =
-    todayAttendance.total > 0 ? todayAttendance.percentage : 0;
+    activeAttendance.total > 0 ? activeAttendance.percentage : 0;
   const hourNow = new Date().getHours();
   const timeGreeting = hourNow < 12 ? "Good Morning" : hourNow < 17 ? "Good Afternoon" : "Good Evening";
   const firstName = (user?.full_name || "Admin").split(" ")[0];
@@ -435,14 +437,14 @@ export const Dashboard: React.FC = () => {
               { label: "Faculty Staff", value: `${teacherCount} Active`, tone: "success" },
             ]}
             rightLegend={[
-              { label: "P", value: todayAttendance.present, dotColor: "#22c55e" },
-              { label: "Ab", value: todayAttendance.absent, dotColor: "#f43f5e" },
+              { label: "P", value: activeAttendance.present, dotColor: "#22c55e" },
+              { label: "Ab", value: activeAbsent, dotColor: "#f43f5e" },
             ]}
             donut={
               <MiniDonutRing
                 segments={[
-                  { value: todayAttendance.present, color: "#22c55e", label: "P" },
-                  { value: todayAttendance.absent, color: "#f43f5e", label: "Ab" },
+                  { value: activeAttendance.present, color: "#22c55e", label: "P" },
+                  { value: activeAbsent, color: "#f43f5e", label: "Ab" },
                 ]}
                 centerLabel={
                   selectedPeriod === "today"
@@ -464,7 +466,7 @@ export const Dashboard: React.FC = () => {
               valueText: `${attendancePct.toFixed(1)}%`,
               progressPercent: attendancePct,
               footerLeft: periodInfo.periodLabel,
-              footerRight: `${todayAttendance.present}/${todayAttendance.total} present`,
+              footerRight: `${activeAttendance.present}/${activeAttendance.total} present`,
               onClick: () => navigate("/attendance"),
             }}
             right={
@@ -677,43 +679,10 @@ export const Dashboard: React.FC = () => {
       )}
       </div>
 
-      {/* =================================================================== */}
-      {/* STRICTLY ISOLATED FACULTY / TEACHER WORKSPACE                         */}
-      {/* =================================================================== */}
+      {/* STRICTLY ISOLATED FACULTY / TEACHER BENTO DETAILS */}
       {isTeacher && (
         <>
-          <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <StatCard
-              title="Assigned Batches"
-              value={String(teacherBatches.length).padStart(2, "0")}
-              note="your active sections"
-              icon={BookOpen}
-              tone="blue"
-            />
-            <StatCard
-              title="Classes Today"
-              value={String(todayClasses.length).padStart(2, "0")}
-              note="scheduled timetable slots"
-              icon={Calendar}
-              tone="amber"
-            />
-            <StatCard
-              title={`Batch Attendance (${periodInfo.periodLabel})`}
-              value={`${teacherAttendance.percentage.toFixed(0)}%`}
-              note={`${teacherAttendance.present}/${teacherAttendance.total} marked present`}
-              icon={ClipboardCheck}
-              tone="green"
-            />
-            <StatCard
-              title="Recent Diary Logs"
-              value={String(teacherDiaryLogs.length).padStart(2, "0")}
-              note="submitted lecture notes"
-              icon={BookCheck}
-              tone="violet"
-            />
-          </section>
-
-          <div className="bg-white rounded-2xl border border-blue-200/80 p-4 sm:p-5 shadow-sm space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-100 p-3.5 sm:p-4 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <Calendar className="text-[#16466f]" size={18} />
@@ -838,97 +807,10 @@ export const Dashboard: React.FC = () => {
         </>
       )}
 
-      {/* =================================================================== */}
-      {/* EXECUTIVE / ADMIN / OWNER WORKSPACE                                   */}
-      {/* =================================================================== */}
+      {/* EXECUTIVE / ADMIN / OWNER BENTO DETAILS */}
       {isExecutive && (
         <>
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <StatCard
-              title="Active Students"
-              value={String(studentCount).padStart(2, "0")}
-              note="enrolled & attending"
-              icon={Users}
-              tone="blue"
-            />
-            <StatCard
-              title="Active Batches"
-              value={String(batchCount).padStart(2, "0")}
-              note="active course sections"
-              icon={BookOpen}
-              tone="amber"
-            />
-            <StatCard
-              title="Faculty Members"
-              value={String(teacherCount).padStart(2, "0")}
-              note="active teaching staff"
-              icon={GraduationCap}
-              tone="violet"
-            />
-            <StatCard
-              title={
-                periodInfo.isSingleDay
-                  ? periodInfo.isHistorical
-                    ? `Attendance (${periodInfo.periodLabel})`
-                    : "Today's Attendance"
-                  : `Attendance (${periodInfo.periodLabel})`
-              }
-              value={
-                todayAttendance.total > 0
-                  ? `${todayAttendance.percentage.toFixed(0)}%`
-                  : periodInfo.isSingleDay && periodInfo.isHistorical
-                  ? "0%"
-                  : "100%"
-              }
-              note={`${todayAttendance.present} present (${todayAttendance.total} total)`}
-              icon={ClipboardCheck}
-              tone="green"
-            />
-          </section>
-
-          <div className="bg-gradient-to-br from-[#102f50] to-[#1c4b77] text-white rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                Institute Command Shortcuts
-              </span>
-              <h3 className="text-lg font-bold font-['Manrope'] mt-0.5">
-                Institute Management Shortcuts
-              </h3>
-              <p className="text-xs text-slate-200 leading-relaxed mt-1">
-                Admit students, organize batches, mark daily roll call, broadcast notices, or open the Finance Executive Desk.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-xs shrink-0">
-              <Link to="/students">
-                <button className="w-full px-3 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                  <Plus size={14} /> Admit Student
-                </button>
-              </Link>
-              <Link to="/batches">
-                <button className="w-full px-3 py-2.5 bg-amber-400 hover:bg-amber-500 text-[#102f50] rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                  <BookOpen size={14} /> Batches
-                </button>
-              </Link>
-              <Link to="/attendance">
-                <button className="w-full px-3 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                  <ClipboardCheck size={14} /> Roll Call
-                </button>
-              </Link>
-              <Link to="/announcements">
-                <button className="w-full px-3 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                  <MessageSquare size={14} /> Broadcast
-                </button>
-              </Link>
-              <Link to="/finance" className="col-span-2 sm:col-span-1">
-                <button className="w-full px-3 py-2.5 bg-emerald-500/90 hover:bg-emerald-500 text-white rounded-xl font-bold flex items-center justify-center gap-1.5 transition">
-                  <TrendingUp size={14} /> Finance Desk
-                </button>
-              </Link>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Attendance Defaulters */}
             <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
               <div>

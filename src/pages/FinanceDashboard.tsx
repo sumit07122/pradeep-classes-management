@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   Receipt,
   Briefcase,
-  RefreshCw,
   ArrowUpRight,
   ArrowDownRight,
   PlusCircle,
@@ -496,84 +495,19 @@ export const FinanceDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Standardized Page Header */}
-      <div className="welcome-row">
-        <div>
-          <div className="eyebrow">FINANCE &amp; ACCOUNTS EXECUTIVE DESK</div>
-          <h1>Institute Finance &amp; Business Analytics</h1>
-          <p>
-            Real-time tuition collections, daily cash counter reconciliation, expense audits, and faculty payroll oversight.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={loadData}
-            disabled={isLoading}
-            className="w-full sm:w-auto justify-center"
-            icon={<RefreshCw size={14} className={isLoading ? "animate-spin" : ""} />}
-          >
-            Refresh
-          </Button>
-
+      {/* Organized Period Filter Bar */}
+      <div className="bg-white rounded-2xl border border-slate-100 px-3 sm:px-4 py-2.5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             variant="outline"
             size="sm"
             onClick={handleExportStatement}
             disabled={!summary}
-            className="w-full sm:w-auto justify-center"
-            icon={<Download size={14} />}
+            className="text-xs mr-1"
+            icon={<Download size={13} />}
           >
             Export P&amp;L
           </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsHistoricalModalOpen(true)}
-            icon={<History size={14} className="text-amber-600" />}
-            className="w-full sm:w-auto justify-center border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100"
-          >
-            Past Fee
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsIncomeModalOpen(true)}
-            icon={<PlusCircle size={14} className="text-emerald-600" />}
-            className="w-full sm:w-auto justify-center border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100"
-          >
-            Add Income
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsExpenseModalOpen(true)}
-            icon={<PlusCircle size={14} className="text-rose-600" />}
-            className="w-full sm:w-auto justify-center border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100"
-          >
-            Add Expense
-          </Button>
-
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setIsCreateInvoiceOpen(true)}
-            className="w-full sm:w-auto justify-center"
-            icon={<IndianRupee size={14} />}
-          >
-            Issue Invoice
-          </Button>
-        </div>
-      </div>
-
-      {/* Organized Period Filter Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 px-3 sm:px-4 py-3 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
             Period:
           </span>
