@@ -161,7 +161,7 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-sm animate-fadeIn">
+    <div className="fixed inset-0 !mt-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-sm animate-fadeIn">
       <div className="absolute inset-y-0 right-0 max-w-full flex pl-10">
         <div className="w-screen max-w-xl bg-white shadow-2xl flex flex-col">
           {/* Header */}

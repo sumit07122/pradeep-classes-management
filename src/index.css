@@ -1407,3 +1407,9 @@ button {
     font-size: 18px;
   }
 }
+
+/* Prevent Tailwind space-y-* parent margin from shifting fixed full-screen overlays downward */
+.fixed.inset-0 {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
