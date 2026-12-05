@@ -312,6 +312,73 @@ export const Students: React.FC = () => {
     exportStudentsToCSV(filteredStudents);
   };
 
+  const handlePrintCredentialsRoster = () => {
+    const win = window.open("", "_blank", "width=960,height=720");
+    if (!win) {
+      setNotice({ message: "Please allow popups to generate the printable Credentials PDF.", type: "error" });
+      return;
+    }
+    const esc = (v?: string | null) =>
+      String(v || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const grouped: Record<string, Student[]> = {};
+    [...allStudents]
+      .sort((a, b) => (a.admission_no || "").localeCompare(b.admission_no || ""))
+      .forEach((s) => {
+        const key = s.batch_name || "Unassigned Batch";
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(s);
+      });
+
+    const sections = Object.entries(grouped)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(
+        ([batch, list]) => `
+        <div class="batch-block">
+          <h3>${esc(batch)} (${list.length} Students)</h3>
+          <table>
+            <thead>
+              <tr><th>#</th><th>Admission ID</th><th>Student Name</th><th>Class</th><th>Default Password</th><th>Mobile</th></tr>
+            </thead>
+            <tbody>
+              ${list
+                .map(
+                  (s, i) =>
+                    `<tr><td>${i + 1}</td><td class="mono">${esc(s.admission_no)}</td><td><b>${esc(s.full_name)}</b></td><td>${esc(s.class_name || "—")}</td><td class="mono">PRADEEPCLASSES</td><td class="mono">${esc(s.phone || s.parent_phone || "—")}</td></tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>`
+      )
+      .join("");
+
+    win.document.write(`<!doctype html><html><head><title>Pradeep Classes — Student Credentials Roster</title>
+      <style>
+        body{font-family:system-ui,-apple-system,sans-serif;color:#1e293b;padding:24px;font-size:12px}
+        h1{margin:0;color:#102f50;font-size:20px} .sub{color:#64748b;margin:4px 0 18px}
+        .batch-block{margin-bottom:24px;page-break-inside:avoid}
+        h3{background:#102f50;color:#fff;padding:8px 12px;border-radius:6px 6px 0 0;margin:0;font-size:13px}
+        table{width:100%;border-collapse:collapse;border:1px solid #cbd5e1}
+        th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:left}
+        th{background:#f8fafc;font-size:11px;text-transform:uppercase;color:#475569}
+        .mono{font-family:ui-monospace,monospace}
+        @media print{.no-print{display:none}}
+      </style></head><body>
+      <div class="no-print" style="margin-bottom:16px;text-align:right">
+        <button onclick="window.print()" style="background:#102f50;color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:700">Print / Save as PDF</button>
+      </div>
+      <h1>Pradeep Classes — Official Student Portal Credentials Roster</h1>
+      <div class="sub">Total Students: ${allStudents.length} · Portal: ${esc(window.location.origin)}/login · Generated: ${new Date().toLocaleDateString("en-IN")}</div>
+      ${sections}
+      </body></html>`);
+    win.document.close();
+  };
+
   const toggleBatchCollapse = (batchName: string) => {
     setCollapsedBatches((prev) => ({ ...prev, [batchName]: !prev[batchName] }));
   };
@@ -452,17 +519,13 @@ export const Students: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href="/student_credentials_batch_roster.pdf"
-            download="Pradeep_Classes_Student_Credentials_Batch_Roster.pdf"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-xs"
-            title="Download printable batch-wise student login credentials PDF"
+          <Button
+            variant="outline"
+            onClick={handlePrintCredentialsRoster}
+            icon={<FileText size={15} className="text-[#16466f]" />}
           >
-            <FileText size={15} className="text-[#16466f]" />
-            <span>Credentials PDF ({allStudents.length} Students)</span>
-          </a>
+            Credentials PDF ({allStudents.length} Students)
+          </Button>
           <Button
             variant="secondary"
             onClick={handleExport}

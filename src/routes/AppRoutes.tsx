@@ -1,35 +1,64 @@
-import React from "react";
+import React, { Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { AppShell } from "../components/layout/AppShell";
-import { Login } from "../pages/Login";
-import { Unauthorized } from "../pages/Unauthorized";
-import { ConfigError } from "../pages/ConfigError";
+import { LoadingSpinner } from "../components/common/LoadingSpinner";
 
-// Pages
-import { Dashboard } from "../pages/Dashboard";
-import { Students } from "../pages/Students";
-import { Teachers } from "../pages/Teachers";
-import { Batches } from "../pages/Batches";
-import { Attendance } from "../pages/Attendance";
-import { Fees } from "../pages/Fees";
-import { Academics } from "../pages/Academics";
-import { Timetable } from "../pages/Timetable";
-import { HomeworkMaterials } from "../pages/HomeworkMaterials";
-import { Announcements } from "../pages/Announcements";
-import { Reports } from "../pages/Reports";
-import { Settings } from "../pages/Settings";
-import { Portal } from "../pages/Portal";
-import { FinanceDashboard } from "../pages/FinanceDashboard";
-import { Expenses } from "../pages/Expenses";
-import { TeacherPayroll } from "../pages/TeacherPayroll";
-import { ClassDiary } from "../pages/ClassDiary";
-import { PlatformAdmin } from "../pages/PlatformAdmin";
-import { DataMigration } from "../pages/DataMigration";
+const lazyPage = <T extends Record<string, any>>(
+  loader: () => Promise<T>,
+  exportName: keyof T
+) =>
+  React.lazy(() =>
+    loader().then((mod) => ({ default: mod[exportName] as React.ComponentType<any> }))
+  );
+
+// Public Website & Auth Pages (Code-split)
+const PublicHome = lazyPage(() => import("../pages/PublicHome"), "PublicHome");
+const Login = lazyPage(() => import("../pages/Login"), "Login");
+const Unauthorized = lazyPage(() => import("../pages/Unauthorized"), "Unauthorized");
+const ConfigError = lazyPage(() => import("../pages/ConfigError"), "ConfigError");
+const NotFound = lazyPage(() => import("../pages/NotFound"), "NotFound");
+
+// Protected ERP Pages (Code-split per route for fast initial load)
+const Dashboard = lazyPage(() => import("../pages/Dashboard"), "Dashboard");
+const Students = lazyPage(() => import("../pages/Students"), "Students");
+const Enquiries = lazyPage(() => import("../pages/Enquiries"), "Enquiries");
+const Teachers = lazyPage(() => import("../pages/Teachers"), "Teachers");
+const Batches = lazyPage(() => import("../pages/Batches"), "Batches");
+const Attendance = lazyPage(() => import("../pages/Attendance"), "Attendance");
+const Fees = lazyPage(() => import("../pages/Fees"), "Fees");
+const Academics = lazyPage(() => import("../pages/Academics"), "Academics");
+const Timetable = lazyPage(() => import("../pages/Timetable"), "Timetable");
+const HomeworkMaterials = lazyPage(() => import("../pages/HomeworkMaterials"), "HomeworkMaterials");
+const Announcements = lazyPage(() => import("../pages/Announcements"), "Announcements");
+const Reports = lazyPage(() => import("../pages/Reports"), "Reports");
+const Settings = lazyPage(() => import("../pages/Settings"), "Settings");
+const Portal = lazyPage(() => import("../pages/Portal"), "Portal");
+const FinanceDashboard = lazyPage(() => import("../pages/FinanceDashboard"), "FinanceDashboard");
+const Expenses = lazyPage(() => import("../pages/Expenses"), "Expenses");
+const TeacherPayroll = lazyPage(() => import("../pages/TeacherPayroll"), "TeacherPayroll");
+const ClassDiary = lazyPage(() => import("../pages/ClassDiary"), "ClassDiary");
+const PlatformAdmin = lazyPage(() => import("../pages/PlatformAdmin"), "PlatformAdmin");
+const DataMigration = lazyPage(() => import("../pages/DataMigration"), "DataMigration");
+
+const RouteFallback: React.FC = () => (
+  <div className="min-h-[60vh] flex items-center justify-center p-6">
+    <LoadingSpinner label="Loading module..." size="lg" />
+  </div>
+);
 
 export const AppRoutes: React.FC = () => {
-  const { role, user, signOut, setDevRole } = useAuth();
+  const { isAuthenticated, role, user, signOut, setDevRole } = useAuth();
+
+  const workspacePath =
+    role === "student"
+      ? "/portal"
+      : role === "accountant"
+      ? "/finance"
+      : role === "super_admin"
+      ? "/platform"
+      : "/dashboard";
 
   const wrapWithShell = (title: string, component: React.ReactNode) => (
     <AppShell
@@ -39,234 +68,248 @@ export const AppRoutes: React.FC = () => {
       onSignOut={signOut}
       onDevRoleChange={setDevRole}
     >
-      {component}
+      <Suspense fallback={<RouteFallback />}>{component}</Suspense>
     </AppShell>
   );
 
   return (
-    <Routes>
-      {/* Public and Utility routes */}
-      <Route path="/login" element={<Login />} />
-      <Route path="/unauthorized" element={<Unauthorized />} />
-      <Route path="/config-error" element={<ConfigError />} />
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-[#f5f7fb]">
+          <LoadingSpinner label="Loading Pradeep Classes..." size="lg" />
+        </div>
+      }
+    >
+      <Routes>
+        {/* Public SEO Website Routes */}
+        <Route
+          path="/"
+          element={
+            isAuthenticated ? (
+              <Navigate to={workspacePath} replace />
+            ) : (
+              <PublicHome initialSection="home" />
+            )
+          }
+        />
+        <Route path="/home" element={<PublicHome initialSection="home" />} />
+        <Route path="/courses" element={<PublicHome initialSection="courses" />} />
+        <Route path="/contact" element={<PublicHome initialSection="contact" />} />
 
-      {/* Super Admin Platform Console */}
-      <Route
-        path="/platform"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin"]}>
-            {wrapWithShell("Platform Master Console", <PlatformAdmin />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Auth & Utility Routes */}
+        <Route path="/login" element={<Login />} />
+        <Route path="/unauthorized" element={<Unauthorized />} />
+        <Route path="/config-error" element={<ConfigError />} />
 
-      {/* Overview / Dashboard */}
-      <Route
-        path="/dashboard"
-        element={
-          role === "student" ? (
-            <Navigate to="/portal" replace />
-          ) : role === "accountant" ? (
-            <Navigate to="/finance" replace />
-          ) : (
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
-              {wrapWithShell("Overview", <Dashboard />)}
+        {/* Super Admin Platform Console */}
+        <Route
+          path="/platform"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin"]}>
+              {wrapWithShell("Platform Master Console", <PlatformAdmin />)}
             </ProtectedRoute>
-          )
-        }
-      />
+          }
+        />
 
-      {/* Students Directory */}
-      <Route
-        path="/students"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
-            {wrapWithShell("Students", <Students />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Overview / Dashboard */}
+        <Route
+          path="/dashboard"
+          element={
+            role === "student" ? (
+              <Navigate to="/portal" replace />
+            ) : role === "accountant" ? (
+              <Navigate to="/finance" replace />
+            ) : (
+              <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
+                {wrapWithShell("Overview", <Dashboard />)}
+              </ProtectedRoute>
+            )
+          }
+        />
 
-      {/* Teachers Directory */}
-      <Route
-        path="/teachers"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
-            {wrapWithShell("Teachers", <Teachers />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Students Directory */}
+        <Route
+          path="/students"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+              {wrapWithShell("Students", <Students />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Batches Management */}
-      <Route
-        path="/batches"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
-            {wrapWithShell("Batches", <Batches />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Public Admission Enquiries CRM */}
+        <Route
+          path="/enquiries"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+              {wrapWithShell("Admission Enquiries", <Enquiries />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Attendance Roll Call */}
-      <Route
-        path="/attendance"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
-            {wrapWithShell("Attendance", <Attendance />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Teachers Directory */}
+        <Route
+          path="/teachers"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+              {wrapWithShell("Teachers", <Teachers />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Fee Records & Payment Ledger */}
-      <Route
-        path="/fees"
-        element={
-          <ProtectedRoute allowedRoles={["accountant"]}>
-            {wrapWithShell("Fee Management", <Fees />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Batches Management */}
+        <Route
+          path="/batches"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
+              {wrapWithShell("Batches", <Batches />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Finance & Business Analytics */}
-      <Route
-        path="/finance"
-        element={
-          <ProtectedRoute allowedRoles={["accountant"]}>
-            {wrapWithShell("Finance & Analytics", <FinanceDashboard />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Attendance Roll Call */}
+        <Route
+          path="/attendance"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
+              {wrapWithShell("Attendance", <Attendance />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Expense Ledger */}
-      <Route
-        path="/finance/expenses"
-        element={
-          <ProtectedRoute allowedRoles={["accountant"]}>
-            {wrapWithShell("Expense Ledger", <Expenses />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Fee Records & Payment Ledger */}
+        <Route
+          path="/fees"
+          element={
+            <ProtectedRoute allowedRoles={["accountant"]}>
+              {wrapWithShell("Fee Management", <Fees />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Teacher Payroll */}
-      <Route
-        path="/finance/payroll"
-        element={
-          <ProtectedRoute allowedRoles={["accountant"]}>
-            {wrapWithShell("Teacher Payroll", <TeacherPayroll />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Finance & Business Analytics */}
+        <Route
+          path="/finance"
+          element={
+            <ProtectedRoute allowedRoles={["accountant"]}>
+              {wrapWithShell("Finance & Analytics", <FinanceDashboard />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Academics & Exams */}
-      <Route
-        path="/academics"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
-            {wrapWithShell("Exams & Marks", <Academics />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Expense Ledger */}
+        <Route
+          path="/finance/expenses"
+          element={
+            <ProtectedRoute allowedRoles={["accountant"]}>
+              {wrapWithShell("Expense Ledger", <Expenses />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Class Diary & Lesson Tracking (Phase 2) */}
-      <Route
-        path="/diary"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
-            {wrapWithShell("Class Diary & Syllabus", <ClassDiary />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Teacher Payroll */}
+        <Route
+          path="/finance/payroll"
+          element={
+            <ProtectedRoute allowedRoles={["accountant"]}>
+              {wrapWithShell("Teacher Payroll", <TeacherPayroll />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Timetable */}
-      <Route
-        path="/timetable"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
-            {wrapWithShell("Timetable", <Timetable />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Academics & Exams */}
+        <Route
+          path="/academics"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
+              {wrapWithShell("Exams & Marks", <Academics />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Study Materials & Homework */}
-      <Route
-        path="/materials"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
-            {wrapWithShell("Study Materials", <HomeworkMaterials />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Class Diary & Lesson Tracking */}
+        <Route
+          path="/diary"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+              {wrapWithShell("Class Diary & Syllabus", <ClassDiary />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Announcements & WhatsApp Queue */}
-      <Route
-        path="/announcements"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
-            {wrapWithShell("Announcements", <Announcements />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Timetable */}
+        <Route
+          path="/timetable"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+              {wrapWithShell("Timetable", <Timetable />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Reports & Data Export */}
-      <Route
-        path="/reports"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
-            {wrapWithShell("Reports & Export", <Reports />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Study Materials & Homework */}
+        <Route
+          path="/materials"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+              {wrapWithShell("Study Materials", <HomeworkMaterials />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Data Migration Center (Platform Developer Only) */}
-      <Route
-        path="/migration"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin"]}>
-            {wrapWithShell("Data Migration Center", <DataMigration />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Announcements & WhatsApp Queue */}
+        <Route
+          path="/announcements"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+              {wrapWithShell("Announcements", <Announcements />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Settings & Profile (Accessible by all roles) */}
-      <Route
-        path="/settings"
-        element={
-          <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant", "teacher", "student"]}>
-            {wrapWithShell("Settings & Profile", <Settings />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Reports & Data Export */}
+        <Route
+          path="/reports"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+              {wrapWithShell("Reports & Export", <Reports />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Student Academic Portal */}
-      <Route
-        path="/portal"
-        element={
-          <ProtectedRoute allowedRoles={["student", "super_admin", "owner", "admin"]}>
-            {wrapWithShell("Student Portal", <Portal />)}
-          </ProtectedRoute>
-        }
-      />
+        {/* Data Migration Center (Platform Developer Only) */}
+        <Route
+          path="/migration"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin"]}>
+              {wrapWithShell("Data Migration Center", <DataMigration />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Root redirect depending on active role */}
-      <Route
-        path="/"
-        element={
-          <Navigate
-            to={
-              role === "student"
-                ? "/portal"
-                : role === "accountant"
-                ? "/finance"
-                : role === "super_admin"
-                ? "/platform"
-                : "/dashboard"
-            }
-            replace
-          />
-        }
-      />
+        {/* Settings & Profile (Accessible by all roles) */}
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant", "teacher", "student"]}>
+              {wrapWithShell("Settings & Profile", <Settings />)}
+            </ProtectedRoute>
+          }
+        />
 
-      {/* Wildcard fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        {/* Student Academic Portal */}
+        <Route
+          path="/portal"
+          element={
+            <ProtectedRoute allowedRoles={["student", "super_admin", "owner", "admin"]}>
+              {wrapWithShell("Student Portal", <Portal />)}
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Friendly 404 Not Found Page */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
   );
 };

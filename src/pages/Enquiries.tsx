@@ -1,0 +1,288 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Phone,
+  MessageSquare,
+  RefreshCw,
+  Search,
+  Trash2,
+  UserPlus,
+  Clock,
+} from "lucide-react";
+import { AlertNotice, Badge, Button, LoadingSpinner } from "../components/common";
+import {
+  enquiryService,
+  type AdmissionEnquiry,
+  type EnquiryStatus,
+} from "../services/enquiryService";
+
+const STATUS_BADGE: Record<EnquiryStatus, "info" | "warning" | "amber" | "success" | "neutral"> = {
+  new: "info",
+  contacted: "warning",
+  demo_scheduled: "amber",
+  enrolled: "success",
+  closed: "neutral",
+};
+
+export const Enquiries: React.FC = () => {
+  const [enquiries, setEnquiries] = useState<AdmissionEnquiry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"all" | EnquiryStatus>("all");
+  const [search, setSearch] = useState("");
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const loadData = async () => {
+    setLoading(true);
+    setError(null);
+    const res = await enquiryService.listEnquiries();
+    if (res.error) setError(res.error);
+    setEnquiries(res.data || []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return enquiries.filter((item) => {
+      if (statusFilter !== "all" && item.status !== statusFilter) return false;
+      if (!q) return true;
+      return [
+        item.student_name,
+        item.parent_name || "",
+        item.phone,
+        item.class_level || "",
+        item.preferred_batch || "",
+        item.message || "",
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [enquiries, statusFilter, search]);
+
+  const counts = useMemo(() => {
+    const c = { all: enquiries.length, new: 0, contacted: 0, demo_scheduled: 0, enrolled: 0 };
+    enquiries.forEach((e) => {
+      if (e.status === "new") c.new++;
+      else if (e.status === "contacted") c.contacted++;
+      else if (e.status === "demo_scheduled") c.demo_scheduled++;
+      else if (e.status === "enrolled") c.enrolled++;
+    });
+    return c;
+  }, [enquiries]);
+
+  const handleStatusChange = async (id: string, status: EnquiryStatus) => {
+    setUpdatingId(id);
+    const res = await enquiryService.updateEnquiry(id, { status });
+    setUpdatingId(null);
+    if (!res.success) {
+      setError(res.error || "Failed to update status.");
+      return;
+    }
+    setEnquiries((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
+    setNotice("Enquiry status updated.");
+  };
+
+  const handleDelete = async (id: string, name: string) => {
+    if (!window.confirm(`Delete enquiry for ${name}?`)) return;
+    const res = await enquiryService.deleteEnquiry(id);
+    if (!res.success) {
+      setError(res.error || "Failed to delete enquiry.");
+      return;
+    }
+    setEnquiries((prev) => prev.filter((e) => e.id !== id));
+    setNotice(`Deleted enquiry from ${name}.`);
+  };
+
+  if (loading) {
+    return <LoadingSpinner label="Loading website admission enquiries..." size="lg" />;
+  }
+
+  return (
+    <div className="space-y-6 w-full max-w-7xl">
+      <div className="welcome-row">
+        <div>
+          <div className="eyebrow">WEBSITE ADMISSIONS DESK</div>
+          <h1>Admission Enquiries &amp; Demo Leads</h1>
+          <p>
+            Prospective students and parents who submitted demo or batch enquiries from the public website.
+          </p>
+        </div>
+
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={loadData}
+          icon={<RefreshCw size={14} />}
+        >
+          Refresh Leads
+        </Button>
+      </div>
+
+      {error && <AlertNotice type="error" message={error} onDismiss={() => setError(null)} />}
+      {notice && <AlertNotice type="success" message={notice} onDismiss={() => setNotice(null)} />}
+
+      {/* Filter Bar */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+          {(
+            [
+              { id: "all", label: `All (${counts.all})` },
+              { id: "new", label: `New (${counts.new})` },
+              { id: "contacted", label: `Contacted (${counts.contacted})` },
+              { id: "demo_scheduled", label: `Demo Scheduled (${counts.demo_scheduled})` },
+              { id: "enrolled", label: `Enrolled (${counts.enrolled})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusFilter(tab.id)}
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                statusFilter === tab.id
+                  ? "bg-[#102f50] text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full lg:w-72">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search student, parent, phone..."
+            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#16466f]"
+          />
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        {filtered.length === 0 ? (
+          <div className="py-16 text-center space-y-2 text-xs text-slate-500">
+            <UserPlus size={28} className="mx-auto text-slate-300" />
+            <div className="font-bold text-slate-700 text-sm">No Enquiries Yet</div>
+            <p>Leads submitted on the public homepage (`/`, `/courses`, `/contact`) appear here automatically.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
+                <tr>
+                  <th className="py-3 px-3">Date</th>
+                  <th className="py-3 px-3">Student &amp; Parent</th>
+                  <th className="py-3 px-3">Phone / WhatsApp</th>
+                  <th className="py-3 px-3">Class &amp; Batch</th>
+                  <th className="py-3 px-3">Notes</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtered.map((item) => {
+                  const digits = item.phone.replace(/[^0-9]/g, "");
+                  const waPhone = digits.length === 10 ? `91${digits}` : digits;
+                  return (
+                    <tr key={item.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-3 whitespace-nowrap text-slate-500 font-mono text-[11px]">
+                        <div className="flex items-center gap-1">
+                          <Clock size={12} className="text-slate-400" />
+                          {new Date(item.created_at).toLocaleDateString("en-IN", {
+                            day: "2-digit",
+                            month: "short",
+                          })}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="font-bold text-slate-900">{item.student_name}</div>
+                        {item.parent_name && (
+                          <div className="text-[11px] text-slate-500">
+                            Guardian: {item.parent_name}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap font-mono font-semibold text-slate-700">
+                        {item.phone}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className="font-semibold text-slate-800">
+                          {item.class_level || "General"}
+                        </span>
+                        {item.preferred_batch && (
+                          <div className="text-[11px] text-[#16466f]">{item.preferred_batch}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-slate-600 max-w-[200px] truncate" title={item.message || ""}>
+                        {item.message || "—"}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="flex items-center gap-2">
+                          <Badge variant={STATUS_BADGE[item.status]} size="sm">
+                            {item.status.replace("_", " ")}
+                          </Badge>
+                          <select
+                            value={item.status}
+                            disabled={updatingId === item.id}
+                            onChange={(e) =>
+                              handleStatusChange(item.id, e.target.value as EnquiryStatus)
+                            }
+                            className="text-[11px] rounded border border-slate-200 bg-white px-1.5 py-1 text-slate-700"
+                          >
+                            <option value="new">New</option>
+                            <option value="contacted">Contacted</option>
+                            <option value="demo_scheduled">Demo Scheduled</option>
+                            <option value="enrolled">Enrolled</option>
+                            <option value="closed">Closed</option>
+                          </select>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <a
+                            href={`tel:${digits}`}
+                            className="p-1.5 rounded-md border border-slate-200 text-[#16466f] hover:bg-slate-100"
+                            title="Call parent"
+                          >
+                            <Phone size={13} />
+                          </a>
+                          <a
+                            href={`https://wa.me/${waPhone}?text=${encodeURIComponent(
+                              `Namaste ${item.parent_name || ""}, thank you for your enquiry at Pradeep Classes Mathura for ${item.student_name}.`
+                            )}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 rounded-md border border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                            title="Message on WhatsApp"
+                          >
+                            <MessageSquare size={13} />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(item.id, item.student_name)}
+                            className="p-1.5 rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            title="Delete enquiry"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

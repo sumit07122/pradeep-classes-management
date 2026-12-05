@@ -2,14 +2,68 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#102f50" />
-    <meta name="description" content="Pradeep Classes — Premier Coaching Institute Management System" />
-    
-    <!-- Private Management Portal Directives (Strictly Prevent Search Engine Indexing) -->
-    <meta name="robots" content="noindex, nofollow" />
-    <meta name="googlebot" content="noindex, nofollow" />
-    <link rel="canonical" href="https://app.pradeepclasses.in" />
+
+    <title>Pradeep Classes Mathura — Coaching for KG–10th, Board Exams &amp; Entrance</title>
+    <meta
+      name="description"
+      content="Pradeep Classes in Narsi Vihar, Sonkh Road, Mathura offers focused coaching for Classes KG–10th, Board Exams, and Navodaya / Sainik / Entrance tests with live parent WhatsApp updates."
+    />
+    <meta
+      name="keywords"
+      content="Pradeep Classes, coaching in Mathura, Sonkh Road tuition, Navodaya entrance coaching, Sainik school preparation, Class 9th 10th board coaching Mathura"
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://app.pradeepclasses.in/" />
+
+    <!-- Open Graph / WhatsApp / Social Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Pradeep Classes" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:url" content="https://app.pradeepclasses.in/" />
+    <meta property="og:title" content="Pradeep Classes Mathura — KG–10th Foundation &amp; Entrance Coaching" />
+    <meta
+      property="og:description"
+      content="Focused batch coaching in Mathura with regular tests, class diary tracking, transparent fees, and instant WhatsApp attendance &amp; exam updates."
+    />
+    <meta property="og:image" content="https://app.pradeepclasses.in/og-cover.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Pradeep Classes Mathura — Coaching for KG–10th &amp; Entrance Exams" />
+    <meta
+      name="twitter:description"
+      content="Trusted Mathura coaching center in Narsi Vihar, Sonkh Road. Book a free demo class or sign in to the student &amp; parent portal."
+    />
+    <meta name="twitter:image" content="https://app.pradeepclasses.in/og-cover.png" />
+
+    <!-- Structured Data (EducationalOrganization / LocalBusiness) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "EducationalOrganization",
+        "name": "Pradeep Classes",
+        "description": "Excellence in Coaching for entrance exams and Board Preparations in Mathura.",
+        "url": "https://app.pradeepclasses.in/",
+        "logo": "https://app.pradeepclasses.in/logo.png",
+        "image": "https://app.pradeepclasses.in/og-cover.png",
+        "telephone": "+91-81261-80408",
+        "email": "pradeepclasses.in@gmail.com",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Narsi Vihar, Transport Nagar, Sonkh Road",
+          "addressLocality": "Mathura",
+          "addressRegion": "Uttar Pradesh",
+          "postalCode": "281001",
+          "addressCountry": "IN"
+        },
+        "areaServed": "Mathura",
+        "openingHours": "Mo-Sa 08:00-20:00"
+      }
+    </script>
 
     <!-- Favicon & PWA Icons -->
     <link rel="icon" type="image/png" href="/pwa-192x192.png" />
@@ -17,21 +71,23 @@
     <link rel="apple-touch-icon" href="/pwa-192x192.png" />
     <link rel="manifest" href="/manifest.json" />
 
+    <!-- Preconnect to Supabase API & Google Fonts -->
+    <link rel="preconnect" href="https://gajibrwnccddnrbnhwmh.supabase.co" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
     <!-- Early PWA Install Prompt Capture -->
     <script>
       window.__deferredPWAInstallPrompt = null;
-      window.addEventListener('beforeinstallprompt', function(e) {
+      window.addEventListener("beforeinstallprompt", function (e) {
         e.preventDefault();
         window.__deferredPWAInstallPrompt = e;
       });
     </script>
-
-    <!-- Google Fonts Preconnect and Primary Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
-
-    <title>Pradeep Classes</title>
   </head>
   <body class="bg-[#f5f7fb] text-slate-800 antialiased font-sans selection:bg-[#102f50] selection:text-white">
     <div id="root"></div>

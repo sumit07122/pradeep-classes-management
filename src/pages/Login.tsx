@@ -5,6 +5,7 @@ import { Input, Button, AlertNotice, Modal } from "../components/common";
 import { User, Lock, ShieldCheck, GraduationCap, Receipt, Eye, EyeOff, Info, Phone, Building2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { AnimatedLoginMascot } from "../components/auth/AnimatedLoginMascot";
+import { SeoHead } from "../components/common/SeoHead";
 
 export const Login: React.FC = () => {
   const [activeRoleTab, setActiveRoleTab] = useState<"student" | "teacher" | "finance" | "management">("student");
@@ -116,12 +117,19 @@ export const Login: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col justify-center items-center bg-[#f0f4f9] px-4 py-12">
+      <SeoHead
+        title="Portal Login | Pradeep Classes"
+        description="Sign in to Pradeep Classes Management Portal for students, faculty, finance, and administration."
+        robots="noindex, nofollow"
+      />
       <div className="w-full max-w-md">
         {/* Brand Header */}
         <div className="text-center mb-4">
           <img
-            src="/logo.png"
+            src="/logo.webp"
             alt="Pradeep Classes"
+            width={64}
+            height={64}
             className="w-16 h-16 object-contain mx-auto mb-2 bg-white rounded-2xl p-1 shadow-md border border-slate-200"
           />
           <h1 className="text-2xl font-extrabold text-[#102f50] font-['Manrope'] tracking-tight">

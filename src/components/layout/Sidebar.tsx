@@ -19,6 +19,7 @@ import {
   X,
   LogOut,
   ShieldCheck,
+  UserPlus,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UserRole } from "../../types";
@@ -58,6 +59,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "Students",
     path: "/students",
     icon: Users,
+    roles: ["super_admin", "owner", "admin"],
+  },
+  {
+    label: "Admission Enquiries",
+    path: "/enquiries",
+    icon: UserPlus,
     roles: ["super_admin", "owner", "admin"],
   },
   {
@@ -186,8 +193,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="brand hover:opacity-95 transition cursor-pointer flex-1"
           >
             <img
-              src="/logo.png"
+              src="/logo.webp"
               alt="Pradeep Classes"
+              width={36}
+              height={36}
               className="w-9 h-9 object-contain rounded-xl bg-white p-0.5 shadow-sm border border-slate-200 shrink-0"
             />
             <div className="overflow-hidden">

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
+import { SeoHead } from "../common/SeoHead";
 import type { UserRole } from "../../types";
 
 export interface AppShellProps {
@@ -46,6 +47,11 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   return (
     <div className="app-shell w-full max-w-full overflow-x-hidden min-h-screen relative">
+      <SeoHead
+        title={`${pageTitle} | Pradeep Classes`}
+        description="Pradeep Classes Private Management Workspace"
+        robots="noindex, nofollow"
+      />
       {/* Sidebar */}
       <Sidebar
         isOpen={mobileNavOpen}

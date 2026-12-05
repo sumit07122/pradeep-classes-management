@@ -1,4 +1,29 @@
-# Pradeep Classes Internal Management Portal
-# Private system - search indexing strictly disallowed
+# Pradeep Classes — Robots Exclusion Rules
+# Allow indexing public coaching website & program pages; keep private ERP portals unindexed.
 User-agent: *
-Disallow: /
+Allow: /
+Allow: /courses
+Allow: /contact
+
+Disallow: /login
+Disallow: /unauthorized
+Disallow: /config-error
+Disallow: /dashboard
+Disallow: /students
+Disallow: /teachers
+Disallow: /batches
+Disallow: /attendance
+Disallow: /fees
+Disallow: /academics
+Disallow: /timetable
+Disallow: /materials
+Disallow: /announcements
+Disallow: /reports
+Disallow: /settings
+Disallow: /portal
+Disallow: /finance
+Disallow: /diary
+Disallow: /platform
+Disallow: /migration
+
+Sitemap: https://app.pradeepclasses.in/sitemap.xml

@@ -380,8 +380,10 @@ export const Dashboard: React.FC = () => {
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
           <img
-            src="/logo.png"
+            src="/logo.webp"
             alt="Pradeep Classes"
+            width={56}
+            height={56}
             className="w-14 h-14 object-contain rounded-2xl bg-white p-1 border border-slate-200 shadow-sm shrink-0"
           />
           <div>

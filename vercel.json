@@ -19,6 +19,24 @@
       ]
     },
     {
+      "source": "/(sw.js|manifest.json|index.html)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/(logo.webp|logo.png|og-cover.png|favicon.svg|pwa-192x192.png|pwa-512x512.png|pwa-maskable-512x512.png|sitemap.xml|robots.txt)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {

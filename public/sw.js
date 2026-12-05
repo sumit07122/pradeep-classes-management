@@ -7,6 +7,8 @@ const STATIC_SHELL = [
   '/index.html',
   '/manifest.json',
   '/logo.png',
+  '/logo.webp',
+  '/og-cover.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/pwa-maskable-512x512.png',

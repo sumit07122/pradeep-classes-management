@@ -100,8 +100,10 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
             <div className="flex items-start justify-between pb-4 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <img
-                  src="/logo.png"
+                  src="/logo.webp"
                   alt="Pradeep Classes"
+                  width={40}
+                  height={40}
                   className="w-10 h-10 rounded-xl shadow-xs border border-slate-100 object-cover"
                 />
                 <div>
