@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button, Input, Select, Badge, LoadingSpinner, AlertNotice, Modal } from "../components/common";
 import { materialsService } from "../services/materialsService";
+import { sanitizeSafeUrl } from "../utils/sanitize";
 import { batchesService } from "../services/batchesService";
 import { useAuth } from "../hooks/useAuth";
 import type { Homework, StudyMaterial, StudentDoubt } from "../types/materials";
@@ -328,9 +329,9 @@ export const HomeworkMaterials: React.FC = () => {
                     <File size={13} /> {m.file_name || "Document.pdf"}
                   </span>
                   <a
-                    href={m.file_url}
+                    href={sanitizeSafeUrl(m.file_url)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#16466f] hover:underline"
                   >
                     <Download size={13} /> Download

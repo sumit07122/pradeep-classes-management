@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { sanitizePhone, sanitizeText } from "../utils/sanitize";
 
 export type EnquiryStatus = "new" | "contacted" | "demo_scheduled" | "enrolled" | "closed";
 
@@ -71,16 +72,24 @@ export const enquiryService = {
     if (!isSupabaseConfigured || !supabase) {
       return { success: false, error: "Service unavailable offline." };
     }
+    const cleanStudent = sanitizeText(payload.student_name, 120);
+    const cleanPhone = sanitizePhone(payload.phone);
+    if (cleanStudent.length < 2) {
+      return { success: false, error: "Please enter a valid student name." };
+    }
+    if (cleanPhone.replace(/\D/g, "").length < 10) {
+      return { success: false, error: "Please enter a valid 10-digit mobile number." };
+    }
     try {
       const { error } = await supabase.from("admission_enquiries").insert({
         institute_id: "11111111-2222-3333-4444-555555555555",
-        student_name: payload.student_name.trim(),
-        parent_name: payload.parent_name?.trim() || null,
-        phone: payload.phone.trim(),
-        class_level: payload.class_level?.trim() || null,
-        preferred_batch: payload.preferred_batch?.trim() || null,
-        message: payload.message?.trim() || null,
-        source_page: payload.source_page || "/",
+        student_name: cleanStudent,
+        parent_name: sanitizeText(payload.parent_name, 120) || null,
+        phone: cleanPhone,
+        class_level: sanitizeText(payload.class_level, 60) || null,
+        preferred_batch: sanitizeText(payload.preferred_batch, 120) || null,
+        message: sanitizeText(payload.message, 600) || null,
+        source_page: sanitizeText(payload.source_page, 80) || "/",
         status: "new",
       });
       if (error) throw error;

@@ -92,6 +92,8 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
   const [classLevel, setClassLevel] = useState("9th");
   const [preferredBatch, setPreferredBatch] = useState("");
   const [message, setMessage] = useState("");
+  const [honeypot, setHoneypot] = useState("");
+  const [lastSubmittedAt, setLastSubmittedAt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitNotice, setSubmitNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -178,6 +180,21 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
 
   const handleEnquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (honeypot.trim()) {
+      // Silently drop automated bot submissions
+      setSubmitNotice({
+        type: "success",
+        text: "Enquiry received! Our admission desk will call you shortly.",
+      });
+      return;
+    }
+    if (Date.now() - lastSubmittedAt < 30000) {
+      setSubmitNotice({
+        type: "error",
+        text: "Please wait 30 seconds before sending another enquiry.",
+      });
+      return;
+    }
     if (!studentName.trim() || !phone.trim()) {
       setSubmitNotice({
         type: "error",
@@ -211,6 +228,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
       type: "success",
       text: "Enquiry received! Our admission desk will call you shortly to confirm your free demo class.",
     });
+    setLastSubmittedAt(Date.now());
     setStudentName("");
     setParentName("");
     setPhone("");
@@ -583,6 +601,19 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
                   onDismiss={() => setSubmitNotice(null)}
                 />
               )}
+
+              {/* Anti-bot honeypot field (invisible to real users) */}
+              <div className="hidden" aria-hidden="true">
+                <label htmlFor="pc-company-url">Website</label>
+                <input
+                  id="pc-company-url"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>

@@ -1,5 +1,5 @@
 import React, { createContext, useEffect, useState, useMemo, useCallback } from "react";
-import { isSupabaseConfigured, env } from "../lib/env";
+import { isSupabaseConfigured } from "../lib/env";
 import { authService } from "../services/authService";
 import type { UserProfile, UserRole } from "../types";
 
@@ -18,19 +18,9 @@ export interface AuthContextType {
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const DEV_ROLE_STORAGE_KEY = "pradeep_dev_role";
-
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [role, setRole] = useState<UserRole>(() => {
-    if (env.isDev) {
-      const saved = localStorage.getItem(DEV_ROLE_STORAGE_KEY) as UserRole | null;
-      if (saved && ["owner", "admin", "teacher", "student"].includes(saved)) {
-        return saved;
-      }
-    }
-    return "owner";
-  });
+  const [role, setRole] = useState<UserRole>("student");
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -78,24 +68,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsLoading(true);
 
       if (!isSupabaseConfigured) {
-        // Local preview fallback without Supabase
-        if (env.isDev) {
-          const devUser: UserProfile = {
-            id: "dev-mock-admin-id",
-            full_name: "Pradeep Admin (Dev)",
-            email: "admin@pradeepclasses.in",
-            role: role,
-          };
-          setUser(devUser);
-          setIsAuthenticated(true);
-        } else {
-          // Production without Supabase: Unauthenticated and blocked
-          setUser(null);
-          setIsAuthenticated(false);
-          setAuthError(
-            "System configuration error: Supabase environment variables are missing in production."
-          );
-        }
+        // Fail closed when Supabase env vars are missing
+        setUser(null);
+        setIsAuthenticated(false);
+        setAuthError(
+          "System configuration error: Supabase environment variables are missing."
+        );
         setIsLoading(false);
         return;
       }
@@ -173,17 +151,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsLoading(false);
   };
 
-  const setDevRole = (newRole: UserRole) => {
-    // STRICT SECURITY GUARD: Only allowable in development mode
-    if (!env.isDev || !env.enableDevRoleSwitch) {
-      console.warn("Dev role switching is strictly forbidden in production builds.");
-      return;
-    }
-    setRole(newRole);
-    if (user) {
-      setUser({ ...user, role: newRole });
-    }
-    localStorage.setItem(DEV_ROLE_STORAGE_KEY, newRole);
+  const setDevRole = (_newRole: UserRole) => {
+    // Dev role switching permanently disabled across all environments
   };
 
   const clearError = () => setAuthError(null);

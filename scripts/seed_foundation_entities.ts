@@ -91,10 +91,11 @@ async function main() {
     throw new Error("Supabase client is not configured");
   }
 
-  const { error: authError } = await supabase.auth.signInWithPassword({
-    email: "admin@pradeepclasses.in",
-    password: "Pradeep@2026",
-  });
+  const email = process.env.ADMIN_EMAIL || "";
+  const password = process.env.ADMIN_PASSWORD || "";
+  if (!email || !password) throw new Error("Set ADMIN_EMAIL and ADMIN_PASSWORD env vars.");
+
+  const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
   if (authError) {
     throw new Error(`Auth error: ${authError.message}`);
   }

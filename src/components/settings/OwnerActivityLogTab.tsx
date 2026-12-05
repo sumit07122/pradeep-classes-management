@@ -13,6 +13,7 @@ import {
 import { AlertNotice, Badge, Button, LoadingSpinner } from "../common";
 import { backupService } from "../../services/backupService";
 import { supabase } from "../../lib/supabase";
+import { sanitizeCsvCell } from "../../utils/sanitize";
 
 interface AuditLogRow {
   id: string;
@@ -194,7 +195,7 @@ export const OwnerActivityLogTab: React.FC = () => {
   const handleExportCsv = () => {
     if (filteredLogs.length === 0) return;
     const headers = ["Timestamp", "Performed By", "Role", "Action", "Module / Entity", "Summary", "Status"];
-    const escape = (v: string) => `"${String(v || "").replace(/"/g, '""')}"`;
+    const escape = (v: string) => sanitizeCsvCell(v);
     const lines = [headers.join(",")];
 
     filteredLogs.forEach((log) => {

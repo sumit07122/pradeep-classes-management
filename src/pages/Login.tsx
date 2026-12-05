@@ -2,13 +2,12 @@ import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { Input, Button, AlertNotice, Modal } from "../components/common";
-import { User, Lock, ShieldCheck, GraduationCap, Receipt, Eye, EyeOff, Info, Phone, Building2 } from "lucide-react";
+import { User, Lock, ShieldCheck, Eye, EyeOff, Info, Phone, Building2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { AnimatedLoginMascot } from "../components/auth/AnimatedLoginMascot";
 import { SeoHead } from "../components/common/SeoHead";
 
 export const Login: React.FC = () => {
-  const [activeRoleTab, setActiveRoleTab] = useState<"student" | "teacher" | "finance" | "management">("student");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -16,7 +15,25 @@ export const Login: React.FC = () => {
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutUntil, setLockoutUntil] = useState<number>(0);
+  const [lockoutSeconds, setLockoutSeconds] = useState<number>(0);
   const { signIn, authError, clearError } = useAuth();
+
+  React.useEffect(() => {
+    if (!lockoutUntil) {
+      setLockoutSeconds(0);
+      return;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((lockoutUntil - Date.now()) / 1000));
+      setLockoutSeconds(rem);
+      if (rem === 0) setLockoutUntil(0);
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockoutUntil]);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -51,6 +68,7 @@ export const Login: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) return;
+    if (lockoutUntil > Date.now()) return;
 
     setIsSubmitting(true);
     clearError();
@@ -74,13 +92,13 @@ export const Login: React.FC = () => {
       // 2. Client fallback heuristic if RPC did not resolve
       if (!authIdentifier.includes("@")) {
         const lower = authIdentifier.toLowerCase();
-        if (activeRoleTab === "student" || lower.startsWith("pc") || /^[0-9]+$/.test(lower)) {
+        if (lower.startsWith("pc") || /^[0-9]+$/.test(lower)) {
           const digits = lower.replace(/[^0-9]/g, "");
           const padded = digits ? digits.padStart(4, "0") : "0001";
           authIdentifier = `pc-2025-${padded}@student.pradeepclasses.in`;
-        } else if (activeRoleTab === "finance" || ["finance", "accountant", "accounts", "cashier"].includes(lower)) {
+        } else if (["finance", "accountant", "accounts", "cashier"].includes(lower)) {
           authIdentifier = "finance@pradeepclasses.in";
-        } else if (activeRoleTab === "management" || ["admin", "owner", "superadmin", "administrator"].includes(lower)) {
+        } else if (["admin", "owner", "superadmin", "administrator"].includes(lower)) {
           authIdentifier = "admin@pradeepclasses.in";
         } else {
           const cleanName = lower
@@ -96,6 +114,8 @@ export const Login: React.FC = () => {
     setIsSubmitting(false);
 
     if (result.success) {
+      setFailedAttempts(0);
+      setLockoutUntil(0);
       const userRole = (result as any).role || (authIdentifier.toLowerCase().includes("student") ? "student" : (authIdentifier.toLowerCase().includes("finance") ? "accountant" : "admin"));
       let destination = from;
 
@@ -112,6 +132,13 @@ export const Login: React.FC = () => {
       }
 
       navigate(destination, { replace: true });
+    } else {
+      const nextFails = failedAttempts + 1;
+      setFailedAttempts(nextFails);
+      if (nextFails >= 5) {
+        setLockoutUntil(Date.now() + 30000);
+        setFailedAttempts(0);
+      }
     }
   };
 
@@ -153,38 +180,11 @@ export const Login: React.FC = () => {
 
         {/* Card */}
         <div className="bg-white rounded-2xl p-8 border border-slate-200/80 shadow-xl shadow-slate-200/50 relative z-20">
-          <div className="mb-4">
+          <div className="mb-5">
             <h2 className="text-lg font-bold text-slate-800">Sign in to your account</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Select your role and enter credentials to access your portal.
+              Enter your username, admission ID, or email and password.
             </p>
-          </div>
-
-          {/* Role Segmented Tabs */}
-          <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-xl mb-5 text-[11px] font-bold">
-            {[
-              { id: "student", label: "Student", icon: <User size={13} /> },
-              { id: "teacher", label: "Teacher", icon: <GraduationCap size={13} /> },
-              { id: "finance", label: "Finance", icon: <Receipt size={13} /> },
-              { id: "management", label: "Admin", icon: <ShieldCheck size={13} /> },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setActiveRoleTab(tab.id as any);
-                  clearError();
-                }}
-                className={`flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg transition-all ${
-                  activeRoleTab === tab.id
-                    ? "bg-[#102f50] text-amber-300 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            ))}
           </div>
 
           {isUnauthorized && (
@@ -216,15 +216,7 @@ export const Login: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <Input
-              label={
-                activeRoleTab === "student"
-                  ? "Student Admission No. or Registered Phone"
-                  : activeRoleTab === "teacher"
-                  ? "Faculty Identifier or Registered Mobile"
-                  : activeRoleTab === "finance"
-                  ? "Finance / Accounts Identifier"
-                  : "Administrator or Owner Identifier"
-              }
+              label="Username, Admission ID, or Email"
               type="text"
               required
               autoFocus
@@ -232,26 +224,8 @@ export const Login: React.FC = () => {
               onChange={(e) => setEmail(e.target.value)}
               onFocus={() => setIsEmailFocused(true)}
               onBlur={() => setIsEmailFocused(false)}
-              placeholder={
-                activeRoleTab === "student"
-                  ? "e.g. PC001, PC-2025-0012, or Mobile"
-                  : activeRoleTab === "teacher"
-                  ? "e.g. Umashankar Sir or Mobile"
-                  : activeRoleTab === "finance"
-                  ? "e.g. finance@pradeepclasses.in"
-                  : "e.g. admin@pradeepclasses.in"
-              }
-              icon={
-                activeRoleTab === "student" ? (
-                  <User size={16} />
-                ) : activeRoleTab === "teacher" ? (
-                  <GraduationCap size={16} />
-                ) : activeRoleTab === "finance" ? (
-                  <Receipt size={16} />
-                ) : (
-                  <ShieldCheck size={16} />
-                )
-              }
+              placeholder="e.g. PC001, Avinash Sir, or admin@pradeepclasses.in"
+              icon={<User size={16} />}
             />
 
             <Input
@@ -306,9 +280,12 @@ export const Login: React.FC = () => {
               size="lg"
               className="w-full mt-2"
               isLoading={isSubmitting}
+              disabled={lockoutSeconds > 0}
               icon={<ShieldCheck size={18} />}
             >
-              Sign in securely
+              {lockoutSeconds > 0
+                ? `Too many attempts — wait ${lockoutSeconds}s`
+                : "Sign in securely"}
             </Button>
           </form>
         </div>
@@ -322,16 +299,13 @@ export const Login: React.FC = () => {
           maxWidth="sm"
         >
           <div className="space-y-4 text-xs text-slate-700">
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 flex items-start gap-2.5">
-              <Info size={18} className="text-amber-700 shrink-0 mt-0.5" />
+            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 flex items-start gap-2.5">
+              <Info size={18} className="text-blue-700 shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <strong>Default Coaching Password:</strong>
+                <strong>First-Time Login &amp; Security Notice:</strong>
                 <p className="leading-relaxed">
-                  Default login password for all students and faculty accounts is:
+                  Use the temporary credentials printed on your official admission/joining slip, then update your password immediately inside <b>Settings &amp; Profile</b>.
                 </p>
-                <div className="font-mono font-extrabold text-xs text-[#102f50] bg-white px-2 py-1 rounded border border-amber-300 inline-block mt-0.5">
-                  PRADEEPCLASSES
-                </div>
               </div>
             </div>
 

@@ -1,4 +1,5 @@
 import type { Student } from "../types";
+import { sanitizeCsvCell } from "./sanitize";
 
 export function exportStudentsToCSV(students: Student[], filename?: string): void {
   if (!students || students.length === 0) {
@@ -26,30 +27,24 @@ export function exportStudentsToCSV(students: Student[], filename?: string): voi
     "Joined On",
   ];
 
-  const escapeCSV = (val?: string | null): string => {
-    if (val === undefined || val === null) return '""';
-    const clean = String(val).replace(/"/g, '""');
-    return `"${clean}"`;
-  };
-
   const rows = students.map((s) => [
-    escapeCSV(s.admission_no),
-    escapeCSV(s.full_name),
-    escapeCSV(s.class_name),
-    escapeCSV(s.batch_name),
-    escapeCSV(s.phone),
-    escapeCSV(s.email),
-    escapeCSV(s.gender),
-    escapeCSV(s.date_of_birth),
-    escapeCSV(s.parent_name),
-    escapeCSV(s.parent_relation),
-    escapeCSV(s.parent_phone),
-    escapeCSV(s.parent_email),
-    escapeCSV(s.emergency_contact),
-    escapeCSV(s.address),
-    escapeCSV(s.city),
-    escapeCSV(s.status),
-    escapeCSV(s.joined_on),
+    sanitizeCsvCell(s.admission_no),
+    sanitizeCsvCell(s.full_name),
+    sanitizeCsvCell(s.class_name),
+    sanitizeCsvCell(s.batch_name),
+    sanitizeCsvCell(s.phone),
+    sanitizeCsvCell(s.email),
+    sanitizeCsvCell(s.gender),
+    sanitizeCsvCell(s.date_of_birth),
+    sanitizeCsvCell(s.parent_name),
+    sanitizeCsvCell(s.parent_relation),
+    sanitizeCsvCell(s.parent_phone),
+    sanitizeCsvCell(s.parent_email),
+    sanitizeCsvCell(s.emergency_contact),
+    sanitizeCsvCell(s.address),
+    sanitizeCsvCell(s.city),
+    sanitizeCsvCell(s.status),
+    sanitizeCsvCell(s.joined_on),
   ]);
 
   const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");

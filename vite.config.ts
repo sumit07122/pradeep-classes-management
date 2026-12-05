@@ -1,8 +1,15 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  esbuild:
+    mode === "production"
+      ? {
+          drop: ["debugger"],
+          pure: ["console.log", "console.debug", "console.info", "console.warn"],
+        }
+      : undefined,
   build: {
     target: "es2020",
     sourcemap: false,
@@ -21,4 +28,4 @@ export default defineConfig({
     port: 3000,
     allowedHosts: true,
   },
-});
+}));

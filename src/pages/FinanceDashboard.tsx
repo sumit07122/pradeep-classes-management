@@ -507,7 +507,7 @@ export const FinanceDashboard: React.FC = () => {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setDeskView(tab.id)}
+              onClick={() => React.startTransition(() => setDeskView(tab.id))}
               className={`flex-1 min-w-[170px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
                 active
                   ? "bg-[#102f50] text-white shadow-sm"

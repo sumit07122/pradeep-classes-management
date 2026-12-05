@@ -3,10 +3,14 @@ import { supabase } from '../src/lib/supabase';
 const DEFAULT_PASSWORD = 'PRADEEPCLASSES';
 
 async function main() {
+  const adminEmail = process.env.ADMIN_EMAIL || '';
+  const adminPassword = process.env.ADMIN_PASSWORD || '';
+  if (!adminEmail || !adminPassword) throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD env vars.');
+
   console.log('Authenticating as Institute Admin...');
   const { error: authErr } = await supabase.auth.signInWithPassword({
-    email: 'admin@pradeepclasses.in',
-    password: 'Pradeep@2026',
+    email: adminEmail,
+    password: adminPassword,
   });
   if (authErr) throw new Error(`Auth failed: ${authErr.message}`);
 

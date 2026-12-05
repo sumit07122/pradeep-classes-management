@@ -513,7 +513,14 @@ export const studentsService = {
     if (!supabase) return { success: false, error: "Database not configured." };
     try {
       let photoUrl = "";
-      const ext = file.name.split(".").pop() || "jpg";
+      const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+      if (!allowedTypes.includes(file.type)) {
+        return { success: false, error: "Only JPG, PNG, or WebP images are allowed." };
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        return { success: false, error: "Photo file size must be 2 MB or smaller." };
+      }
+      const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
       const fileName = `${studentId}_${Date.now()}.${ext}`;
       const filePath = `photos/${fileName}`;
 

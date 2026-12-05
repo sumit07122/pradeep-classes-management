@@ -162,11 +162,12 @@ export async function runEnrollment() {
     return;
   }
 
+  const email = process.env.ADMIN_EMAIL || "";
+  const password = process.env.ADMIN_PASSWORD || "";
+  if (!email || !password) throw new Error("Set ADMIN_EMAIL and ADMIN_PASSWORD env vars.");
+
   console.log("Authenticating as Institute Admin...");
-  const { error: authErr } = await supabase.auth.signInWithPassword({
-    email: "admin@pradeepclasses.in",
-    password: "Pradeep@2026",
-  });
+  const { error: authErr } = await supabase.auth.signInWithPassword({ email, password });
   if (authErr) {
     console.warn("Admin sign-in note:", authErr.message);
   } else {

@@ -202,11 +202,12 @@ export const FEE_STRUCTURES = [
 async function main() {
   if (!supabase) throw new Error("Supabase is not configured.");
 
+  const email = process.env.ADMIN_EMAIL || "";
+  const password = process.env.ADMIN_PASSWORD || "";
+  if (!email || !password) throw new Error("Set ADMIN_EMAIL and ADMIN_PASSWORD env vars.");
+
   console.log("Authenticating as Institute Admin...");
-  const { error: authError } = await supabase.auth.signInWithPassword({
-    email: "admin@pradeepclasses.in",
-    password: "Pradeep@2026",
-  });
+  const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
   if (authError) throw new Error(`Auth failed: ${authError.message}`);
 
   // 1. Fetch Batches Map

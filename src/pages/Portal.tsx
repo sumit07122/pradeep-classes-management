@@ -1266,9 +1266,15 @@ export const Portal: React.FC = () => {
                     {new Date(m.created_at).toLocaleDateString()}
                   </span>
                   <a
-                    href={m.file_url}
+                    href={
+                      m.file_url && /^https?:\/\//i.test(m.file_url.trim())
+                        ? m.file_url.trim()
+                        : m.file_url?.trim().startsWith("/")
+                        ? m.file_url.trim()
+                        : "#"
+                    }
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#16466f] hover:underline"
                   >
                     <Download size={13} /> Download
