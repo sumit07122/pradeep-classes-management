@@ -16,8 +16,15 @@ export interface PWAInstallPromptProps {
 }
 
 export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = "" }) => {
-  const { isInstallable, isInstalled, isIOS, isStandalone, canPrompt, triggerInstall } =
-    usePWAInstall();
+  const {
+    isInstallable,
+    isInstalled,
+    isIOS,
+    isStandalone,
+    canPrompt,
+    triggerInstall,
+    markAsInstalled,
+  } = usePWAInstall();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
@@ -41,6 +48,27 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
     return null;
   }
 
+  // Trigger 1-click native install directly when browser prompt is available; otherwise show guided instructions
+  const handlePillClick = async () => {
+    if (canPrompt) {
+      setIsInstalling(true);
+      setInstallNotice(null);
+      try {
+        const accepted = await triggerInstall();
+        if (accepted) {
+          setInstalledSuccess(true);
+          setIsModalOpen(false);
+          return;
+        }
+      } catch {
+        // Fall through to modal if browser blocked prompt
+      } finally {
+        setIsInstalling(false);
+      }
+    }
+    setIsModalOpen(true);
+  };
+
   const handleInstall = async () => {
     setIsInstalling(true);
     setInstallNotice(null);
@@ -50,10 +78,10 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
         setInstalledSuccess(true);
         setTimeout(() => {
           setIsModalOpen(false);
-        }, 2200);
+        }, 1200);
       } else {
         setInstallNotice(
-          "If the automatic browser prompt did not appear, please tap your browser menu (⋮) and select 'Add to Home Screen' or 'Install App'."
+          "Your browser has not made the native prompt available (or the app is already installed). Look for the Install icon in your browser address bar, or click 'Already Installed' below."
         );
       }
     } catch {
@@ -70,7 +98,8 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
       {/* Sleek Topbar Pill Button */}
       <button
         type="button"
-        onClick={() => setIsModalOpen(true)}
+        onClick={handlePillClick}
+        disabled={isInstalling}
         className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-[#102f50] hover:bg-[#184574] text-white border border-[#2b5177] shadow-xs transition-all duration-200 active:scale-95 group text-xs font-semibold cursor-pointer select-none ${className}`}
         title="Install Pradeep Classes as App"
         aria-label="Install App"
@@ -80,7 +109,9 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
           <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
         </span>
         <span className="text-xs" aria-hidden="true">📲</span>
-        <span className="text-[11px] font-bold tracking-tight">Install App</span>
+        <span className="text-[11px] font-bold tracking-tight">
+          {isInstalling ? "Installing..." : "Install App"}
+        </span>
       </button>
 
       {/* Installation Guide & Prompt Modal */}
@@ -271,31 +302,31 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
                   <div className="flex items-start gap-2">
                     <span className="font-bold text-blue-600">1.</span>
                     <span>
-                      Look for the <b>Install App</b> icon (⊕ or 💻) in your browser address bar.
+                      Look for the <b>Install App</b> icon (⊕ or 💻) on the right side of your browser address bar.
                     </span>
                   </div>
                   <div className="flex items-start gap-2">
                     <span className="font-bold text-blue-600">2.</span>
                     <span>
-                      Or open browser menu (⋮ / ⋯) and click <b>"Install Pradeep Classes..."</b>
+                      Or open browser menu (⋮ / ⋯) &rarr; <b>Save and Share</b> / <b>Apps</b> &rarr; <b>&quot;Install Pradeep Classes...&quot;</b>
                     </span>
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleInstall}
-                  disabled={isInstalling}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#102f50] hover:bg-[#184574] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition active:scale-[0.98] disabled:opacity-70 cursor-pointer"
-                >
-                  <Download size={15} />
-                  <span>{isInstalling ? "Installing..." : "Attempt 1-Click Install"}</span>
-                </button>
               </div>
             )}
 
             {/* Modal Footer */}
-            <div className="mt-4 pt-3 border-t border-slate-100 flex justify-end">
+            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  markAsInstalled();
+                  setIsModalOpen(false);
+                }}
+                className="px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer"
+              >
+                Already Installed (Hide Button)
+              </button>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}

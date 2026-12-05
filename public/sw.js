@@ -1,5 +1,5 @@
 // Pradeep Classes Management — Progressive Web App Service Worker
-const CACHE_NAME = 'pradeep-classes-v1';
+const CACHE_NAME = 'pradeep-classes-v2';
 
 // Static Shell Assets for offline startup
 const STATIC_SHELL = [

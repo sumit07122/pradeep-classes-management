@@ -16,6 +16,30 @@ export interface UsePWAInstallReturn {
   isStandalone: boolean;
   canPrompt: boolean;
   triggerInstall: () => Promise<boolean>;
+  markAsInstalled: () => void;
+}
+
+const INSTALLED_STORAGE_KEY = "pc_pwa_installed";
+
+function getStoredInstalled(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(INSTALLED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function setStoredInstalled(val: boolean): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (val) {
+      localStorage.setItem(INSTALLED_STORAGE_KEY, "true");
+    } else {
+      localStorage.removeItem(INSTALLED_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
 }
 
 export function usePWAInstall(): UsePWAInstallReturn {
@@ -35,7 +59,11 @@ export function usePWAInstall(): UsePWAInstallReturn {
     return isStandaloneDisplay || isNavigatorStandalone || isAndroidApp;
   });
 
-  const [isInstalled, setIsInstalled] = useState<boolean>(() => isStandalone);
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => {
+    if (isStandalone) return true;
+    if (typeof window !== "undefined" && (window as any).__pwaInstalled) return true;
+    return getStoredInstalled();
+  });
 
   // Detect iOS Safari
   const [isIOS] = useState<boolean>(() => {
@@ -46,8 +74,35 @@ export function usePWAInstall(): UsePWAInstallReturn {
     return isAppleDevice || isMacWithTouch;
   });
 
+  const markAsInstalled = useCallback(() => {
+    setIsInstalled(true);
+    setDeferredPrompt(null);
+    setStoredInstalled(true);
+    if (typeof window !== "undefined") {
+      (window as any).__deferredPWAInstallPrompt = null;
+      (window as any).__pwaInstalled = true;
+    }
+  }, []);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
+
+    if (isStandalone) {
+      setStoredInstalled(true);
+    }
+
+    // Check Chromium getInstalledRelatedApps() API (works even in browser tabs once installed)
+    const navAny = window.navigator as any;
+    if (typeof navAny?.getInstalledRelatedApps === "function") {
+      navAny
+        .getInstalledRelatedApps()
+        .then((apps: any[]) => {
+          if (Array.isArray(apps) && apps.length > 0) {
+            markAsInstalled();
+          }
+        })
+        .catch(() => {});
+    }
 
     // Check early captured prompt
     if ((window as any).__deferredPWAInstallPrompt && !deferredPrompt) {
@@ -59,7 +114,7 @@ export function usePWAInstall(): UsePWAInstallReturn {
     const handleDisplayModeChange = (e: MediaQueryListEvent) => {
       if (e.matches) {
         setIsStandalone(true);
-        setIsInstalled(true);
+        markAsInstalled();
       }
     };
 
@@ -70,18 +125,19 @@ export function usePWAInstall(): UsePWAInstallReturn {
     }
 
     // Capture Chrome/Edge/Android beforeinstallprompt event
+    // Note: Browsers only fire this when the PWA is NOT currently installed
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       (window as any).__deferredPWAInstallPrompt = e;
+      (window as any).__pwaInstalled = false;
+      setStoredInstalled(false);
+      setIsInstalled(false);
       setDeferredPrompt(e as BeforeInstallPromptEvent);
     };
 
     // Listen for successful installation
     const handleAppInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-      (window as any).__deferredPWAInstallPrompt = null;
-      console.log("[PWA] Pradeep Classes app was successfully installed");
+      markAsInstalled();
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
@@ -96,10 +152,12 @@ export function usePWAInstall(): UsePWAInstallReturn {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
     };
-  }, [deferredPrompt]);
+  }, [deferredPrompt, isStandalone, markAsInstalled]);
 
   const triggerInstall = useCallback(async (): Promise<boolean> => {
-    const promptEvent = deferredPrompt || (typeof window !== "undefined" ? (window as any).__deferredPWAInstallPrompt : null);
+    const promptEvent =
+      deferredPrompt ||
+      (typeof window !== "undefined" ? (window as any).__deferredPWAInstallPrompt : null);
     if (!promptEvent) {
       return false;
     }
@@ -108,11 +166,7 @@ export function usePWAInstall(): UsePWAInstallReturn {
       await promptEvent.prompt();
       const choice = await promptEvent.userChoice;
       if (choice.outcome === "accepted") {
-        setIsInstalled(true);
-        setDeferredPrompt(null);
-        if (typeof window !== "undefined") {
-          (window as any).__deferredPWAInstallPrompt = null;
-        }
+        markAsInstalled();
         return true;
       }
       return false;
@@ -120,7 +174,7 @@ export function usePWAInstall(): UsePWAInstallReturn {
       console.warn("[PWA] Installation prompt failed:", err);
       return false;
     }
-  }, [deferredPrompt]);
+  }, [deferredPrompt, markAsInstalled]);
 
   const isInstallable = !isStandalone && !isInstalled;
 
@@ -131,5 +185,6 @@ export function usePWAInstall(): UsePWAInstallReturn {
     isStandalone,
     canPrompt: Boolean(deferredPrompt),
     triggerInstall,
+    markAsInstalled,
   };
 }

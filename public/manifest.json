@@ -41,5 +41,12 @@
   "theme_color": "#102f50",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "categories": ["education", "productivity", "management"]
+  "categories": ["education", "productivity", "management"],
+  "prefer_related_applications": false,
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://app.pradeepclasses.in/manifest.json"
+    }
+  ]
 }
