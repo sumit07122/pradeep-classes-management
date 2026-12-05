@@ -7,8 +7,9 @@ import {
   Trash2,
   UserPlus,
   Clock,
+  Plus,
 } from "lucide-react";
-import { AlertNotice, Badge, Button, LoadingSpinner } from "../components/common";
+import { AlertNotice, Badge, Button, LoadingSpinner, Modal } from "../components/common";
 import {
   enquiryService,
   type AdmissionEnquiry,
@@ -31,6 +32,17 @@ export const Enquiries: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<"all" | EnquiryStatus>("all");
   const [search, setSearch] = useState("");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  // Manual Lead Modal State
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [manualStudentName, setManualStudentName] = useState("");
+  const [manualParentName, setManualParentName] = useState("");
+  const [manualPhone, setManualPhone] = useState("");
+  const [manualClass, setManualClass] = useState("9th");
+  const [manualBatch, setManualBatch] = useState("");
+  const [manualSource, setManualSource] = useState("Walk-in / Campus Visit");
+  const [manualNotes, setManualNotes] = useState("");
+  const [isSavingManual, setIsSavingManual] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -98,6 +110,38 @@ export const Enquiries: React.FC = () => {
     setNotice(`Deleted enquiry from ${name}.`);
   };
 
+  const handleCreateManualLead = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualStudentName.trim() || !manualPhone.trim()) {
+      setError("Student name and phone number are required.");
+      return;
+    }
+    setIsSavingManual(true);
+    setError(null);
+    const res = await enquiryService.submitPublicEnquiry({
+      student_name: manualStudentName,
+      parent_name: manualParentName,
+      phone: manualPhone,
+      class_level: manualClass,
+      preferred_batch: manualBatch,
+      message: manualNotes ? `[${manualSource}] ${manualNotes}` : `[${manualSource}]`,
+      source_page: "/enquiries",
+    });
+    setIsSavingManual(false);
+    if (!res.success) {
+      setError(res.error || "Failed to record manual lead.");
+      return;
+    }
+    setNotice(`Recorded manual lead for ${manualStudentName}.`);
+    setManualStudentName("");
+    setManualParentName("");
+    setManualPhone("");
+    setManualBatch("");
+    setManualNotes("");
+    setIsAddModalOpen(false);
+    loadData();
+  };
+
   if (loading) {
     return <LoadingSpinner label="Loading website admission enquiries..." size="lg" />;
   }
@@ -113,14 +157,24 @@ export const Enquiries: React.FC = () => {
           </p>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={loadData}
-          icon={<RefreshCw size={14} />}
-        >
-          Refresh Leads
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={loadData}
+            icon={<RefreshCw size={14} />}
+          >
+            Refresh Leads
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setIsAddModalOpen(true)}
+            icon={<Plus size={15} />}
+          >
+            Record Manual Lead
+          </Button>
+        </div>
       </div>
 
       {error && <AlertNotice type="error" message={error} onDismiss={() => setError(null)} />}
@@ -142,11 +196,10 @@ export const Enquiries: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => setStatusFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                statusFilter === tab.id
-                  ? "bg-[#102f50] text-white"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${statusFilter === tab.id
+                ? "bg-[#102f50] text-white"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
             >
               {tab.label}
             </button>
@@ -283,6 +336,135 @@ export const Enquiries: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Record Manual Walk-in / Phone Lead Modal */}
+      <Modal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        title="Record Manual Admission Lead"
+        subtitle="WALK-IN, PHONE CALL, OR REFERRAL ENQUIRY"
+      >
+        <form onSubmit={handleCreateManualLead} className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Student Full Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={manualStudentName}
+                onChange={(e) => setManualStudentName(e.target.value)}
+                placeholder="e.g. Aarav Sharma"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#16466f] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Parent / Guardian Name
+              </label>
+              <input
+                type="text"
+                value={manualParentName}
+                onChange={(e) => setManualParentName(e.target.value)}
+                placeholder="e.g. Mr. Rajesh Sharma"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#16466f] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Mobile / WhatsApp Number *
+              </label>
+              <input
+                type="tel"
+                required
+                value={manualPhone}
+                onChange={(e) => setManualPhone(e.target.value)}
+                placeholder="e.g. 9876543210"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#16466f] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Class / Target Exam
+              </label>
+              <select
+                value={manualClass}
+                onChange={(e) => setManualClass(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white focus:border-[#16466f] focus:outline-none"
+              >
+                {[
+                  "UKG",
+                  "1st",
+                  "2nd",
+                  "3rd",
+                  "4th",
+                  "5th",
+                  "6th",
+                  "7th",
+                  "8th",
+                  "9th",
+                  "10th",
+                  "Navodaya / Sainik Entrance",
+                ].map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Lead Source
+              </label>
+              <select
+                value={manualSource}
+                onChange={(e) => setManualSource(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white focus:border-[#16466f] focus:outline-none"
+              >
+                <option value="Walk-in / Campus Visit">Walk-in / Campus Visit</option>
+                <option value="Phone Call">Phone Call</option>
+                <option value="WhatsApp Enquiry">WhatsApp Enquiry</option>
+                <option value="Student / Parent Referral">Student / Parent Referral</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Preferred Batch (Optional)
+              </label>
+              <input
+                type="text"
+                value={manualBatch}
+                onChange={(e) => setManualBatch(e.target.value)}
+                placeholder="e.g. Batch 9th"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#16466f] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">
+              Notes / Demo Schedule
+            </label>
+            <textarea
+              rows={2}
+              value={manualNotes}
+              onChange={(e) => setManualNotes(e.target.value)}
+              placeholder="Preferred timing, school name, or scheduled demo date..."
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#16466f] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setIsAddModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" isLoading={isSavingManual}>
+              Save Lead
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };
