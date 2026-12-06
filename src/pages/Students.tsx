@@ -529,39 +529,39 @@ export const Students: React.FC = () => {
 
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex items-center gap-3 shadow-sm">
-          <div className="w-10 h-10 rounded-lg bg-[#16466f]/10 text-[#16466f] flex items-center justify-center shrink-0">
+        <div className="bg-white dark:bg-[#111c2e] rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 flex items-center gap-3 shadow-sm">
+          <div className="w-10 h-10 rounded-lg bg-[#16466f]/10 dark:bg-blue-950/60 text-[#16466f] dark:text-blue-400 flex items-center justify-center shrink-0">
             <Users size={18} />
           </div>
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Total Enrolled
             </div>
-            <div className="text-xl font-extrabold text-slate-900">{allStudents.length}</div>
+            <div className="text-xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">{allStudents.length}</div>
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex items-center gap-3 shadow-sm">
-          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+        <div className="bg-white dark:bg-[#111c2e] rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 flex items-center gap-3 shadow-sm">
+          <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
             <CheckCircle2 size={18} />
           </div>
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Active Students
             </div>
-            <div className="text-xl font-extrabold text-slate-900">{stats.activeCount}</div>
+            <div className="text-xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">{stats.activeCount}</div>
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex items-center gap-3 shadow-sm">
-          <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
+        <div className="bg-white dark:bg-[#111c2e] rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 flex items-center gap-3 shadow-sm">
+          <div className="w-10 h-10 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 flex items-center justify-center shrink-0">
             <Layers size={18} />
           </div>
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Active Batches
             </div>
-            <div className="text-xl font-extrabold text-slate-900">{stats.batchesCovered}</div>
+            <div className="text-xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">{stats.batchesCovered}</div>
           </div>
         </div>
 
@@ -573,19 +573,19 @@ export const Students: React.FC = () => {
           }}
           className={`text-left rounded-xl border p-3.5 flex items-center gap-3 shadow-sm transition cursor-pointer ${
             missingPhoneOnly
-              ? "bg-amber-50 border-amber-300 ring-2 ring-amber-200"
-              : "bg-white border-slate-200/90 hover:border-amber-300"
+              ? "bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 ring-2 ring-amber-200 dark:ring-amber-900"
+              : "bg-white dark:bg-[#111c2e] border-slate-200/90 dark:border-slate-800 hover:border-amber-300"
           }`}
           title="Click to filter students missing a mobile number"
         >
-          <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
             <PhoneOff size={18} />
           </div>
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Missing Mobile
             </div>
-            <div className="text-xl font-extrabold text-slate-900">
+            <div className="text-xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
               {stats.missingPhoneCount}
             </div>
           </div>
@@ -651,7 +651,7 @@ export const Students: React.FC = () => {
                 setSelectedBatchId(e.target.value);
                 setPage(1);
               }}
-              className="h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white outline-none focus:border-[#16466f]"
+              className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-100 bg-white dark:bg-[#0f1a2c] outline-none focus:border-[#16466f]"
               aria-label="Filter by Batch"
             >
               <option value="All">All Batches ({batches.length})</option>
@@ -669,7 +669,7 @@ export const Students: React.FC = () => {
                 setSelectedClass(e.target.value);
                 setPage(1);
               }}
-              className="h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-700 bg-white outline-none focus:border-[#16466f]"
+              className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-100 bg-white dark:bg-[#0f1a2c] outline-none focus:border-[#16466f]"
               aria-label="Filter by Class"
             >
               <option value="All">All Classes ({stats.dynamicClasses.length})</option>
@@ -681,7 +681,7 @@ export const Students: React.FC = () => {
             </select>
 
             {/* Sort By */}
-            <div className="inline-flex items-center h-9 px-2.5 rounded-lg border border-slate-200 bg-white gap-1.5">
+            <div className="inline-flex items-center h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] gap-1.5">
               <ArrowUpDown size={13} className="text-slate-400" />
               <select
                 value={sortBy}
@@ -689,7 +689,7 @@ export const Students: React.FC = () => {
                   setSortBy(e.target.value as SortOption);
                   setPage(1);
                 }}
-                className="text-xs text-slate-700 bg-transparent outline-none font-medium"
+                className="text-xs text-slate-700 dark:text-slate-100 bg-transparent outline-none font-medium"
                 aria-label="Sort Students"
               >
                 <option value="admission_asc">Admission ID (A → Z)</option>
@@ -702,14 +702,14 @@ export const Students: React.FC = () => {
             </div>
 
             {/* View Mode Switcher */}
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5">
+            <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 p-0.5">
               <button
                 type="button"
                 onClick={() => setViewMode("table")}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   viewMode === "table"
-                    ? "bg-white text-[#16466f] shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-white dark:bg-[#111c2e] text-[#16466f] dark:text-blue-400 shadow-sm"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <LayoutList size={14} />
@@ -720,8 +720,8 @@ export const Students: React.FC = () => {
                 onClick={() => setViewMode("grouped")}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   viewMode === "grouped"
-                    ? "bg-white text-[#16466f] shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-white dark:bg-[#111c2e] text-[#16466f] dark:text-blue-400 shadow-sm"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <FolderKanban size={14} />
@@ -763,18 +763,18 @@ export const Students: React.FC = () => {
               return (
                 <div
                   key={group.batchName}
-                  className="rounded-xl border border-slate-200 overflow-hidden bg-white"
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#111c2e]"
                 >
                   <button
                     type="button"
                     onClick={() => toggleBatchCollapse(group.batchName)}
-                    className="w-full flex items-center justify-between px-4 py-3 bg-slate-50/90 hover:bg-slate-100/80 transition-colors cursor-pointer border-b border-slate-200/70"
+                    className="w-full flex items-center justify-between px-4 py-3 bg-slate-50/90 dark:bg-slate-800/70 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer border-b border-slate-200/70 dark:border-slate-700"
                   >
                     <div className="flex items-center gap-2.5">
-                      <span className="font-bold text-sm text-[#16466f]">
+                      <span className="font-bold text-sm text-[#16466f] dark:text-blue-400">
                         {group.batchName}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#16466f]/10 text-[#16466f]">
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#16466f]/10 dark:bg-blue-950/60 text-[#16466f] dark:text-blue-300 tabular-nums">
                         {group.students.length} Students
                       </span>
                     </div>
@@ -787,7 +787,7 @@ export const Students: React.FC = () => {
 
                   {!isCollapsed && (
                     <>
-                      <div className="md:hidden divide-y divide-slate-100">
+                      <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
                         {group.students.map((s) => {
                           const bp = getStatusBadgeProps(s.status);
                           const phoneVal = s.phone?.trim() || s.parent_phone?.trim();
@@ -795,15 +795,15 @@ export const Students: React.FC = () => {
                             <div
                               key={s.id}
                               onClick={() => setSelectedStudentForDrawer(s)}
-                              className="p-3.5 flex items-center justify-between gap-3 active:bg-slate-50 cursor-pointer"
+                              className="p-3.5 flex items-center justify-between gap-3 active:bg-slate-50 dark:active:bg-slate-800/50 cursor-pointer"
                             >
                               <div className="min-w-0 space-y-0.5">
-                                <div className="font-extrabold text-sm text-slate-900 truncate">{s.full_name}</div>
-                                <div className="text-[11px] text-slate-500 font-mono">
+                                <div className="font-extrabold text-sm text-slate-900 dark:text-slate-100 truncate">{s.full_name}</div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                                   {s.admission_no} • {s.class_name || "Class"}
                                 </div>
                                 {phoneVal && (
-                                  <div className="text-[11px] text-slate-500 font-mono">{phoneVal}</div>
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">{phoneVal}</div>
                                 )}
                               </div>
                               <Badge variant={bp.variant} size="sm" showDot>
@@ -813,7 +813,7 @@ export const Students: React.FC = () => {
                           );
                         })}
                       </div>
-                      <div className="table-wrap hidden md:block">
+                      <div className="table-wrap hidden md:block max-h-[60vh] overflow-auto">
                       <table className="data-table">
                         <thead>
                           <tr>
@@ -841,7 +841,7 @@ export const Students: React.FC = () => {
         ) : (
           <>
             {/* Mobile Student Bento Cards */}
-            <div className="md:hidden divide-y divide-slate-100">
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
               {paginatedStudents.map((s) => {
                 const bp = getStatusBadgeProps(s.status);
                 const phoneVal = s.phone?.trim() || s.parent_phone?.trim();
@@ -849,15 +849,15 @@ export const Students: React.FC = () => {
                   <div
                     key={s.id}
                     onClick={() => setSelectedStudentForDrawer(s)}
-                    className="p-3.5 flex items-center justify-between gap-3 active:bg-slate-50 cursor-pointer"
+                    className="p-3.5 flex items-center justify-between gap-3 active:bg-slate-50 dark:active:bg-slate-800/50 cursor-pointer"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <div className="font-extrabold text-sm text-slate-900 truncate">{s.full_name}</div>
-                      <div className="text-[11px] text-slate-500 font-mono">
+                      <div className="font-extrabold text-sm text-slate-900 dark:text-slate-100 truncate">{s.full_name}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                         {s.admission_no} • {s.batch_name || "Unassigned"}
                       </div>
                       {phoneVal && (
-                        <div className="text-[11px] text-slate-500 font-mono">{phoneVal}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">{phoneVal}</div>
                       )}
                     </div>
                     <Badge variant={bp.variant} size="sm" showDot>
@@ -868,7 +868,7 @@ export const Students: React.FC = () => {
               })}
             </div>
 
-            <div className="table-wrap hidden md:block">
+            <div className="table-wrap hidden md:block max-h-[65vh] overflow-auto">
               <table className="data-table">
                 <thead>
                   <tr>

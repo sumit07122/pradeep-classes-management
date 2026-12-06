@@ -25,12 +25,58 @@ function buildCorsHeaders(req: Request): Record<string, string> {
 }
 
 const AUTHORIZED_DISPATCH_ROLES = new Set([
-  "super_admin",
   "owner",
   "admin",
   "accountant",
   "teacher",
 ]);
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+async function deriveEncryptionKey(secretMaterial: string, usage: KeyUsage): Promise<CryptoKey> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secretMaterial));
+  return crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, [usage]);
+}
+
+async function encryptToken(plaintext: string, secretMaterial: string): Promise<string> {
+  const key = await deriveEncryptionKey(secretMaterial, "encrypt");
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encoded = new TextEncoder().encode(plaintext);
+  const cipherBuffer = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoded);
+  return `aesgcm:${bytesToBase64(iv)}:${bytesToBase64(new Uint8Array(cipherBuffer))}`;
+}
+
+async function decryptStoredToken(stored: string, secretMaterial: string): Promise<string | null> {
+  if (!stored) return null;
+  if (stored.startsWith("legacy:")) {
+    return stored.slice("legacy:".length).trim() || null;
+  }
+  if (!stored.startsWith("aesgcm:")) {
+    return null;
+  }
+  const parts = stored.split(":");
+  if (parts.length !== 3) return null;
+  const iv = base64ToBytes(parts[1]);
+  const ciphertext = base64ToBytes(parts[2]);
+  const key = await deriveEncryptionKey(secretMaterial, "decrypt");
+  const plainBuffer = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+  return new TextDecoder().decode(plainBuffer).trim() || null;
+}
 
 Deno.serve(async (req: Request) => {
   const corsHeaders = buildCorsHeaders(req);
@@ -49,6 +95,7 @@ Deno.serve(async (req: Request) => {
   try {
     const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").trim();
     const supabaseServiceKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+    const encryptionSecret = (Deno.env.get("WHATSAPP_TOKEN_ENCRYPTION_KEY") || supabaseServiceKey).trim();
 
     if (!supabaseUrl || !supabaseServiceKey) {
       return new Response(JSON.stringify({ error: "Server configuration incomplete" }), {
@@ -78,7 +125,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // 2. Verify caller's institute profile & role authorization
+    // 2. Verify caller's institute profile, role authorization, AND non-null tenant assignment (fail closed)
     const { data: callerProfile, error: profileError } = await supabase
       .from("profiles")
       .select("id, role, is_active, institute_id")
@@ -89,10 +136,11 @@ Deno.serve(async (req: Request) => {
       profileError ||
       !callerProfile ||
       callerProfile.is_active === false ||
+      !callerProfile.institute_id ||
       !AUTHORIZED_DISPATCH_ROLES.has(String(callerProfile.role || ""))
     ) {
       return new Response(
-        JSON.stringify({ error: "Forbidden: Staff or admin clearance required to dispatch messages" }),
+        JSON.stringify({ error: "Forbidden: Institute staff clearance required to dispatch messages" }),
         {
           status: 403,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -100,12 +148,22 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 3. Fetch institute WhatsApp settings scoped to the caller's institute
-    let settingsQuery = supabase.from("whatsapp_settings").select("*");
-    if (callerProfile.institute_id) {
-      settingsQuery = settingsQuery.eq("institute_id", callerProfile.institute_id);
-    }
-    const { data: settings, error: settingsError } = await settingsQuery.limit(1).maybeSingle();
+    const instituteId = callerProfile.institute_id;
+
+    // 3. Fetch institute WhatsApp settings & encrypted token strictly scoped to caller's institute
+    const [{ data: settings, error: settingsError }, { data: secretRow }] = await Promise.all([
+      supabase
+        .from("whatsapp_settings")
+        .select("*")
+        .eq("institute_id", instituteId)
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("whatsapp_secrets")
+        .select("encrypted_api_token")
+        .eq("institute_id", instituteId)
+        .maybeSingle(),
+    ]);
 
     if (settingsError || !settings) {
       return new Response(JSON.stringify({ error: "WhatsApp settings not found" }), {
@@ -114,19 +172,28 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // 4. Fetch pending messages scoped to the institute (rate-limited to 20 per invocation)
-    let queueQuery = supabase
+    // Resolve API token: prefer explicit Edge secret env var, fallback to decrypted per-institute encrypted token
+    let apiToken = (Deno.env.get("WHATSAPP_ACCESS_TOKEN") || "").trim() || null;
+    if (!apiToken && secretRow?.encrypted_api_token) {
+      apiToken = await decryptStoredToken(secretRow.encrypted_api_token, encryptionSecret);
+      // Opportunistically upgrade any legacy-migrated entry to AES-256-GCM at rest
+      if (apiToken && secretRow.encrypted_api_token.startsWith("legacy:")) {
+        const upgraded = await encryptToken(apiToken, encryptionSecret);
+        await supabase
+          .from("whatsapp_secrets")
+          .update({ encrypted_api_token: upgraded, updated_at: new Date().toISOString() })
+          .eq("institute_id", instituteId);
+      }
+    }
+
+    // 4. Fetch pending messages strictly scoped to caller's institute (rate-limited to 20 per invocation)
+    const { data: queueItems, error: queueError } = await supabase
       .from("whatsapp_message_queue")
       .select("*")
+      .eq("institute_id", instituteId)
       .eq("status", "pending")
       .lt("attempts", 3)
       .limit(20);
-
-    if (callerProfile.institute_id) {
-      queueQuery = queueQuery.eq("institute_id", callerProfile.institute_id);
-    }
-
-    const { data: queueItems, error: queueError } = await queueQuery;
 
     if (queueError) {
       return new Response(JSON.stringify({ error: "Failed to query message queue" }), {
@@ -150,7 +217,7 @@ Deno.serve(async (req: Request) => {
     for (const item of queueItems) {
       const isConfigured =
         Boolean(settings.is_enabled) &&
-        Boolean(settings.api_token) &&
+        Boolean(apiToken) &&
         Boolean(settings.phone_number_id) &&
         /^[0-9]{6,25}$/.test(String(settings.phone_number_id));
 
@@ -163,13 +230,13 @@ Deno.serve(async (req: Request) => {
             attempts: (item.attempts || 0) + 1,
             error_message: "WhatsApp Cloud API credentials not active",
           })
-          .eq("id", item.id);
+          .eq("id", item.id)
+          .eq("institute_id", instituteId);
 
         results.push({ id: item.id, status: "skipped_test_mode" });
         continue;
       }
 
-      // Live Meta WhatsApp Cloud API call (strictly parameterized numeric phone_number_id)
       try {
         const cleanPhoneId = String(settings.phone_number_id).replace(/[^0-9]/g, "");
         const metaUrl = `https://graph.facebook.com/v21.0/${cleanPhoneId}/messages`;
@@ -187,7 +254,7 @@ Deno.serve(async (req: Request) => {
         const res = await fetch(metaUrl, {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${settings.api_token}`,
+            Authorization: `Bearer ${apiToken}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify(metaPayload),
@@ -206,7 +273,8 @@ Deno.serve(async (req: Request) => {
               attempts: (item.attempts || 0) + 1,
               error_message: null,
             })
-            .eq("id", item.id);
+            .eq("id", item.id)
+            .eq("institute_id", instituteId);
 
           results.push({ id: item.id, status: "sent", wamid });
         } else {
@@ -221,7 +289,8 @@ Deno.serve(async (req: Request) => {
               attempts: newAttempts,
               error_message: errMsg,
             })
-            .eq("id", item.id);
+            .eq("id", item.id)
+            .eq("institute_id", instituteId);
 
           results.push({ id: item.id, status: newStatus, error: errMsg });
         }
@@ -234,7 +303,8 @@ Deno.serve(async (req: Request) => {
             attempts: newAttempts,
             error_message: String(err?.message || "Network error").slice(0, 300),
           })
-          .eq("id", item.id);
+          .eq("id", item.id)
+          .eq("institute_id", instituteId);
 
         results.push({ id: item.id, status: "error" });
       }

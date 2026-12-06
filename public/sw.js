@@ -1,11 +1,15 @@
 // Pradeep Classes Management — Progressive Web App Service Worker
-const CACHE_NAME = 'pradeep-classes-v2';
+// Security policy: ONLY cache public static shell assets.
+// NEVER cache supabase.co API calls, auth tokens, or authenticated student/finance data.
+const CACHE_NAME = 'pradeep-classes-static-v3';
 
-// Static Shell Assets for offline startup
+// Static public shell assets ONLY
 const STATIC_SHELL = [
   '/',
   '/index.html',
   '/manifest.json',
+  '/theme-init.js',
+  '/pwa-init.js',
   '/logo.png',
   '/logo.webp',
   '/og-cover.png',
@@ -16,7 +20,41 @@ const STATIC_SHELL = [
   '/robots.txt'
 ];
 
-// 1. Install Event — Pre-cache static shell
+function isSensitiveOrApiRequest(url, request) {
+  if (request.method !== 'GET') return true;
+  if (request.headers && request.headers.has('authorization')) return true;
+
+  const hostname = url.hostname.toLowerCase();
+  const pathname = url.pathname.toLowerCase();
+
+  if (
+    hostname === 'supabase.co' ||
+    hostname.endsWith('.supabase.co') ||
+    hostname.endsWith('.supabase.in')
+  ) {
+    return true;
+  }
+
+  if (
+    pathname.startsWith('/rest/v1/') ||
+    pathname.startsWith('/auth/v1/') ||
+    pathname.startsWith('/storage/v1/') ||
+    pathname.startsWith('/functions/v1/') ||
+    pathname.startsWith('/realtime/v1/') ||
+    pathname.startsWith('/api/')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+async function clearAllCaches() {
+  const keys = await caches.keys();
+  await Promise.all(keys.map((key) => caches.delete(key)));
+}
+
+// 1. Install Event — Pre-cache public static shell only
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -28,23 +66,35 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// 2. Activate Event — Clean up outdated caches
+// 2. Activate Event — Purge all legacy caches (including v2 caches that may contain API data)
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            console.log('[PWA SW] Deleting obsolete cache:', key);
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) =>
+        Promise.all(
+          keys.map((key) => {
+            if (key !== CACHE_NAME) {
+              return caches.delete(key);
+            }
+          })
+        )
+      )
+      .then(() => self.clients.claim())
   );
 });
 
-// 3. Fetch Event — Network-first for Supabase API, Cache-first for static assets
+// 3. Message Event — Purge caches immediately on user sign-out
+self.addEventListener('message', (event) => {
+  if (event.data && (event.data.type === 'SIGN_OUT' || event.data.type === 'CLEAR_USER_CACHES')) {
+    event.waitUntil(
+      clearAllCaches().then(() => {
+        return caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_SHELL).catch(() => {}));
+      })
+    );
+  }
+});
+
+// 4. Fetch Event — Strictly bypass Cache Storage for all API/Supabase traffic
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
@@ -54,73 +104,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // A. Supabase API Requests (/rest/v1/* or supabase.co API) -> Network-First
-  if (url.pathname.includes('/rest/v1/') || url.hostname.includes('supabase.co')) {
-    event.respondWith(
-      fetch(request)
-        .then((networkResponse) => {
-          // Cache successful GET responses for offline read fallback
-          if (request.method === 'GET' && networkResponse && networkResponse.status === 200) {
-            const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return networkResponse;
-        })
-        .catch(() => {
-          // When offline, attempt to serve cached API response
-          if (request.method === 'GET') {
-            return caches.match(request).then((cachedResponse) => {
-              if (cachedResponse) {
-                return cachedResponse;
-              }
-              return new Response(
-                JSON.stringify({
-                  error: 'Offline Mode: Unable to reach the server. Please check your internet connection.',
-                  offline: true
-                }),
-                {
-                  status: 503,
-                  headers: { 'Content-Type': 'application/json' }
-                }
-              );
-            });
-          }
-          return new Response(
-            JSON.stringify({
-              error: 'Offline Mode: Mutation request failed because there is no network connection.',
-              offline: true
-            }),
-            {
-              status: 503,
-              headers: { 'Content-Type': 'application/json' }
-            }
-          );
-        })
-    );
+  // SECURITY: Never intercept or cache Supabase / auth / API requests
+  if (isSensitiveOrApiRequest(url, request)) {
     return;
   }
 
-  // B. Navigation requests (SPA HTML entry) -> Network-First with cache fallback
+  // Only handle same-origin static shell & public assets
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // A. Navigation requests (SPA HTML shell) -> Network-First with static shell fallback
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone)).catch(() => {});
-          }
-          return networkResponse;
-        })
-        .catch(() => {
-          return caches.match('/index.html').then((fallback) => {
-            return fallback || caches.match('/');
-          });
-        })
+      fetch(request).catch(() => {
+        return caches.match('/index.html').then((fallback) => fallback || caches.match('/'));
+      })
     );
     return;
   }
 
-  // C. Static Assets (JS, CSS, images, icons, fonts) -> Cache-First
+  // B. Public Static Assets (JS bundles, CSS, images, icons, fonts) -> Cache-First
   const isStaticAsset =
     url.pathname.startsWith('/assets/') ||
     STATIC_SHELL.includes(url.pathname) ||
@@ -130,20 +134,18 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.match(request).then((cachedResponse) => {
         if (cachedResponse) {
-          // Stale-while-revalidate: Fetch fresh copy in background if network available
           fetch(request)
             .then((freshResponse) => {
-              if (freshResponse && freshResponse.status === 200) {
+              if (freshResponse && freshResponse.status === 200 && freshResponse.type === 'basic') {
                 caches.open(CACHE_NAME).then((cache) => cache.put(request, freshResponse)).catch(() => {});
               }
             })
-            .catch(() => {/* Ignore background network errors */});
+            .catch(() => {});
           return cachedResponse;
         }
 
-        // Not in cache, fetch from network and store
         return fetch(request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
             const clone = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
           }
@@ -151,11 +153,5 @@ self.addEventListener('fetch', (event) => {
         });
       })
     );
-    return;
   }
-
-  // D. Default strategy -> Fetch with cache fallback
-  event.respondWith(
-    fetch(request).catch(() => caches.match(request))
-  );
 });

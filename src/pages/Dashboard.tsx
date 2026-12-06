@@ -1,13 +1,11 @@
 import React, { useEffect, useState, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   Users,
   GraduationCap,
   ClipboardCheck,
   BookOpen,
-  ArrowUpRight,
   ShieldAlert,
-  Calendar,
   Clock,
   BookCheck,
   MessageSquare,
@@ -21,12 +19,10 @@ import {
   FileText,
   Sliders,
   KeyRound,
-  Activity,
-  Database,
   RefreshCw,
-  CheckCircle2,
+  AlertTriangle,
 } from "lucide-react";
-import { Button, Badge, AlertNotice } from "../components/common";
+import { Badge, AlertNotice, Button } from "../components/common";
 import {
   WaveHeroCard,
   MiniDonutRing,
@@ -35,7 +31,13 @@ import {
   LauncherSectionCard,
   BentoSkeleton,
 } from "../components/hub";
-import { WhatsAppNotificationModal, type NotificationTarget } from "../components/whatsapp/WhatsAppNotificationModal";
+import { DashboardRoleSettingsPanel } from "../components/dashboard/DashboardRoleSettingsPanel";
+import { TeacherDashboardSection } from "../components/dashboard/TeacherDashboardSection";
+import {
+  ExecutiveDashboardSection,
+  type DailyFeeTrendPoint,
+} from "../components/dashboard/ExecutiveDashboardSection";
+import type { NotificationTarget } from "../components/whatsapp/WhatsAppNotificationModal";
 import { useAuth } from "../hooks/useAuth";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { feesService } from "../services/feesService";
@@ -62,10 +64,36 @@ const PERIOD_OPTIONS: Array<{ id: DashboardPeriod; label: string }> = [
   { id: "session", label: "Session 26-27" },
 ];
 
+function build7DayFeeTrend(rows: Array<{ payment_date: string; amount: number; is_reversal?: boolean }>): DailyFeeTrendPoint[] {
+  const days: DailyFeeTrendPoint[] = [];
+  const totals: Record<string, number> = {};
+  rows.forEach((r) => {
+    if (r.is_reversal) return;
+    const key = (r.payment_date || "").slice(0, 10);
+    if (key) {
+      totals[key] = (totals[key] || 0) + (Number(r.amount) || 0);
+    }
+  });
+
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const iso = d.toLocaleDateString("en-CA");
+    const label = new Intl.DateTimeFormat("en-IN", { weekday: "short" }).format(d).slice(0, 2);
+    days.push({
+      date: iso,
+      label,
+      amount: totals[iso] || 0,
+    });
+  }
+  return days;
+}
+
 export const Dashboard: React.FC = () => {
   const { role, user } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const hasLoadedOnceRef = useRef(false);
   const [selectedPeriod, setSelectedPeriod] = useState<DashboardPeriod>("today");
   const [isRoleSettingsOpen, setIsRoleSettingsOpen] = useState(false);
@@ -79,94 +107,57 @@ export const Dashboard: React.FC = () => {
     const dToday = new Date();
 
     if (selectedPeriod === "today") {
-      return {
-        startDate: today,
-        endDate: today,
-        periodLabel: "Today",
-        isHistorical: false,
-        isSingleDay: true,
-      };
+      return { startDate: today, endDate: today, periodLabel: "Today", isHistorical: false, isSingleDay: true };
     }
     if (selectedPeriod === "yesterday") {
       const dYest = new Date();
       dYest.setDate(dYest.getDate() - 1);
       const yestStr = dYest.toLocaleDateString("en-CA");
-      return {
-        startDate: yestStr,
-        endDate: yestStr,
-        periodLabel: "Yesterday",
-        isHistorical: true,
-        isSingleDay: true,
-      };
+      return { startDate: yestStr, endDate: yestStr, periodLabel: "Yesterday", isHistorical: true, isSingleDay: true };
     }
     if (selectedPeriod === "week") {
       const dWeek = new Date();
       dWeek.setDate(dWeek.getDate() - 6);
-      return {
-        startDate: dWeek.toLocaleDateString("en-CA"),
-        endDate: today,
-        periodLabel: "This Week",
-        isHistorical: true,
-        isSingleDay: false,
-      };
+      return { startDate: dWeek.toLocaleDateString("en-CA"), endDate: today, periodLabel: "This Week", isHistorical: true, isSingleDay: false };
     }
     if (selectedPeriod === "month") {
       const dMonth = new Date(dToday.getFullYear(), dToday.getMonth(), 1);
-      return {
-        startDate: dMonth.toLocaleDateString("en-CA"),
-        endDate: today,
-        periodLabel: "This Month",
-        isHistorical: true,
-        isSingleDay: false,
-      };
+      return { startDate: dMonth.toLocaleDateString("en-CA"), endDate: today, periodLabel: "This Month", isHistorical: true, isSingleDay: false };
     }
-    return {
-      startDate: "2026-04-01",
-      endDate: "2027-03-31",
-      periodLabel: "Session 2026-27",
-      isHistorical: false,
-      isSingleDay: false,
-    };
+    return { startDate: "2026-04-01", endDate: "2027-03-31", periodLabel: "Session 2026-27", isHistorical: false, isSingleDay: false };
   };
 
   const periodInfo = getPeriodInfo();
   const isTeacher = role === "teacher";
   const isExecutive = role === "owner" || role === "admin";
 
-  // Executive statistics
   const [studentCount, setStudentCount] = useState<number>(0);
   const [teacherCount, setTeacherCount] = useState<number>(0);
   const [batchCount, setBatchCount] = useState<number>(0);
-  const [todayAttendance, setTodayAttendance] = useState<{
-    present: number;
-    absent: number;
-    late: number;
-    total: number;
-    percentage: number;
-  }>({ present: 0, absent: 0, late: 0, total: 0, percentage: 100 });
+  const [todayAttendance, setTodayAttendance] = useState({
+    present: 0,
+    absent: 0,
+    late: 0,
+    total: 0,
+    percentage: 100,
+  });
 
   const [defaulters, setDefaulters] = useState<AttendanceDefaulter[]>([]);
   const [todayDiaryLogs, setTodayDiaryLogs] = useState<any[]>([]);
   const [recentPayments, setRecentPayments] = useState<any[]>([]);
+  const [feeTrend7d, setFeeTrend7d] = useState<DailyFeeTrendPoint[]>(() => build7DayFeeTrend([]));
+  const [pendingEnquiriesCount, setPendingEnquiriesCount] = useState(0);
+  const [pendingFeesCount, setPendingFeesCount] = useState(0);
 
-  // Teacher-isolated statistics
   const [teacherBatches, setTeacherBatches] = useState<any[]>([]);
   const [todayClasses, setTodayClasses] = useState<any[]>([]);
   const [teacherDiaryLogs, setTeacherDiaryLogs] = useState<any[]>([]);
-  const [teacherAttendance, setTeacherAttendance] = useState<{
-    present: number;
-    total: number;
-    percentage: number;
-  }>({ present: 0, total: 0, percentage: 100 });
+  const [teacherAttendance, setTeacherAttendance] = useState({ present: 0, total: 0, percentage: 100 });
 
-  // WhatsApp One-Click Modal (Executive only)
   const [whatsappModalData, setWhatsappModalData] = useState<{
     isOpen: boolean;
     targets: NotificationTarget[];
-  }>({
-    isOpen: false,
-    targets: [],
-  });
+  }>({ isOpen: false, targets: [] });
 
   const [notice, setNotice] = useState<{ type: "success" | "info"; message: string } | null>(null);
 
@@ -245,53 +236,46 @@ export const Dashboard: React.FC = () => {
           setTodayDiaryLogs(d.todayDiaryLogs || []);
           setTodayAttendance(d.todayAttendance || { present: 0, absent: 0, late: 0, total: 0, percentage: 100 });
           setRecentPayments(d.recentPayments || []);
+          setFeeTrend7d(d.feeTrend7d || build7DayFeeTrend([]));
+          setPendingEnquiriesCount(d.pendingEnquiriesCount ?? 0);
+          setPendingFeesCount(d.pendingFeesCount ?? 0);
         }
         hasLoadedOnceRef.current = true;
         setLoading(false);
+        setLoadError(null);
         if (cached.isFresh) return;
       }
     }
 
-    if (!hasLoadedOnceRef.current) {
-      setLoading(true);
-    }
+    if (!hasLoadedOnceRef.current) setLoading(true);
+    setLoadError(null);
 
     if (!isSupabaseConfigured || !supabase) {
-      setStudentCount(0);
-      setTeacherCount(0);
-      setBatchCount(0);
-      setTodayAttendance({ present: 0, absent: 0, late: 0, total: 0, percentage: 0 });
-      setTeacherBatches([]);
-      setTodayClasses([]);
-      setTeacherDiaryLogs([]);
-      hasLoadedOnceRef.current = true;
       setLoading(false);
+      hasLoadedOnceRef.current = true;
       return;
     }
 
     try {
       const { startDate, endDate, isHistorical, isSingleDay } = getPeriodInfo();
 
-      // Strictly isolated Faculty Academic load — never touches fees/payroll/expenses
       if (role === "teacher") {
         setRecentPayments([]);
         setDefaulters([]);
 
         if (!user?.id) {
-          setTeacherBatches([]);
-          setTodayClasses([]);
-          setTeacherDiaryLogs([]);
           hasLoadedOnceRef.current = true;
           setLoading(false);
           return;
         }
 
-        const { data: tRow } = await supabase
+        const { data: tRow, error: tErr } = await supabase
           .from("teachers")
           .select("id, full_name")
           .eq("profile_id", user.id)
           .maybeSingle();
 
+        if (tErr) throw tErr;
         if (!tRow) {
           setTeacherBatches([]);
           setTodayClasses([]);
@@ -326,7 +310,6 @@ export const Dashboard: React.FC = () => {
 
         const batchesList = (tb || []).map((x: any) => x.batches).filter(Boolean);
         const batchIds = batchesList.map((b: any) => b.id).filter(Boolean);
-
         setTeacherBatches(batchesList);
         setTodayClasses(todaySlots || []);
         setTeacherDiaryLogs(myDiaries || []);
@@ -361,17 +344,14 @@ export const Dashboard: React.FC = () => {
           teacherDiaryLogs: myDiaries || [],
           teacherAttendance: nextTeacherAttendance,
         });
-        hasLoadedOnceRef.current = true;
-        setLoading(false);
         return;
       }
 
-      // Executive (Owner / Admin / Super Admin) load
-      if (!isExecutive) {
-        hasLoadedOnceRef.current = true;
-        setLoading(false);
-        return;
-      }
+      if (!isExecutive) return;
+
+      const d7Start = new Date();
+      d7Start.setDate(d7Start.getDate() - 6);
+      const sevenDaysAgo = d7Start.toLocaleDateString("en-CA");
 
       const [
         { count: sCount },
@@ -381,6 +361,9 @@ export const Dashboard: React.FC = () => {
         { data: periodSessions },
         { data: periodPayments },
         { data: diaryRows },
+        { data: trendPayments },
+        { count: newEnqCount },
+        { count: unpaidFeesCount },
       ] = await Promise.all([
         supabase.from("students").select("id", { count: "exact", head: true }).eq("status", "active"),
         supabase.from("teachers").select("id", { count: "exact", head: true }).eq("is_active", true),
@@ -406,6 +389,12 @@ export const Dashboard: React.FC = () => {
           .lte("date", endDate)
           .order("date", { ascending: false })
           .limit(5),
+        supabase
+          .from("fee_payments")
+          .select("payment_date, amount, is_reversal")
+          .gte("payment_date", sevenDaysAgo),
+        supabase.from("admission_enquiries").select("id", { count: "exact", head: true }).eq("status", "new"),
+        supabase.from("fee_records").select("id", { count: "exact", head: true }).gt("balance_due", 0),
       ]);
 
       const nextSCount = sCount ?? 0;
@@ -413,12 +402,18 @@ export const Dashboard: React.FC = () => {
       const nextBCount = bCount ?? 0;
       const nextDefaulters = defaultersRes.slice(0, 5);
       const nextDiaryLogs = diaryRows || [];
+      const nextTrend = build7DayFeeTrend(trendPayments || []);
+      const nextEnqCount = newEnqCount ?? 0;
+      const nextUnpaidFees = unpaidFeesCount ?? 0;
 
       setStudentCount(nextSCount);
       setTeacherCount(nextTCount);
       setBatchCount(nextBCount);
       setDefaulters(nextDefaulters);
       setTodayDiaryLogs(nextDiaryLogs);
+      setFeeTrend7d(nextTrend);
+      setPendingEnquiriesCount(nextEnqCount);
+      setPendingFeesCount(nextUnpaidFees);
 
       let p = 0;
       let a = 0;
@@ -450,10 +445,8 @@ export const Dashboard: React.FC = () => {
       }
       setTodayAttendance(nextTodayAttendance);
 
-      let nextRecentPayments: any[] = [];
-      if (periodPayments && periodPayments.length > 0) {
-        nextRecentPayments = periodPayments.slice(0, 5);
-      } else {
+      let nextRecentPayments = periodPayments || [];
+      if (nextRecentPayments.length === 0) {
         const { data: recents } = await supabase
           .from("fee_payments")
           .select("id, amount, receipt_no, payment_mode, payment_date, is_reversal, students(full_name)")
@@ -473,12 +466,15 @@ export const Dashboard: React.FC = () => {
         todayDiaryLogs: nextDiaryLogs,
         todayAttendance: nextTodayAttendance,
         recentPayments: nextRecentPayments,
+        feeTrend7d: nextTrend,
+        pendingEnquiriesCount: nextEnqCount,
+        pendingFeesCount: nextUnpaidFees,
       });
 
-      // Warm up fee summary cache quietly in background (non-blocking)
       feesService.getFeeSummary().catch(() => null);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error loading dashboard metrics:", err);
+      setLoadError(err?.message || "Unable to fetch latest campus metrics.");
     } finally {
       hasLoadedOnceRef.current = true;
       setLoading(false);
@@ -493,8 +489,7 @@ export const Dashboard: React.FC = () => {
   const activeAbsent = isTeacher
     ? Math.max(0, teacherAttendance.total - teacherAttendance.present)
     : todayAttendance.absent;
-  const attendancePct =
-    activeAttendance.total > 0 ? activeAttendance.percentage : 0;
+  const attendancePct = activeAttendance.total > 0 ? activeAttendance.percentage : 0;
   const hourNow = new Date().getHours();
   const timeGreeting = hourNow < 12 ? "Good Morning" : hourNow < 17 ? "Good Afternoon" : "Good Evening";
   const firstName = (user?.full_name || "Admin").split(" ")[0];
@@ -502,14 +497,22 @@ export const Dashboard: React.FC = () => {
   return (
     <div className="space-y-4 max-w-7xl mx-auto">
       {notice && (
-        <AlertNotice
-          type={notice.type}
-          message={notice.message}
-          onDismiss={() => setNotice(null)}
-        />
+        <AlertNotice type={notice.type} message={notice.message} onDismiss={() => setNotice(null)} />
       )}
 
-      {/* Dynamic Greeting + Role Specification Badge + Period Switcher Pills */}
+      {loadError && (
+        <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-xs flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle size={16} className="shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => loadDashboardMetrics(true)}>
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {/* Header + Period Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 px-0.5">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -520,9 +523,11 @@ export const Dashboard: React.FC = () => {
               {roleSpec.shortBadge}
             </Badge>
           </div>
-          <p className="text-xs sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
             {roleSpec.displayTitle} • {activeAttendance.present}/{activeAttendance.total} marked
-            {isExecutive ? ` • ${defaulters.length} defaulters (<${adminPrefs.attendanceThresholdPct}%)` : ` • ${teacherBatches.length} assigned batches`}
+            {isExecutive
+              ? ` • ${defaulters.length} defaulters (<${adminPrefs.attendanceThresholdPct}%)`
+              : ` • ${teacherBatches.length} assigned batches`}
           </p>
         </div>
 
@@ -534,9 +539,9 @@ export const Dashboard: React.FC = () => {
                 key={pill.id}
                 type="button"
                 onClick={() => setSelectedPeriod(pill.id)}
-                className={`min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition active:scale-95 shrink-0 snap-start ${
+                className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold transition active:scale-95 shrink-0 snap-start ${
                   active
-                    ? "bg-white dark:bg-[#111c2e] border-2 border-emerald-500 dark:border-emerald-400 text-slate-900 dark:text-slate-100 shadow-sm"
+                    ? "bg-[#102f50] dark:bg-blue-600 text-white shadow-sm"
                     : "bg-white dark:bg-[#111c2e] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                 }`}
               >
@@ -547,7 +552,7 @@ export const Dashboard: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsRoleSettingsOpen((v) => !v)}
-            className={`min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 transition active:scale-95 shrink-0 snap-start ${
+            className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition active:scale-95 shrink-0 snap-start ${
               isRoleSettingsOpen
                 ? "bg-[#16466f] text-white border border-[#16466f]"
                 : "bg-white dark:bg-[#111c2e] border border-slate-200 dark:border-slate-700 text-[#16466f] dark:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -559,264 +564,22 @@ export const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Collapsible Role-Specific Settings & Policy Desk right on Dashboard */}
       {isRoleSettingsOpen && (
-        <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <Sliders size={16} className="text-[#16466f] dark:text-blue-400" />
-                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
-                  {isTeacher
-                    ? "Faculty Workspace Settings & Teaching Preferences"
-                    : `${roleSpec.displayTitle} — Campus Governance & Security Settings`}
-                </h2>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {roleSpec.scopeSummary}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap shrink-0">
-              <Link
-                to="/settings"
-                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
-              >
-                <KeyRound size={13} />
-                <span>Profile &amp; Password</span>
-              </Link>
-              {isExecutive && (
-                <>
-                  <Link
-                    to="/settings/users"
-                    className="px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/50 text-xs font-bold text-[#16466f] dark:text-blue-300 hover:bg-blue-100/70 inline-flex items-center gap-1.5"
-                  >
-                    <Users size={13} />
-                    <span>User Logins</span>
-                  </Link>
-                  <Link
-                    to="/settings/whatsapp"
-                    className="px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/50 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70 inline-flex items-center gap-1.5"
-                  >
-                    <MessageSquare size={13} />
-                    <span>WhatsApp API</span>
-                  </Link>
-                  <Link
-                    to="/settings/activity"
-                    className="px-3 py-1.5 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/50 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100/70 inline-flex items-center gap-1.5"
-                  >
-                    <Activity size={13} />
-                    <span>Audit Log</span>
-                  </Link>
-                  {role === "owner" && (
-                    <Link
-                      to="/settings/backup"
-                      className="px-3 py-1.5 rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/70 dark:bg-purple-950/50 text-xs font-bold text-purple-800 dark:text-purple-300 hover:bg-purple-100/70 inline-flex items-center gap-1.5"
-                    >
-                      <Database size={13} />
-                      <span>Backups</span>
-                    </Link>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-
-          {isExecutive ? (
-            <form onSubmit={handleSaveAdminPrefs} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                    Defaulter Attendance Threshold (%)
-                  </label>
-                  <input
-                    type="number"
-                    min={40}
-                    max={99}
-                    value={adminPrefs.attendanceThresholdPct}
-                    onChange={(e) =>
-                      setAdminPrefs((p) => ({
-                        ...p,
-                        attendanceThresholdPct: Number(e.target.value) || 75,
-                      }))
-                    }
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
-                  />
-                  <span className="block text-[10px] text-slate-400">
-                    Students below this % appear in the Defaulters watchlist.
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                    Active Academic Session
-                  </label>
-                  <input
-                    type="text"
-                    value={adminPrefs.academicSession}
-                    onChange={(e) =>
-                      setAdminPrefs((p) => ({ ...p, academicSession: e.target.value }))
-                    }
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
-                  />
-                  <span className="block text-[10px] text-slate-400">
-                    Applied to new batch enrollments and fee registers.
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                    Admission Number Prefix
-                  </label>
-                  <input
-                    type="text"
-                    value={adminPrefs.admissionPrefix}
-                    onChange={(e) =>
-                      setAdminPrefs((p) => ({ ...p, admissionPrefix: e.target.value }))
-                    }
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
-                  />
-                  <span className="block text-[10px] text-slate-400">
-                    Format prefix for auto-generated student IDs.
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700 dark:text-slate-200">
-                  <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
-                    <input
-                      type="checkbox"
-                      checked={adminPrefs.autoWhatsAppAbsentAlert}
-                      onChange={(e) =>
-                        setAdminPrefs((p) => ({ ...p, autoWhatsAppAbsentAlert: e.target.checked }))
-                      }
-                      className="rounded border-slate-300 text-[#16466f]"
-                    />
-                    <span>Auto-queue WhatsApp alerts on Absent roll call</span>
-                  </label>
-
-                  <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
-                    <input
-                      type="checkbox"
-                      checked={adminPrefs.lockStudentProfileEdits}
-                      onChange={(e) =>
-                        setAdminPrefs((p) => ({ ...p, lockStudentProfileEdits: e.target.checked }))
-                      }
-                      className="rounded border-slate-300 text-[#16466f]"
-                    />
-                    <span>Lock student self-photo updates after verification</span>
-                  </label>
-                </div>
-
-                <Button type="submit" variant="primary" size="sm" icon={<CheckCircle2 size={14} />}>
-                  Save Admin Policy
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <form onSubmit={handleSaveTeacherPrefs} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                    Default Roll Call Marking
-                  </label>
-                  <select
-                    value={teacherPrefs.defaultRollCallStatus}
-                    onChange={(e) =>
-                      setTeacherPrefs((p) => ({
-                        ...p,
-                        defaultRollCallStatus: e.target.value as "present" | "absent",
-                      }))
-                    }
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
-                  >
-                    <option value="present">Mark All Present by Default</option>
-                    <option value="absent">Mark All Absent by Default</option>
-                  </select>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                    Default Homework Due Window (Days)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={14}
-                    value={teacherPrefs.defaultHomeworkDueDays}
-                    onChange={(e) =>
-                      setTeacherPrefs((p) => ({
-                        ...p,
-                        defaultHomeworkDueDays: Number(e.target.value) || 2,
-                      }))
-                    }
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                    Default Weekly Test Max Marks
-                  </label>
-                  <input
-                    type="number"
-                    min={10}
-                    max={200}
-                    value={teacherPrefs.defaultExamMaxMarks}
-                    onChange={(e) =>
-                      setTeacherPrefs((p) => ({
-                        ...p,
-                        defaultExamMaxMarks: Number(e.target.value) || 50,
-                      }))
-                    }
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700 dark:text-slate-200">
-                  <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
-                    <input
-                      type="checkbox"
-                      checked={teacherPrefs.autoPublishDiaryToPortal}
-                      onChange={(e) =>
-                        setTeacherPrefs((p) => ({
-                          ...p,
-                          autoPublishDiaryToPortal: e.target.checked,
-                        }))
-                      }
-                      className="rounded border-slate-300 text-[#16466f]"
-                    />
-                    <span>Auto-publish Class Diary topics to Student Portal</span>
-                  </label>
-
-                  <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
-                    <input
-                      type="checkbox"
-                      checked={teacherPrefs.doubtDeskInstantAlert}
-                      onChange={(e) =>
-                        setTeacherPrefs((p) => ({
-                          ...p,
-                          doubtDeskInstantAlert: e.target.checked,
-                        }))
-                      }
-                      className="rounded border-slate-300 text-[#16466f]"
-                    />
-                    <span>Highlight new Student Doubt Desk queries</span>
-                  </label>
-                </div>
-
-                <Button type="submit" variant="primary" size="sm" icon={<CheckCircle2 size={14} />}>
-                  Save Faculty Preferences
-                </Button>
-              </div>
-            </form>
-          )}
-        </div>
+        <DashboardRoleSettingsPanel
+          role={role}
+          isTeacher={isTeacher}
+          isExecutive={isExecutive}
+          roleSpec={roleSpec}
+          adminPrefs={adminPrefs}
+          setAdminPrefs={setAdminPrefs}
+          teacherPrefs={teacherPrefs}
+          setTeacherPrefs={setTeacherPrefs}
+          onSaveAdminPrefs={handleSaveAdminPrefs}
+          onSaveTeacherPrefs={handleSaveTeacherPrefs}
+        />
       )}
 
-      {/* Bento Row 1: Hero Card + Dual KPIs */}
+      {/* Compact Hero + Dual KPI Strip */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         <div className="lg:col-span-7">
           <WaveHeroCard
@@ -847,11 +610,7 @@ export const Dashboard: React.FC = () => {
                   { value: activeAbsent, color: "#f43f5e", label: "Ab" },
                 ]}
                 centerLabel={
-                  selectedPeriod === "today"
-                    ? "Today"
-                    : selectedPeriod === "week"
-                    ? "7d"
-                    : "Month"
+                  selectedPeriod === "today" ? "Today" : selectedPeriod === "week" ? "7d" : "Month"
                 }
               />
             }
@@ -898,7 +657,6 @@ export const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Compact Alert Strip */}
       <RemarkStrip
         left={
           isTeacher
@@ -923,7 +681,7 @@ export const Dashboard: React.FC = () => {
         }}
       />
 
-      {/* Bento Row 3: Categorized 3-Column Role-Specific Action & Settings Launchers */}
+      {/* Categorized 3-Column Launchers */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         <LauncherSectionCard
           title={isTeacher ? "Classroom & Roll Call" : "Admissions & Operations"}
@@ -1172,298 +930,39 @@ export const Dashboard: React.FC = () => {
         )}
       </div>
 
-      {/* STRICTLY ISOLATED FACULTY / TEACHER BENTO DETAILS */}
       {isTeacher && (
-        <>
-          <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Calendar className="text-[#16466f] dark:text-blue-400" size={18} />
-                <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                  Today's Scheduled Classes ({todayClasses.length})
-                </h3>
-              </div>
-              <Link to="/timetable" className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline">
-                Full Timetable →
-              </Link>
-            </div>
-
-            {todayClasses.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500 italic">
-                No classes scheduled for you today. Check your weekly timetable for upcoming lectures.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {todayClasses.map((c) => (
-                  <div
-                    key={c.id}
-                    className="p-3.5 bg-slate-50/80 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col justify-between space-y-3"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
-                        <span className="font-bold text-[#16466f] dark:text-blue-300 flex items-center gap-1 font-mono">
-                          <Clock size={12} />
-                          {c.start_time?.slice(0, 5)} - {c.end_time?.slice(0, 5)}
-                        </span>
-                        <Badge variant="blue" size="sm">
-                          {c.room_number || "Room 101"}
-                        </Badge>
-                      </div>
-                      <h4 className="font-bold text-slate-900 dark:text-slate-100 text-sm">{c.subject}</h4>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{c.batches?.name || "Assigned Batch"}</p>
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-700">
-                      <Link to={`/attendance?batchId=${c.batch_id}`} className="flex-1">
-                        <Button variant="primary" size="sm" className="w-full text-xs">
-                          Take Attendance
-                        </Button>
-                      </Link>
-                      <Link to="/diary" className="flex-1">
-                        <Button variant="outline" size="sm" className="w-full text-xs">
-                          Write Diary
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {teacherBatches.length > 0 && (
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                    <BookOpen size={13} className="text-[#16466f] dark:text-blue-400" />
-                    <span className="font-bold">Your Assigned Batches ({teacherBatches.length}):</span>
-                  </div>
-                  <Link to="/batches" className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline">
-                    View All Batches →
-                  </Link>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {teacherBatches.map((b) => (
-                    <Link
-                      key={b.id}
-                      to={`/attendance?batchId=${b.id}`}
-                      className="min-h-[52px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 hover:bg-blue-100/80 dark:hover:bg-blue-950/70 text-blue-950 dark:text-blue-100 border border-blue-200 dark:border-blue-800/70 active:scale-[0.99] transition"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold truncate">{b.name}</div>
-                        <div className="text-[11px] text-blue-700 dark:text-blue-300 truncate">{b.course_name}</div>
-                      </div>
-                      <span className="text-[11px] font-bold text-[#16466f] dark:text-blue-300 shrink-0 ml-2">
-                        Mark Attendance →
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <h3 className="font-extrabold text-[#102f50] dark:text-slate-100 text-sm font-['Manrope'] flex items-center gap-1.5">
-                  <BookCheck size={15} className="text-blue-600 dark:text-blue-400" />
-                  My Recent Class Diary Entries
-                </h3>
-                <p className="text-xs text-slate-400 dark:text-slate-500">Your latest syllabus &amp; lecture logs</p>
-              </div>
-              <Link to="/diary" className="min-h-[36px] text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline inline-flex items-center gap-1">
-                Open Diary <ArrowUpRight size={13} />
-              </Link>
-            </div>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-3">
-              {teacherDiaryLogs.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400 dark:text-slate-500 italic">
-                  No diary entries logged yet. Record your lecture topics in Class Diary after class.
-                </div>
-              ) : (
-                teacherDiaryLogs.map((dl) => (
-                  <div key={dl.id} className="py-2.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <b className="text-slate-800 dark:text-slate-100">{dl.subject}</b>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
-                        {dl.batches?.name} • {dl.date}
-                      </span>
-                    </div>
-                    <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5 truncate">
-                      {dl.topics_covered || "Topics logged"}
-                    </p>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </>
+        <TeacherDashboardSection
+          todayClasses={todayClasses}
+          teacherBatches={teacherBatches}
+          teacherDiaryLogs={teacherDiaryLogs}
+        />
       )}
 
-      {/* EXECUTIVE / ADMIN / OWNER BENTO DETAILS */}
       {isExecutive && (
-        <>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Attendance Defaulters */}
-            <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div className="min-w-0">
-                    <h3 className="font-extrabold text-[#102f50] dark:text-slate-100 text-sm font-['Manrope'] flex items-center gap-1.5">
-                      <ShieldAlert size={15} className="text-rose-600 dark:text-rose-400 shrink-0" />
-                      <span className="truncate">
-                        Attendance Defaulters (&lt;{adminPrefs.attendanceThresholdPct}%)
-                      </span>
-                    </h3>
-                    <p className="text-xs text-slate-400 dark:text-slate-500">
-                      Students flagged below mandatory threshold
-                    </p>
-                  </div>
-                  <Badge variant={defaulters.length > 0 ? "red" : "green"} size="sm">
-                    {defaulters.length} Flagged
-                  </Badge>
-                </div>
-
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-3">
-                  {defaulters.length === 0 ? (
-                    <div className="py-10 text-center text-xs text-slate-400 dark:text-slate-500 italic">
-                      Excellent! All enrolled students maintain compliance above {adminPrefs.attendanceThresholdPct}%.
-                    </div>
-                  ) : (
-                    defaulters.map((d) => (
-                      <div key={d.student_id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                        <div className="min-w-0">
-                          <b className="text-slate-800 dark:text-slate-100 block truncate">{d.student_name}</b>
-                          <span className="text-slate-400 dark:text-slate-500 font-mono text-[11px] block truncate">
-                            {d.admission_no} • {d.batch_name}
-                          </span>
-                        </div>
-                        <Badge variant="red" size="sm">
-                          {d.percentage.toFixed(1)}%
-                        </Badge>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={handleOpenDefaulterWhatsApp}
-                  className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
-                >
-                  <MessageSquare size={13} />
-                  <span>WhatsApp Defaulters ({defaulters.length})</span>
-                </button>
-                <Link to="/attendance" className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline">
-                  Audit Attendance Register →
-                </Link>
-              </div>
-            </div>
-
-            {/* Lectures & Diary */}
-            <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div className="min-w-0">
-                    <h3 className="font-extrabold text-[#102f50] dark:text-slate-100 text-sm font-['Manrope'] flex items-center gap-1.5">
-                      <BookCheck size={15} className="text-blue-600 dark:text-blue-400 shrink-0" />
-                      <span className="truncate">
-                        {periodInfo.isSingleDay
-                          ? periodInfo.isHistorical
-                            ? `${periodInfo.periodLabel} Lectures & Diary`
-                            : "Today's Lectures & Diary"
-                          : `Lectures & Diary (${periodInfo.periodLabel})`}
-                      </span>
-                    </h3>
-                    <p className="text-xs text-slate-400 dark:text-slate-500">Logged class topics &amp; syllabus progress</p>
-                  </div>
-                  <Link to="/diary" className="min-h-[36px] text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline inline-flex items-center gap-1 shrink-0">
-                    Diary <ArrowUpRight size={13} />
-                  </Link>
-                </div>
-
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-3">
-                  {todayDiaryLogs.length === 0 ? (
-                    <div className="py-10 text-center text-xs text-slate-400 dark:text-slate-500 italic">
-                      No class diary logs submitted for this period. Teachers submit entries after concluding lectures.
-                    </div>
-                  ) : (
-                    todayDiaryLogs.map((dl) => (
-                      <div key={dl.id} className="py-2.5 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <b className="text-slate-800 dark:text-slate-100 truncate">{dl.subject}</b>
-                          <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">{dl.batches?.name}</span>
-                        </div>
-                        <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5 truncate">
-                          {dl.topics_covered || "Topics not specified"}
-                        </p>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500">Faculty: {dl.teachers?.full_name}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-right">
-                <Link to="/diary" className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline">
-                  Inspect Full Syllabus Progress →
-                </Link>
-              </div>
-            </div>
-          </div>
-
-          {/* Recent Collections Ledger — strictly Executive only */}
-          <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div>
-                <h3 className="font-extrabold text-[#102f50] dark:text-slate-100 text-sm font-['Manrope']">
-                  Recent Fee Collections
-                </h3>
-                <p className="text-xs text-slate-400 dark:text-slate-500">Audited student payment transactions</p>
-              </div>
-              <Link to="/fees" className="min-h-[36px] text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline inline-flex items-center gap-1">
-                Ledger <ArrowUpRight size={13} />
-              </Link>
-            </div>
-
-            {recentPayments.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500 italic">
-                No fee payments recorded recently.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-                {recentPayments.map((p) => (
-                  <div key={p.id} className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-700/80 text-xs">
-                    <div className="font-bold text-slate-800 dark:text-slate-100 truncate">
-                      {(p.students as any)?.full_name || "Student"}
-                    </div>
-                    <div className="font-mono text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">
-                      {p.receipt_no} • {p.payment_mode?.toUpperCase()}
-                    </div>
-                    <div className={`mt-2 font-bold tabular-nums ${p.is_reversal ? "text-rose-600 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`}>
-                      {p.is_reversal ? "- " : "+ "}₹{Number(p.amount).toLocaleString("en-IN")}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <WhatsAppNotificationModal
-            isOpen={whatsappModalData.isOpen}
-            onClose={() => setWhatsappModalData((prev) => ({ ...prev, isOpen: false }))}
-            type="fee_reminder"
-            targets={whatsappModalData.targets}
-            onSuccess={(count) => {
-              setNotice({
-                type: "success",
-                message: `${count} WhatsApp fee reminder(s) successfully queued for dispatch.`,
-              });
-            }}
-          />
-        </>
+        <ExecutiveDashboardSection
+          studentCount={studentCount}
+          batchCount={batchCount}
+          todayAttendance={todayAttendance}
+          attendanceThresholdPct={adminPrefs.attendanceThresholdPct}
+          defaulters={defaulters}
+          todayDiaryLogs={todayDiaryLogs}
+          recentPayments={recentPayments}
+          feeTrend7d={feeTrend7d}
+          pendingEnquiriesCount={pendingEnquiriesCount}
+          pendingFeesCount={pendingFeesCount}
+          periodLabel={periodInfo.periodLabel}
+          isHistorical={periodInfo.isHistorical}
+          isSingleDay={periodInfo.isSingleDay}
+          onOpenDefaulterWhatsApp={handleOpenDefaulterWhatsApp}
+          whatsappModalData={whatsappModalData}
+          onCloseWhatsappModal={() => setWhatsappModalData((prev) => ({ ...prev, isOpen: false }))}
+          onWhatsappSuccess={(count) => {
+            setNotice({
+              type: "success",
+              message: `${count} WhatsApp fee reminder(s) successfully queued for dispatch.`,
+            });
+          }}
+        />
       )}
     </div>
   );

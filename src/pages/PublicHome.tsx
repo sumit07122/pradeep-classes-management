@@ -84,9 +84,9 @@ const METHODOLOGY_STEPS = [
   },
   {
     number: "04",
-    title: "Direct Parent Portal & Class Diary Loop",
+    title: "Direct Student Portal & Class Diary Loop",
     description:
-      "Parents receive attendance check-ins, daily homework topics, exam scorecards, and transparent digital fee receipts directly on their phone.",
+      "Families receive WhatsApp attendance check-ins, daily homework topics, exam scorecards, and transparent digital fee receipts directly.",
   },
 ];
 
@@ -489,7 +489,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
                 <span aria-hidden="true">·</span>
                 <span>Hindi &amp; English Medium</span>
                 <span aria-hidden="true">·</span>
-                <span>Live Parent Portal</span>
+                <span>Live Student Portal</span>
               </div>
             </div>
 
@@ -895,7 +895,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
                   Install the Mobile Portal App
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                  Fast offline-ready access for students, parents, and teachers.
+                  Fast offline-ready access for students, faculty, and administration.
                 </p>
               </div>
               <PWAInstallPrompt className="self-start sm:self-auto shrink-0" />

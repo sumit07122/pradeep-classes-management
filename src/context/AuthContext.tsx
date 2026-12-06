@@ -3,13 +3,40 @@ import { isSupabaseConfigured } from "../lib/env";
 import { authService } from "../services/authService";
 import type { UserProfile, UserRole } from "../types";
 
+export interface ImpersonationState {
+  adminName: string;
+  adminRole: UserRole;
+  targetName: string;
+  targetRole: UserRole;
+  originalSession: {
+    access_token: string;
+    refresh_token: string;
+  };
+}
+
 export interface AuthContextType {
   user: UserProfile | null;
   role: UserRole;
   isAuthenticated: boolean;
   isLoading: boolean;
   authError: string | null;
-  signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  impersonation?: ImpersonationState | null;
+  signIn: (
+    identifier: string,
+    password: string
+  ) => Promise<{
+    success: boolean;
+    error?: string;
+    role?: UserRole;
+    user?: UserProfile;
+    retryAfterSeconds?: number;
+  }>;
+  impersonateUser?: (targetUserId: string) => Promise<{
+    success: boolean;
+    role?: UserRole;
+    error?: string;
+  }>;
+  exitImpersonation?: () => Promise<{ success: boolean; error?: string }>;
   signOut: () => Promise<void>;
   clearError: () => void;
 }
@@ -22,13 +49,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [impersonation, setImpersonation] = useState<ImpersonationState | null>(null);
 
   // Fail-closed profile loader
   const loadUserProfile = useCallback(async (userId: string) => {
     const res = await authService.getUserProfile(userId);
 
     if (res.notProvisioned) {
-      // FAIL CLOSED: No synthetic profile created
       setUser(null);
       setIsAuthenticated(false);
       setAuthError(
@@ -39,12 +66,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     if (res.error || !res.profile) {
-      // Database/network error: FAIL CLOSED
       setUser(null);
       setIsAuthenticated(false);
       setAuthError(
         `Database authorization error: ${res.error || "Unable to retrieve profile permissions."}`
       );
+      await authService.signOut();
       return;
     }
 
@@ -54,36 +81,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthError(null);
   }, []);
 
-  // Initialize auth session ONCE on mount - completely independent of dev role state
   useEffect(() => {
     let isMounted = true;
 
     async function initAuth() {
       setIsLoading(true);
 
-      try {
-        const session = await authService.getSession();
-        if (session && isMounted) {
-          await loadUserProfile(session.user.id);
-          if (isMounted) setIsLoading(false);
-          return;
-        }
-      } catch {
-        // Continue to standard check
-      }
-
       if (!isSupabaseConfigured) {
-        // Fail closed when Supabase env vars are missing
         setUser(null);
         setIsAuthenticated(false);
-        setAuthError(
-          "System configuration error: Supabase environment variables are missing."
-        );
+        setAuthError("System configuration error: Supabase environment variables are missing.");
         setIsLoading(false);
         return;
       }
 
-      // Supabase is configured: check real session
       try {
         const session = await authService.getSession();
         if (session && isMounted) {
@@ -106,7 +117,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     initAuth();
 
-    // Attach auth state change listener with safe cleanup
     const { unsubscribe } = authService.onAuthStateChange(async (userId) => {
       if (!isMounted) return;
       if (userId) {
@@ -114,6 +124,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         setUser(null);
         setIsAuthenticated(false);
+        setImpersonation(null);
       }
     });
 
@@ -121,32 +132,93 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isMounted = false;
       unsubscribe();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadUserProfile]);
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = useCallback(async (identifier: string, password: string) => {
     setAuthError(null);
+    setImpersonation(null);
 
-    const res = await authService.signIn(email, password);
+    const res = await authService.signIn(identifier, password);
 
     if (res.error || !res.user) {
       setAuthError(res.error || "Authentication failed.");
-      return { success: false, error: res.error || "Authentication failed." };
+      return {
+        success: false,
+        error: res.error || "Authentication failed.",
+        retryAfterSeconds: res.retryAfterSeconds,
+      };
     }
 
     setUser(res.user);
     setRole(res.user.role);
     setIsAuthenticated(true);
     return { success: true, role: res.user.role, user: res.user };
-  };
+  }, []);
 
-  const signOut = async () => {
+  const impersonateUser = useCallback(
+    async (targetUserId: string) => {
+      if (!user) {
+        return { success: false, error: "Not signed in." };
+      }
+      if (impersonation) {
+        return { success: false, error: "Already in an active Login-As session. Exit first before switching." };
+      }
+
+      const adminName = user.full_name;
+      const adminRole = user.role;
+
+      const res = await authService.impersonateUser(targetUserId);
+      if (res.error || !res.user || !res.originalSession) {
+        return { success: false, error: res.error || "Failed to switch account." };
+      }
+
+      setImpersonation({
+        adminName,
+        adminRole,
+        targetName: res.user.full_name,
+        targetRole: res.user.role,
+        originalSession: res.originalSession,
+      });
+      setUser(res.user);
+      setRole(res.user.role);
+      setIsAuthenticated(true);
+      setAuthError(null);
+
+      return { success: true, role: res.user.role };
+    },
+    [user, impersonation]
+  );
+
+  const exitImpersonation = useCallback(async () => {
+    if (!impersonation) {
+      return { success: false, error: "No active impersonation session." };
+    }
+
+    const res = await authService.restoreSession(impersonation.originalSession);
+    if (res.error || !res.user) {
+      setImpersonation(null);
+      setUser(null);
+      setIsAuthenticated(false);
+      await authService.signOut();
+      return { success: false, error: res.error || "Admin session expired." };
+    }
+
+    setImpersonation(null);
+    setUser(res.user);
+    setRole(res.user.role);
+    setIsAuthenticated(true);
+    setAuthError(null);
+    return { success: true };
+  }, [impersonation]);
+
+  const signOut = useCallback(async () => {
+    setImpersonation(null);
     setUser(null);
     setIsAuthenticated(false);
     await authService.signOut();
-  };
+  }, []);
 
-  const clearError = () => setAuthError(null);
+  const clearError = useCallback(() => setAuthError(null), []);
 
   const value = useMemo(
     () => ({
@@ -155,11 +227,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAuthenticated,
       isLoading,
       authError,
+      impersonation,
       signIn,
+      impersonateUser,
+      exitImpersonation,
       signOut,
       clearError,
     }),
-    [user, role, isAuthenticated, isLoading, authError]
+    [
+      user,
+      role,
+      isAuthenticated,
+      isLoading,
+      authError,
+      impersonation,
+      signIn,
+      impersonateUser,
+      exitImpersonation,
+      signOut,
+      clearError,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

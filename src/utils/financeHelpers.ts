@@ -196,9 +196,13 @@ export function resolveWorkspacePath(
       : "/dashboard";
   }
 
-  // owner | admin
-  if (safeFrom && !safeFrom.startsWith("/portal") && !safeFrom.startsWith("/migration")) {
-    return safeFrom;
+  if (role === "owner" || role === "admin") {
+    if (safeFrom && !safeFrom.startsWith("/portal") && !safeFrom.startsWith("/migration")) {
+      return safeFrom;
+    }
+    return "/dashboard";
   }
-  return "/dashboard";
+
+  // Unknown or unprovisioned role fails closed
+  return "/unauthorized";
 }

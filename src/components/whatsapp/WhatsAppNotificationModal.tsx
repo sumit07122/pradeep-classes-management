@@ -99,7 +99,7 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
   if (!isOpen || targets.length === 0) return null;
 
   const isLiveConfigured = Boolean(
-    settings?.is_enabled && settings?.phone_number_id && settings?.api_token
+    settings?.is_enabled && settings?.phone_number_id && settings?.has_api_token
   );
 
   const getRecipientInfo = (target: NotificationTarget) => {

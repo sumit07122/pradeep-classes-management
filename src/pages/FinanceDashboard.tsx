@@ -4,23 +4,18 @@ import {
   Receipt,
   Briefcase,
   ArrowUpRight,
-  ArrowDownRight,
   PlusCircle,
   Layers,
   Users,
   BarChart3,
   CreditCard,
   IndianRupee,
-  Clock,
   MessageSquare,
   Calendar,
   Wallet,
-  CheckCircle2,
   AlertTriangle,
   History,
   Sliders,
-  FileSpreadsheet,
-  KeyRound,
   Sparkles,
 } from "lucide-react";
 import { Button, Badge, AlertNotice } from "../components/common";
@@ -33,6 +28,9 @@ import { ExpenseModal } from "../components/finance/ExpenseModal";
 import { CashAndProfitPanel } from "../components/finance/CashAndProfitPanel";
 import { SalesAndLeadsPanel } from "../components/finance/SalesAndLeadsPanel";
 import { StockAndOperationsPanel } from "../components/finance/StockAndOperationsPanel";
+import { FinanceDeskSettingsPanel } from "../components/finance/FinanceDeskSettingsPanel";
+import { FinanceDefaultersWatchlist } from "../components/finance/FinanceDefaultersWatchlist";
+import { FinanceUnifiedLedger } from "../components/finance/FinanceUnifiedLedger";
 import {
   FeeStructuresModal,
   CollectFeeModal,
@@ -529,152 +527,13 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
 
       {/* Collapsible Finance Desk Settings & Billing Policy Panel */}
       {isFinanceSettingsOpen && (
-        <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <Sliders size={16} className="text-emerald-600 dark:text-emerald-400" />
-                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
-                  Finance Officer Settings, Billing Rules &amp; Counter Configuration
-                </h2>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Configure receipt numbering, counter UPI handle, opening cash drawer float, late fee rules, and course fee templates.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsFeeStructuresOpen(true)}
-                className="px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/50 text-xs font-bold text-[#16466f] dark:text-blue-300 hover:bg-blue-100/70 inline-flex items-center gap-1.5"
-              >
-                <Layers size={13} />
-                <span>Course Fee Templates</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportStatement}
-                className="px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/50 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70 inline-flex items-center gap-1.5"
-              >
-                <FileSpreadsheet size={13} />
-                <span>Export P&amp;L CSV</span>
-              </button>
-              <Link
-                to="/settings"
-                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
-              >
-                <KeyRound size={13} />
-                <span>Profile &amp; Password</span>
-              </Link>
-            </div>
-          </div>
-
-          <form onSubmit={handleSaveFinancePrefs} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                  Official Receipt Prefix
-                </label>
-                <input
-                  type="text"
-                  value={financePrefs.receiptPrefix}
-                  onChange={(e) =>
-                    setFinancePrefs((p) => ({ ...p, receiptPrefix: e.target.value }))
-                  }
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                  Default Payment Mode
-                </label>
-                <select
-                  value={financePrefs.defaultPaymentMode}
-                  onChange={(e) =>
-                    setFinancePrefs((p) => ({
-                      ...p,
-                      defaultPaymentMode: e.target.value as "cash" | "upi" | "bank_transfer",
-                    }))
-                  }
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
-                >
-                  <option value="upi">UPI QR / Instant</option>
-                  <option value="cash">Physical Cash Counter</option>
-                  <option value="bank_transfer">NEFT / IMPS Bank</option>
-                </select>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                  Official Campus UPI ID
-                </label>
-                <input
-                  type="text"
-                  value={financePrefs.instituteUpiId}
-                  onChange={(e) =>
-                    setFinancePrefs((p) => ({ ...p, instituteUpiId: e.target.value }))
-                  }
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                  Opening Cash Float (₹)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={financePrefs.cashDrawerOpeningBalance}
-                  onChange={(e) =>
-                    setFinancePrefs((p) => ({
-                      ...p,
-                      cashDrawerOpeningBalance: Number(e.target.value) || 0,
-                    }))
-                  }
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                  Overdue Late Fine (₹/Day)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={financePrefs.lateFeePerDay}
-                  onChange={(e) =>
-                    setFinancePrefs((p) => ({
-                      ...p,
-                      lateFeePerDay: Number(e.target.value) || 0,
-                    }))
-                  }
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={financePrefs.autoReceiptWhatsApp}
-                  onChange={(e) =>
-                    setFinancePrefs((p) => ({ ...p, autoReceiptWhatsApp: e.target.checked }))
-                  }
-                  className="rounded border-slate-300 text-[#16466f]"
-                />
-                <span>Auto-prompt WhatsApp digital receipt dispatch after collecting fees</span>
-              </label>
-
-              <Button type="submit" variant="primary" size="sm" icon={<CheckCircle2 size={14} />}>
-                Save Finance Settings
-              </Button>
-            </div>
-          </form>
-        </div>
+        <FinanceDeskSettingsPanel
+          financePrefs={financePrefs}
+          onChange={setFinancePrefs}
+          onSave={handleSaveFinancePrefs}
+          onOpenFeeStructures={() => setIsFeeStructuresOpen(true)}
+          onExportStatement={handleExportStatement}
+        />
       )}
 
       {/* Bento Top Row: KPIs + Quick Actions + Ledgers */}
@@ -991,305 +850,18 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
       </div>
 
       {/* Coaching ERP Operations: Defaulters Watchlist + Today's Cash Counter */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
-        {/* Fee Defaulters & Pending Watchlist */}
-        <div className="lg:col-span-2 bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 sm:p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 font-display flex items-center gap-2">
-                  <Clock size={17} className="text-amber-600 dark:text-amber-400 shrink-0" />
-                  Fee Defaulters &amp; Pending Dues Watchlist
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Collect overdue installments or trigger parent WhatsApp reminders in one click
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="flex rounded-xl sm:rounded-lg bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setDuesTab("overdue")}
-                    className={`min-h-[36px] sm:min-h-0 px-3 py-1 rounded-lg sm:rounded-md transition cursor-pointer tabular-nums ${
-                      duesTab === "overdue" ? "bg-white dark:bg-[#111c2e] text-rose-700 dark:text-rose-400 shadow-sm" : "text-slate-600 dark:text-slate-300"
-                    }`}
-                  >
-                    Overdue ({defaulterRecords.overdueCount})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDuesTab("pending")}
-                    className={`min-h-[36px] sm:min-h-0 px-3 py-1 rounded-lg sm:rounded-md transition cursor-pointer tabular-nums ${
-                      duesTab === "pending" ? "bg-white dark:bg-[#111c2e] text-slate-900 dark:text-slate-100 shadow-sm" : "text-slate-600 dark:text-slate-300"
-                    }`}
-                  >
-                    All Pending ({defaulterRecords.pendingCount})
-                  </button>
-                </div>
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsBatchInvoiceOpen(true)}
-                  icon={<Users size={13} />}
-                >
-                  Batch Bill
-                </Button>
-
-                {defaulterRecords.allUnpaid.length > 0 && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleOpenReminder(defaulterRecords.allUnpaid)}
-                    icon={<MessageSquare size={13} className="text-emerald-600" />}
-                    className="border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100"
-                  >
-                    Remind All
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {defaulterRecords.list.length === 0 ? (
-              <div className="py-12 text-center space-y-2">
-                <CheckCircle2 size={28} className="mx-auto text-emerald-500" />
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  {duesTab === "overdue"
-                    ? "No overdue student fee invoices right now."
-                    : "All issued fee invoices are fully settled!"}
-                </p>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                  Use Batch Bill or Issue Fee Invoice to generate new student fee dues.
-                </p>
-              </div>
-            ) : (
-              <>
-                {/* Mobile Card List */}
-                <div className="md:hidden space-y-3">
-                  {defaulterRecords.list.map((rec) => {
-                    const isOverdue = rec.status === "overdue" || (rec.due_date && rec.due_date < todayStr);
-                    return (
-                      <div
-                        key={rec.id}
-                        className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 space-y-2.5 text-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 dark:text-slate-100 truncate">{rec.student_name}</div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                              {rec.admission_no} • {rec.batch_name}
-                            </div>
-                          </div>
-                          <span className="font-extrabold text-rose-600 dark:text-rose-400 tabular-nums shrink-0 text-sm">
-                            ₹{rec.balance_due.toLocaleString("en-IN")}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate">{rec.title}</span>
-                          <span
-                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                              isOverdue ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300" : "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
-                            }`}
-                          >
-                            Due {rec.due_date}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-700">
-                          <button
-                            type="button"
-                            onClick={() => setCollectTarget(rec)}
-                            className="flex-1 min-h-[44px] py-2 rounded-xl bg-[#102f50] hover:bg-[#16466f] active:scale-[0.98] text-white text-xs font-bold transition cursor-pointer"
-                          >
-                            Collect Payment
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenReminder([rec])}
-                            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 active:scale-[0.98] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
-                          >
-                            <MessageSquare size={13} />
-                            Remind
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Desktop Table */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-700 text-[11px]">
-                      <tr>
-                        <th className="py-2.5 px-3">Student</th>
-                        <th className="py-2.5 px-3">Batch &amp; Fee</th>
-                        <th className="py-2.5 px-3">Due Date</th>
-                        <th className="py-2.5 px-3 text-right">Balance Due</th>
-                        <th className="py-2.5 px-3 text-right">Quick Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {defaulterRecords.list.map((rec) => {
-                        const isOverdue = rec.status === "overdue" || (rec.due_date && rec.due_date < todayStr);
-                        return (
-                          <tr key={rec.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
-                            <td className="py-2.5 px-3">
-                              <div className="font-bold text-slate-900 dark:text-slate-100">{rec.student_name}</div>
-                              <div className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">{rec.admission_no}</div>
-                            </td>
-                            <td className="py-2.5 px-3">
-                              <div className="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[180px]" title={rec.title}>
-                                {rec.title}
-                              </div>
-                              <div className="text-[11px] text-slate-400 dark:text-slate-500">{rec.batch_name}</div>
-                            </td>
-                            <td className="py-2.5 px-3 tabular-nums">
-                              <span
-                                className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  isOverdue ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300" : "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
-                                }`}
-                              >
-                                {rec.due_date}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3 text-right font-extrabold text-rose-600 dark:text-rose-400 tabular-nums">
-                              ₹{rec.balance_due.toLocaleString("en-IN")}
-                            </td>
-                            <td className="py-2.5 px-3 text-right">
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setCollectTarget(rec)}
-                                  className="px-2.5 py-1 rounded-lg bg-[#102f50] hover:bg-[#16466f] text-white text-[11px] font-bold transition cursor-pointer"
-                                >
-                                  Collect
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenReminder([rec])}
-                                  className="p-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 transition cursor-pointer"
-                                  title="Send WhatsApp fee reminder"
-                                >
-                                  <MessageSquare size={12} />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-            <span className="text-slate-400 dark:text-slate-500">Showing top priority balances</span>
-            <Link to="/fees" className="min-h-[36px] inline-flex items-center font-bold text-[#16466f] dark:text-blue-400 hover:underline">
-              Open Full Fee Ledger →
-            </Link>
-          </div>
-        </div>
-
-        {/* Today's Cash Counter & Payroll Snapshot */}
-        <div className="space-y-4 flex flex-col justify-between">
-          <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 font-display flex items-center gap-2">
-                  <Wallet size={17} className="text-[#16466f] dark:text-blue-400" />
-                  Today&apos;s Cash Counter
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Daily cashier closing ({todayStr})
-                </p>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 dark:bg-blue-950/60 text-[#16466f] dark:text-blue-300 tabular-nums">
-                {todayCounter.txnCount} txns
-              </span>
-            </div>
-
-            <div className="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-3.5 border border-slate-200/70 dark:border-slate-700 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Today&apos;s Total Inflow</span>
-              <span className="text-lg font-extrabold text-emerald-700 dark:text-emerald-400 font-display tabular-nums">
-                +₹{todayCounter.totalInflow.toLocaleString("en-IN")}
-              </span>
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between items-center py-1 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-600 dark:text-slate-300 font-medium">Cash in Counter</span>
-                <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                  ₹{todayCounter.cash.toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="flex justify-between items-center py-1 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-600 dark:text-slate-300 font-medium">UPI / QR Transfers</span>
-                <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                  ₹{todayCounter.upi.toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="flex justify-between items-center py-1 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-600 dark:text-slate-300 font-medium">Bank / IMPS / Card</span>
-                <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                  ₹{(todayCounter.bank + todayCounter.other).toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="flex justify-between items-center py-1 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-rose-600 dark:text-rose-400 font-medium">Today&apos;s Cash Outflow</span>
-                <span className="font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-                  -₹{todayCounter.todayExpenses.toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="flex justify-between items-center pt-1.5">
-                <span className="font-bold text-slate-800 dark:text-slate-100">Net Counter Balance</span>
-                <span
-                  className={`font-extrabold text-sm tabular-nums ${
-                    todayCounter.netDrawer >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"
-                  }`}
-                >
-                  ₹{todayCounter.netDrawer.toLocaleString("en-IN")}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Monthly Faculty Payroll Status Card */}
-          <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 font-display flex items-center gap-2">
-                <Briefcase size={15} className="text-purple-600 dark:text-purple-400" />
-                Payroll Status ({currentMonthStr})
-              </h4>
-              <Link to="/finance/payroll" className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline">
-                Manage →
-              </Link>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 p-3">
-                <div className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-400">Pending</div>
-                <div className="text-base font-extrabold text-slate-900 dark:text-slate-100 font-display tabular-nums mt-0.5">
-                  ₹{payrollSnapshot.pendingAmount.toLocaleString("en-IN")}
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                  {payrollSnapshot.pendingCount} sheets
-                </div>
-              </div>
-              <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50 p-3">
-                <div className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Disbursed</div>
-                <div className="text-base font-extrabold text-slate-900 dark:text-slate-100 font-display tabular-nums mt-0.5">
-                  ₹{payrollSnapshot.paidAmount.toLocaleString("en-IN")}
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                  {payrollSnapshot.paidCount} sheets
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <FinanceDefaultersWatchlist
+        duesTab={duesTab}
+        onChangeDuesTab={setDuesTab}
+        defaulterRecords={defaulterRecords}
+        todayCounter={todayCounter}
+        payrollSnapshot={payrollSnapshot}
+        todayStr={todayStr}
+        currentMonthStr={currentMonthStr}
+        onCollect={(rec) => setCollectTarget(rec)}
+        onOpenBatchInvoice={() => setIsBatchInvoiceOpen(true)}
+        onOpenReminder={handleOpenReminder}
+      />
 
       {/* Visual Analytics Charts Row 1: Cash Flow & Expense Breakdown */}
       {summary && (
@@ -1433,171 +1005,16 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
       </div>
 
       {/* Unified Recent Ledger Transactions */}
-      <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-          <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 font-display">
-              Recent Ledger Transactions
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Chronological view of student fee receipts, direct income inflows, and expense vouchers
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap rounded-xl sm:rounded-lg bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 text-xs font-semibold gap-1">
-            {(
-              [
-                { id: "all", label: "All Activity" },
-                { id: "fees", label: `Fees (${recentPayments.length})` },
-                { id: "incomes", label: `Incomes (${recentIncomes.length})` },
-                { id: "expenses", label: `Expenses (${recentExpenses.length})` },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setLedgerTab(t.id)}
-                className={`min-h-[38px] sm:min-h-0 px-2.5 sm:px-3 py-1.5 rounded-lg sm:rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                  ledgerTab === t.id
-                    ? "bg-white dark:bg-[#111c2e] text-slate-900 dark:text-slate-100 shadow-sm"
-                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Mobile Unified Ledger Cards */}
-        <div className="md:hidden space-y-2.5">
-          {sortedLedgerRows.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400 dark:text-slate-500">
-              No financial transactions recorded in this period.
-            </div>
-          ) : (
-            sortedLedgerRows.map((entry) => {
-              const isOut = entry.direction === "out";
-              return (
-                <div
-                  key={entry.id}
-                  className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/50 space-y-1.5 text-xs"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-900 dark:text-slate-100 truncate">{entry.title}</div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {entry.sortDate} • {entry.modeOrParty}
-                      </div>
-                    </div>
-                    <span
-                      className={`font-extrabold tabular-nums shrink-0 ${
-                        isOut ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
-                      }`}
-                    >
-                      {isOut ? "-" : "+"}₹{entry.amount.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 dark:border-slate-700">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold capitalize ${
-                        entry.kind === "expense" || entry.isReversed
-                          ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
-                          : entry.kind === "income"
-                          ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
-                          : "bg-blue-50 dark:bg-blue-950/60 text-[#16466f] dark:text-blue-300"
-                      }`}
-                    >
-                      {isOut ? <ArrowDownRight size={11} /> : <ArrowUpRight size={11} />}
-                      {entry.categoryLabel}
-                    </span>
-                    <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                      {entry.statusLabel}
-                    </span>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* Desktop Chronological Ledger Table */}
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-700 text-[11px]">
-              <tr>
-                <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">Type / Category</th>
-                <th className="py-3 px-4">Description / Payee</th>
-                <th className="py-3 px-4">Payment Method</th>
-                <th className="py-3 px-4 text-right">Amount (₹)</th>
-                <th className="py-3 px-4 text-center">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {sortedLedgerRows.map((entry) => {
-                const isOut = entry.direction === "out";
-                return (
-                  <tr key={entry.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
-                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                      {entry.sortDate}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold capitalize ${
-                          entry.kind === "expense" || entry.isReversed
-                            ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
-                            : entry.kind === "income"
-                            ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
-                            : "bg-blue-50 dark:bg-blue-950/60 text-[#16466f] dark:text-blue-300"
-                        }`}
-                      >
-                        {isOut ? <ArrowDownRight size={12} /> : <ArrowUpRight size={12} />}
-                        {entry.categoryLabel}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-slate-800 dark:text-slate-100 font-medium">
-                      {entry.title}
-                      {entry.kind === "fee" && entry.subtitle ? ` — ${entry.subtitle}` : ""}
-                    </td>
-                    <td className="py-3 px-4 uppercase text-slate-500 dark:text-slate-400 font-semibold text-[11px]">
-                      {entry.modeOrParty}
-                    </td>
-                    <td
-                      className={`py-3 px-4 text-right font-extrabold tabular-nums whitespace-nowrap ${
-                        isOut ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
-                      }`}
-                    >
-                      {isOut ? "-" : "+"}₹{entry.amount.toLocaleString("en-IN")}
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          entry.isReversed
-                            ? "bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300"
-                            : entry.kind === "expense"
-                            ? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
-                            : "bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300"
-                        }`}
-                      >
-                        {entry.statusLabel}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-
-              {sortedLedgerRows.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-400 dark:text-slate-500">
-                    No financial transactions recorded in this period.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <FinanceUnifiedLedger
+        ledgerTab={ledgerTab}
+        onChangeLedgerTab={setLedgerTab}
+        entries={sortedLedgerRows}
+        counts={{
+          fees: recentPayments.length,
+          incomes: recentIncomes.length,
+          expenses: recentExpenses.length,
+        }}
+      />
         </>
       )}
 

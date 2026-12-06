@@ -312,9 +312,9 @@ export const Enquiries: React.FC = () => {
             </div>
 
             {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
+            <div className="hidden md:block overflow-auto max-h-[65vh]">
+              <table className="w-full text-left text-xs tabular-nums">
+              <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className="py-3 px-3">Date</th>
                   <th className="py-3 px-3">Student &amp; Parent</th>

@@ -292,7 +292,7 @@ export const whatsappService = {
 
     try {
       const { data: settings } = await this.getSettings();
-      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.api_token);
+      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.has_api_token);
       const queueStatus = isLive ? "pending" : "skipped_test_mode";
 
       const rows = items.map((item) => ({
@@ -347,7 +347,7 @@ export const whatsappService = {
 
     try {
       const { data: settings } = await this.getSettings();
-      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.api_token);
+      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.has_api_token);
       const queueStatus = isLive ? "pending" : "skipped_test_mode";
 
       // Filter out any target whose amount_due is <= 0

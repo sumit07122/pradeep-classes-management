@@ -473,8 +473,8 @@ const TEACHER_SETTINGS_SPECS: RoleSettingSpec[] = [
   },
   {
     id: "autoPublishDiaryToPortal",
-    label: "Auto-Sync Diary to Parent Portal",
-    description: "Immediately publish logged lecture topics to student & parent view",
+    label: "Auto-Sync Diary to Student Portal",
+    description: "Immediately publish logged lecture topics to the student portal",
     controlType: "toggle",
   },
   {

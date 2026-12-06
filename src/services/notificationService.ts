@@ -113,7 +113,7 @@ export const notificationService = {
               .from("class_sessions")
               .select("id", { count: "exact", head: true })
               .gte("session_date", SESSION_START_DATE),
-            supabase.from("whatsapp_settings").select("is_enabled, api_token").maybeSingle(),
+            supabase.from("whatsapp_settings").select("is_enabled, has_api_token").maybeSingle(),
           ]);
 
         if (failedQueueCount && failedQueueCount > 0) {

@@ -1,7 +1,5 @@
-import { describe, it } from "node:test";
-import assert from "node:assert";
+import { describe, it, expect } from "vitest";
 
-// Helper replicating Dashboard date range logic
 function calculateDateRange(
   period: "today" | "yesterday" | "week" | "month" | "session" | "custom",
   customDate?: string,
@@ -84,7 +82,6 @@ function calculateDateRange(
   };
 }
 
-// Helper verifying whether the settings assistance card should be visible
 function shouldShowCredentialsAssistance(params: {
   role: string;
   isManagement: boolean;
@@ -108,123 +105,129 @@ describe("Executive Dashboard Historical Date Navigator", () => {
 
   it("calculates 'today' correctly with non-historical flag", () => {
     const res = calculateDateRange("today", undefined, refDate);
-    assert.strictEqual(res.startDate, "2026-11-29");
-    assert.strictEqual(res.endDate, "2026-11-29");
-    assert.strictEqual(res.isHistorical, false);
-    assert.strictEqual(res.isSingleDay, true);
+    expect(res.startDate).toBe("2026-11-29");
+    expect(res.endDate).toBe("2026-11-29");
+    expect(res.isHistorical).toBe(false);
+    expect(res.isSingleDay).toBe(true);
   });
 
   it("calculates 'yesterday' correctly as historical single day", () => {
     const res = calculateDateRange("yesterday", undefined, refDate);
-    assert.strictEqual(res.startDate, "2026-11-28");
-    assert.strictEqual(res.endDate, "2026-11-28");
-    assert.strictEqual(res.isHistorical, true);
-    assert.strictEqual(res.isSingleDay, true);
+    expect(res.startDate).toBe("2026-11-28");
+    expect(res.endDate).toBe("2026-11-28");
+    expect(res.isHistorical).toBe(true);
+    expect(res.isSingleDay).toBe(true);
   });
 
   it("calculates 'week' as 7-day range ending today", () => {
     const res = calculateDateRange("week", undefined, refDate);
-    assert.strictEqual(res.startDate, "2026-11-23");
-    assert.strictEqual(res.endDate, "2026-11-29");
-    assert.strictEqual(res.isHistorical, true);
-    assert.strictEqual(res.isSingleDay, false);
+    expect(res.startDate).toBe("2026-11-23");
+    expect(res.endDate).toBe("2026-11-29");
+    expect(res.isHistorical).toBe(true);
+    expect(res.isSingleDay).toBe(false);
   });
 
   it("calculates 'month' from 1st of current month to today", () => {
     const res = calculateDateRange("month", undefined, refDate);
-    assert.strictEqual(res.startDate, "2026-11-01");
-    assert.strictEqual(res.endDate, "2026-11-29");
-    assert.strictEqual(res.isHistorical, true);
-    assert.strictEqual(res.isSingleDay, false);
+    expect(res.startDate).toBe("2026-11-01");
+    expect(res.endDate).toBe("2026-11-29");
+    expect(res.isHistorical).toBe(true);
+    expect(res.isSingleDay).toBe(false);
   });
 
   it("calculates 'session' as the standard academic fiscal year", () => {
     const res = calculateDateRange("session", undefined, refDate);
-    assert.strictEqual(res.startDate, "2026-04-01");
-    assert.strictEqual(res.endDate, "2027-03-31");
-    assert.strictEqual(res.isHistorical, false);
-    assert.strictEqual(res.isSingleDay, false);
+    expect(res.startDate).toBe("2026-04-01");
+    expect(res.endDate).toBe("2027-03-31");
+    expect(res.isHistorical).toBe(false);
+    expect(res.isSingleDay).toBe(false);
   });
 
   it("handles custom date selection and flags past dates as historical", () => {
     const res = calculateDateRange("custom", "2026-11-15", refDate);
-    assert.strictEqual(res.startDate, "2026-11-15");
-    assert.strictEqual(res.endDate, "2026-11-15");
-    assert.strictEqual(res.isHistorical, true);
-    assert.strictEqual(res.isSingleDay, true);
+    expect(res.startDate).toBe("2026-11-15");
+    expect(res.endDate).toBe("2026-11-15");
+    expect(res.isHistorical).toBe(true);
+    expect(res.isSingleDay).toBe(true);
   });
 });
 
 describe("Settings Page Credentials Notice Guard", () => {
   it("never shows credentials notice to Owner", () => {
-    const visible = shouldShowCredentialsAssistance({
-      role: "owner",
-      isManagement: true,
-      isOwner: true,
-      isAdmin: false,
-      email: "admin@pradeepclasses.in",
-      hasChangedPassword: false,
-    });
-    assert.strictEqual(visible, false);
+    expect(
+      shouldShowCredentialsAssistance({
+        role: "owner",
+        isManagement: true,
+        isOwner: true,
+        isAdmin: false,
+        email: "owner@pradeepclasses.in",
+        hasChangedPassword: false,
+      })
+    ).toBe(false);
   });
 
   it("never shows credentials notice to Admin", () => {
-    const visible = shouldShowCredentialsAssistance({
-      role: "admin",
-      isManagement: true,
-      isOwner: false,
-      isAdmin: true,
-      email: "admin@pradeepclasses.in",
-      hasChangedPassword: false,
-    });
-    assert.strictEqual(visible, false);
+    expect(
+      shouldShowCredentialsAssistance({
+        role: "admin",
+        isManagement: true,
+        isOwner: false,
+        isAdmin: true,
+        email: "admin@pradeepclasses.in",
+        hasChangedPassword: false,
+      })
+    ).toBe(false);
   });
 
   it("shows credentials notice to new student who hasn't changed default password", () => {
-    const visible = shouldShowCredentialsAssistance({
-      role: "student",
-      isManagement: false,
-      isOwner: false,
-      isAdmin: false,
-      email: "pc001@student.pradeepclasses.in",
-      hasChangedPassword: false,
-    });
-    assert.strictEqual(visible, true);
+    expect(
+      shouldShowCredentialsAssistance({
+        role: "student",
+        isManagement: false,
+        isOwner: false,
+        isAdmin: false,
+        email: "pc001@student.pradeepclasses.in",
+        hasChangedPassword: false,
+      })
+    ).toBe(true);
   });
 
   it("hides credentials notice once student changes their password", () => {
-    const visible = shouldShowCredentialsAssistance({
-      role: "student",
-      isManagement: false,
-      isOwner: false,
-      isAdmin: false,
-      email: "pc001@student.pradeepclasses.in",
-      hasChangedPassword: true,
-    });
-    assert.strictEqual(visible, false);
+    expect(
+      shouldShowCredentialsAssistance({
+        role: "student",
+        isManagement: false,
+        isOwner: false,
+        isAdmin: false,
+        email: "pc001@student.pradeepclasses.in",
+        hasChangedPassword: true,
+      })
+    ).toBe(false);
   });
 
   it("shows credentials notice to teacher who hasn't changed default password", () => {
-    const visible = shouldShowCredentialsAssistance({
-      role: "teacher",
-      isManagement: false,
-      isOwner: false,
-      isAdmin: false,
-      email: "avinash.sir@faculty.pradeepclasses.in",
-      hasChangedPassword: false,
-    });
-    assert.strictEqual(visible, true);
+    expect(
+      shouldShowCredentialsAssistance({
+        role: "teacher",
+        isManagement: false,
+        isOwner: false,
+        isAdmin: false,
+        email: "avinash.sir@faculty.pradeepclasses.in",
+        hasChangedPassword: false,
+      })
+    ).toBe(true);
   });
 
   it("hides credentials notice once teacher changes their password", () => {
-    const visible = shouldShowCredentialsAssistance({
-      role: "teacher",
-      isManagement: false,
-      isOwner: false,
-      isAdmin: false,
-      email: "avinash.sir@faculty.pradeepclasses.in",
-      hasChangedPassword: true,
-    });
-    assert.strictEqual(visible, false);
+    expect(
+      shouldShowCredentialsAssistance({
+        role: "teacher",
+        isManagement: false,
+        isOwner: false,
+        isAdmin: false,
+        email: "avinash.sir@faculty.pradeepclasses.in",
+        hasChangedPassword: true,
+      })
+    ).toBe(false);
   });
 });

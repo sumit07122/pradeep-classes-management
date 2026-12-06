@@ -827,9 +827,17 @@ export const Settings: React.FC<SettingsProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Input
-              label="Permanent System User Access Token"
+              label={
+                whatsappSettings.has_api_token
+                  ? `Rotate Access Token (Saved: ••••${whatsappSettings.token_last4 || "****"})`
+                  : "Permanent System User Access Token"
+              }
               type="password"
-              placeholder="EAAG...."
+              placeholder={
+                whatsappSettings.has_api_token
+                  ? "Leave blank to keep existing encrypted token"
+                  : "EAAG...."
+              }
               value={whatsappSettings.access_token || ""}
               onChange={(e) => setWhatsappSettings({ ...whatsappSettings, access_token: e.target.value })}
             />

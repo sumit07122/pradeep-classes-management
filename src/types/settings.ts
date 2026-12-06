@@ -45,7 +45,8 @@ export interface WhatsAppSettings {
   waba_id?: string | null;
   business_account_id?: string | null;
   access_token?: string | null;
-  api_token?: string | null;
+  has_api_token?: boolean;
+  token_last4?: string | null;
   test_mode?: boolean;
   verified_number?: string | null;
   sender_phone_number?: string | null;

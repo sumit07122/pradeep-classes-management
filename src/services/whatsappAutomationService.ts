@@ -72,7 +72,7 @@ export const whatsappAutomationService = {
 
       const scheduledTime = new Date(Date.now() + 5 * 60 * 1000).toISOString();
       const { data: settings } = await whatsappService.getSettings();
-      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.api_token);
+      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.has_api_token);
       const queueStatus = "pending";
 
       const rows = absentStudents.map((s) => {
@@ -189,7 +189,7 @@ export const whatsappAutomationService = {
 
       const uniqueStudents = Array.from(uniqueStudentMap.values());
       const { data: settings } = await whatsappService.getSettings();
-      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.api_token);
+      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.has_api_token);
       const queueStatus = "pending";
 
       const rows: any[] = [];
@@ -269,7 +269,7 @@ export const whatsappAutomationService = {
       const body = `Dear Parent, fee payment of ₹${params.amountPaid.toLocaleString("en-IN")} for ${params.studentName} has been received successfully via ${params.paymentMode.toUpperCase()}. Receipt No: ${params.receiptId.slice(0, 8).toUpperCase()}. Remaining Balance: ₹${params.remainingBalance.toLocaleString("en-IN")}. Thank you for your continued trust in Pradeep Classes.`;
 
       const { data: settings } = await whatsappService.getSettings();
-      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.api_token);
+      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.has_api_token);
       const queueStatus = "pending";
 
       const row = {
@@ -356,7 +356,7 @@ export const whatsappAutomationService = {
       });
 
       const { data: settings } = await whatsappService.getSettings();
-      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.api_token);
+      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.has_api_token);
       const queueStatus = "pending";
 
       const rows: any[] = [];
@@ -462,7 +462,7 @@ export const whatsappAutomationService = {
       }
 
       const { data: settings } = await whatsappService.getSettings();
-      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.api_token);
+      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.has_api_token);
       const queueStatus = "pending";
 
       const rows: any[] = [];
@@ -610,7 +610,7 @@ export const whatsappAutomationService = {
 
       // For each batch, fetch enrolled students
       const { data: settings } = await whatsappService.getSettings();
-      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.api_token);
+      const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.has_api_token);
       const queueStatus = "pending";
 
       const rows: any[] = [];
@@ -726,7 +726,7 @@ export const whatsappAutomationService = {
       const isLive = Boolean(
         settings?.is_enabled &&
         settings?.phone_number_id &&
-        (settings?.api_token || settings?.access_token)
+        (settings?.has_api_token || settings?.access_token)
       );
       if (!isLive) {
         return {

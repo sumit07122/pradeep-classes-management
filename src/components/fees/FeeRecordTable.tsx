@@ -241,10 +241,10 @@ export const FeeRecordTable: React.FC<FeeRecordTableProps> = ({
       </div>
 
       {/* Desktop Records Table */}
-      <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr className="border-b border-slate-200/80 bg-slate-50 text-slate-600 font-semibold tracking-wider text-[11px] uppercase">
+      <div className="hidden md:block overflow-auto max-h-[65vh]">
+        <table className="w-full text-left border-collapse text-xs tabular-nums">
+          <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900">
+            <tr className="border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold tracking-wider text-[11px] uppercase">
               <th className="py-3 px-4">Student & Admission</th>
               <th className="py-3 px-4">Batch & Title</th>
               <th className="py-3 px-4">Total Amount</th>

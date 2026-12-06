@@ -1,5 +1,4 @@
-import { describe, it } from "node:test";
-import assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
 import {
   computeNetFeeTotals,
   buildUnifiedLedgerEntries,
@@ -14,11 +13,11 @@ describe("financeHelpers & role workspace isolation", () => {
       concession_amount: 2000,
       paid_amount: 6000,
     });
-    assert.equal(res.grossAmount, 12000);
-    assert.equal(res.concession, 2000);
-    assert.equal(res.netAmount, 10000);
-    assert.equal(res.paidAmount, 6000);
-    assert.equal(res.balanceDue, 4000);
+    expect(res.grossAmount).toBe(12000);
+    expect(res.concession).toBe(2000);
+    expect(res.netAmount).toBe(10000);
+    expect(res.paidAmount).toBe(6000);
+    expect(res.balanceDue).toBe(4000);
   });
 
   it("clamps balanceDue to zero when paid meets or exceeds net fee", () => {
@@ -27,8 +26,8 @@ describe("financeHelpers & role workspace isolation", () => {
       discount_amount: 1000,
       paid_amount: 4500,
     });
-    assert.equal(res.netAmount, 4000);
-    assert.equal(res.balanceDue, 0);
+    expect(res.netAmount).toBe(4000);
+    expect(res.balanceDue).toBe(0);
   });
 
   it("builds chronological unified ledger and filters by category cleanly", () => {
@@ -74,40 +73,41 @@ describe("financeHelpers & role workspace isolation", () => {
     ];
 
     const allEntries = buildUnifiedLedgerEntries(feePayments, incomes, expenses, "all");
-    assert.equal(allEntries.length, 4);
-    assert.equal(allEntries[0].id, "inc-inc-1");
-    assert.equal(allEntries[allEntries.length - 1].id, "fp-fp-1");
+    expect(allEntries.length).toBe(4);
+    expect(allEntries[0].id).toBe("inc-inc-1");
+    expect(allEntries[allEntries.length - 1].id).toBe("fp-fp-1");
 
     const reversalEntry = allEntries.find((e) => e.id === "fp-fp-rev");
-    assert.equal(reversalEntry?.isReversed, true);
-    assert.equal(reversalEntry?.direction, "out");
+    expect(reversalEntry?.isReversed).toBe(true);
+    expect(reversalEntry?.direction).toBe("out");
 
     const feeOnly = buildUnifiedLedgerEntries(feePayments, incomes, expenses, "fees");
-    assert.equal(feeOnly.length, 2);
-    assert.ok(feeOnly.every((e) => e.kind === "fee"));
+    expect(feeOnly.length).toBe(2);
+    expect(feeOnly.every((e) => e.kind === "fee")).toBe(true);
 
     const expenseOnly = buildUnifiedLedgerEntries(feePayments, incomes, expenses, "expenses");
-    assert.equal(expenseOnly.length, 1);
-    assert.equal(expenseOnly[0].id, "exp-exp-1");
+    expect(expenseOnly.length).toBe(1);
+    expect(expenseOnly[0].id).toBe("exp-exp-1");
   });
 
-  it("isolates workspace redirect routes per user role and blocks cross-role deep links", () => {
-    assert.equal(resolveWorkspacePath("student"), "/portal");
-    assert.equal(resolveWorkspacePath("student", "/finance"), "/portal");
-    assert.equal(resolveWorkspacePath("student", "/dashboard"), "/portal");
-    assert.equal(resolveWorkspacePath("student", "/diary"), "/diary");
+  it("isolates workspace redirect routes per role and fails closed for unknown roles", () => {
+    expect(resolveWorkspacePath("student")).toBe("/portal");
+    expect(resolveWorkspacePath("student", "/finance")).toBe("/portal");
+    expect(resolveWorkspacePath("student", "/dashboard")).toBe("/portal");
+    expect(resolveWorkspacePath("student", "/diary")).toBe("/diary");
 
-    assert.equal(resolveWorkspacePath("accountant"), "/finance");
-    assert.equal(resolveWorkspacePath("accountant", "/students"), "/finance");
-    assert.equal(resolveWorkspacePath("accountant", "/fees"), "/fees");
+    expect(resolveWorkspacePath("accountant")).toBe("/finance");
+    expect(resolveWorkspacePath("accountant", "/students")).toBe("/finance");
+    expect(resolveWorkspacePath("accountant", "/fees")).toBe("/fees");
 
-    assert.equal(resolveWorkspacePath("teacher"), "/dashboard");
-    assert.equal(resolveWorkspacePath("teacher", "/finance"), "/dashboard");
-    assert.equal(resolveWorkspacePath("teacher", "/attendance"), "/attendance");
+    expect(resolveWorkspacePath("teacher")).toBe("/dashboard");
+    expect(resolveWorkspacePath("teacher", "/finance")).toBe("/dashboard");
+    expect(resolveWorkspacePath("teacher", "/attendance")).toBe("/attendance");
 
-    assert.equal(resolveWorkspacePath("owner"), "/dashboard");
-    assert.equal(resolveWorkspacePath("owner", "/finance"), "/finance");
-    assert.equal(resolveWorkspacePath("admin", "/portal"), "/dashboard");
-    assert.equal(resolveWorkspacePath(undefined), "/dashboard");
+    expect(resolveWorkspacePath("owner")).toBe("/dashboard");
+    expect(resolveWorkspacePath("owner", "/finance")).toBe("/finance");
+    expect(resolveWorkspacePath("admin", "/portal")).toBe("/dashboard");
+    expect(resolveWorkspacePath(undefined)).toBe("/unauthorized");
+    expect(resolveWorkspacePath("super_admin")).toBe("/unauthorized");
   });
 });

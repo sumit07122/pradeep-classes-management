@@ -8,3 +8,4 @@ export * from "./EmptyState";
 export * from "./LoadingSpinner";
 export * from "./AlertNotice";
 export * from "./ThemeToggle";
+export * from "./ResponsiveDataView";

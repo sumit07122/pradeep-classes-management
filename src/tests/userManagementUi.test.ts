@@ -1,3 +1,4 @@
+import { describe, it, expect } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
@@ -10,32 +11,17 @@ import {
   formatWhatsAppUrl,
   buildCredentialsMessage,
   filterUsers,
+  canImpersonateUser,
+  getPrimaryLoginId,
   UserManagementTab,
 } from "../components/users/UserManagementTab";
 import { Settings } from "../pages/Settings";
+import { AppShell } from "../components/layout/AppShell";
 
-const proc = (globalThis as any).process;
-
-function assertEqual<T>(actual: T, expected: T, message?: string) {
-  const actualStr = JSON.stringify(actual);
-  const expectedStr = JSON.stringify(expected);
-  if (actualStr !== expectedStr) {
-    throw new Error(
-      message || `Assertion failed.\nExpected: ${expectedStr}\nActual:   ${actualStr}`
-    );
-  }
-}
-
-function assertTrue(condition: boolean, message?: string) {
-  if (!condition) {
-    throw new Error(message || "Assertion failed: expected true, got false");
-  }
-}
-
-function createMockAuthContext(role: UserRole): AuthContextType {
+function createMockAuthContext(role: UserRole, userId = "test-admin-id"): AuthContextType {
   return {
     user: {
-      id: "test-admin-id",
+      id: userId,
       email: "admin@pradeepclasses.in",
       role,
       full_name: "Test Administrator",
@@ -46,47 +32,35 @@ function createMockAuthContext(role: UserRole): AuthContextType {
     isAuthenticated: true,
     isLoading: false,
     authError: null,
+    impersonation: null,
     signIn: async () => ({ success: true }),
     signOut: async () => {},
     clearError: () => {},
   };
 }
 
-export async function runUserManagementUiTests() {
-  console.log("=== Running User Management UI & Hub Tests ===");
-
-  // --------------------------------------------------------------------------
-  // Test 1: generateSecurePassword
-  // --------------------------------------------------------------------------
-  {
+describe("User Management UI, Credentials & Admin Impersonation", () => {
+  it("generateSecurePassword produces strong mixed-character passwords", () => {
     const pwd1 = generateSecurePassword();
-    assertTrue(pwd1.length >= 10, "Default password should have at least 10 characters");
-    assertTrue(/[a-z]/.test(pwd1), "Password should have lowercase letters");
-    assertTrue(/[A-Z]/.test(pwd1), "Password should have uppercase letters");
-    assertTrue(/[0-9]/.test(pwd1), "Password should have numbers");
-    assertTrue(/[!@#$%&*]/.test(pwd1), "Password should have special characters");
+    expect(pwd1.length).toBeGreaterThanOrEqual(10);
+    expect(/[a-z]/.test(pwd1)).toBe(true);
+    expect(/[A-Z]/.test(pwd1)).toBe(true);
+    expect(/[0-9]/.test(pwd1)).toBe(true);
+    expect(/[!@#$%&*]/.test(pwd1)).toBe(true);
 
     const pwdCustom = generateSecurePassword(14);
-    assertEqual(pwdCustom.length, 14, "Password should respect custom length");
-    console.log("✓ generateSecurePassword produces strong mixed-character passwords");
-  }
+    expect(pwdCustom.length).toBe(14);
+  });
 
-  // --------------------------------------------------------------------------
-  // Test 2: formatWhatsAppUrl & buildCredentialsMessage
-  // --------------------------------------------------------------------------
-  {
-    const phone10 = "9876543210";
-    const phoneWithCountry = "919876543210";
-    const phoneFormatted = "+91 98765-43210";
+  it("formatWhatsAppUrl and buildCredentialsMessage format links and reset notices", () => {
+    const url1 = formatWhatsAppUrl("9876543210", "Hello Test");
+    expect(url1).toContain("https://wa.me/919876543210?text=Hello%20Test");
 
-    const url1 = formatWhatsAppUrl(phone10, "Hello Test");
-    assertTrue(url1.includes("https://wa.me/919876543210?text=Hello%20Test"), "10-digit number should have 91 prepended");
+    const url2 = formatWhatsAppUrl("919876543210", "Hello Test");
+    expect(url2).toContain("https://wa.me/919876543210?text=Hello%20Test");
 
-    const url2 = formatWhatsAppUrl(phoneWithCountry, "Hello Test");
-    assertTrue(url2.includes("https://wa.me/919876543210?text=Hello%20Test"), "12-digit number should retain country code");
-
-    const url3 = formatWhatsAppUrl(phoneFormatted, "Hello Test");
-    assertTrue(url3.includes("https://wa.me/919876543210?text=Hello%20Test"), "Formatted number should be cleaned to digits");
+    const url3 = formatWhatsAppUrl("+91 98765-43210", "Hello Test");
+    expect(url3).toContain("https://wa.me/919876543210?text=Hello%20Test");
 
     const msgNew = buildCredentialsMessage({
       name: "Aman Gupta",
@@ -95,10 +69,10 @@ export async function runUserManagementUiTests() {
       portalUrl: "https://pradeepclasses.in/login",
       isReset: false,
     });
-    assertTrue(msgNew.includes("Aman Gupta"), "Message should include user name");
-    assertTrue(msgNew.includes("aman.g@pradeepclasses.in"), "Message should include username");
-    assertTrue(msgNew.includes("SecretPassword123!"), "Message should include password");
-    assertTrue(msgNew.includes("https://pradeepclasses.in/login"), "Message should include portal link");
+    expect(msgNew).toContain("Aman Gupta");
+    expect(msgNew).toContain("aman.g@pradeepclasses.in");
+    expect(msgNew).toContain("SecretPassword123!");
+    expect(msgNew).toContain("https://pradeepclasses.in/login");
 
     const msgReset = buildCredentialsMessage({
       name: "Aman Gupta",
@@ -107,16 +81,11 @@ export async function runUserManagementUiTests() {
       portalUrl: "https://pradeepclasses.in/login",
       isReset: true,
     });
-    assertTrue(msgReset.includes("Reset"), "Message should indicate password reset");
-    assertTrue(msgReset.includes("NewPassword456!"), "Message should include new password");
+    expect(msgReset).toContain("Reset");
+    expect(msgReset).toContain("NewPassword456!");
+  });
 
-    console.log("✓ formatWhatsAppUrl and buildCredentialsMessage correctly format links and text");
-  }
-
-  // --------------------------------------------------------------------------
-  // Test 3: filterUsers by Role and Search Query
-  // --------------------------------------------------------------------------
-  {
+  it("filterUsers filters accurately by role tabs and search queries", () => {
     const sampleUsers: InstituteUser[] = [
       {
         id: "u1",
@@ -155,45 +124,84 @@ export async function runUserManagementUiTests() {
       },
     ];
 
-    // Role filtering
-    const all = filterUsers(sampleUsers, "all", "");
-    assertEqual(all.length, 4, "Role 'all' should return 4 users");
+    expect(filterUsers(sampleUsers, "all", "").length).toBe(4);
+    expect(filterUsers(sampleUsers, "teachers", "").map((u) => u.full_name)).toEqual(["Sunita Deshmukh"]);
+    expect(filterUsers(sampleUsers, "students", "").map((u) => u.full_name)).toEqual(["Rohan Patil"]);
+    expect(filterUsers(sampleUsers, "admins", "").length).toBe(2);
+    expect(filterUsers(sampleUsers, "all", "Rohan").map((u) => u.id)).toEqual(["u1"]);
+    expect(filterUsers(sampleUsers, "all", "teacher1@").map((u) => u.id)).toEqual(["u2"]);
+    expect(filterUsers(sampleUsers, "all", "9820033333").map((u) => u.id)).toEqual(["u3"]);
+    expect(filterUsers(sampleUsers, "all", "PC-2026-001").map((u) => u.id)).toEqual(["u1"]);
+  });
 
-    const teachers = filterUsers(sampleUsers, "teachers", "");
-    assertEqual(teachers.length, 1, "Role 'teachers' should return 1 user");
-    assertEqual(teachers[0].full_name, "Sunita Deshmukh");
+  it("canImpersonateUser enforces strict role hierarchy, active status, and non-self rules", () => {
+    const activeStudent = { id: "s1", role: "student" as const, is_active: true };
+    const inactiveStudent = { id: "s2", role: "student" as const, is_active: false };
+    const activeTeacher = { id: "t1", role: "teacher" as const, is_active: true };
+    const activeAccountant = { id: "f1", role: "accountant" as const, is_active: true };
+    const activeAdmin = { id: "a1", role: "admin" as const, is_active: true };
+    const activeOwner = { id: "o1", role: "owner" as const, is_active: true };
 
-    const students = filterUsers(sampleUsers, "students", "");
-    assertEqual(students.length, 1, "Role 'students' should return 1 user");
-    assertEqual(students[0].full_name, "Rohan Patil");
+    // Non-management roles cannot impersonate anyone
+    expect(canImpersonateUser("student", "s-self", activeStudent)).toBe(false);
+    expect(canImpersonateUser("teacher", "t-self", activeStudent)).toBe(false);
+    expect(canImpersonateUser("accountant", "f-self", activeStudent)).toBe(false);
 
-    const admins = filterUsers(sampleUsers, "admins", "");
-    assertEqual(admins.length, 2, "Role 'admins' should include admin and owner");
+    // Self & inactive targets are blocked
+    expect(canImpersonateUser("owner", "o1", activeOwner)).toBe(false);
+    expect(canImpersonateUser("admin", "a1", activeAdmin)).toBe(false);
+    expect(canImpersonateUser("owner", "o1", inactiveStudent)).toBe(false);
 
-    // Search query filtering
-    const searchByName = filterUsers(sampleUsers, "all", "Rohan");
-    assertEqual(searchByName.length, 1);
-    assertEqual(searchByName[0].id, "u1");
+    // Owner cannot impersonate another owner, but can impersonate admin/accountant/teacher/student
+    expect(canImpersonateUser("owner", "o1", { id: "o2", role: "owner", is_active: true })).toBe(false);
+    expect(canImpersonateUser("owner", "o1", activeAdmin)).toBe(true);
+    expect(canImpersonateUser("owner", "o1", activeAccountant)).toBe(true);
+    expect(canImpersonateUser("owner", "o1", activeTeacher)).toBe(true);
+    expect(canImpersonateUser("owner", "o1", activeStudent)).toBe(true);
 
-    const searchByEmail = filterUsers(sampleUsers, "all", "teacher1@");
-    assertEqual(searchByEmail.length, 1);
-    assertEqual(searchByEmail[0].id, "u2");
+    // Admin can impersonate accountant/teacher/student, never owner or peer admin
+    expect(canImpersonateUser("admin", "a-caller", activeOwner)).toBe(false);
+    expect(canImpersonateUser("admin", "a-caller", activeAdmin)).toBe(false);
+    expect(canImpersonateUser("admin", "a-caller", activeAccountant)).toBe(true);
+    expect(canImpersonateUser("admin", "a-caller", activeTeacher)).toBe(true);
+    expect(canImpersonateUser("admin", "a-caller", activeStudent)).toBe(true);
+  });
 
-    const searchByPhone = filterUsers(sampleUsers, "all", "9820033333");
-    assertEqual(searchByPhone.length, 1);
-    assertEqual(searchByPhone[0].id, "u3");
+  it("getPrimaryLoginId formats login identifier per role", () => {
+    expect(
+      getPrimaryLoginId({
+        id: "u1",
+        email: "pc-2026-0042@student.pradeepclasses.in",
+        full_name: "Aarohi Sharma",
+        role: "student",
+        is_active: true,
+        linked_admission_no: "PC-2026-0042",
+      })
+    ).toBe("PC-2026-0042");
 
-    const searchByAdmissionNo = filterUsers(sampleUsers, "all", "PC-2026-001");
-    assertEqual(searchByAdmissionNo.length, 1);
-    assertEqual(searchByAdmissionNo[0].id, "u1");
+    expect(
+      getPrimaryLoginId({
+        id: "u2",
+        email: "pradeep.faculty@pradeepclasses.in",
+        full_name: "Pradeep Sir",
+        role: "teacher",
+        is_active: true,
+        linked_teacher_name: "Pradeep Sharma",
+      })
+    ).toBe("Pradeep Sharma");
 
-    console.log("✓ filterUsers filters users accurately by role pills and multi-field search");
-  }
+    expect(
+      getPrimaryLoginId({
+        id: "u3",
+        email: "owner@pradeepclasses.in",
+        full_name: "Institute Owner",
+        role: "owner",
+        is_active: true,
+      })
+    ).toBe("owner@pradeepclasses.in");
+  });
 
-  // --------------------------------------------------------------------------
-  // Test 4: UserManagementTab Static Markup & Components
-  // --------------------------------------------------------------------------
-  {
+  it("UserManagementTab renders table, mobile cards, Creds action, and gated Login As action", () => {
     const initialUsers: InstituteUser[] = [
       {
         id: "u-test-1",
@@ -220,103 +228,66 @@ export async function runUserManagementUiTests() {
       React.createElement(
         MemoryRouter,
         null,
-        React.createElement(UserManagementTab, { initialUsers })
-      )
-    );
-
-    assertTrue(html.includes("User Accounts"), "Should display tab heading");
-    assertTrue(html.includes("Create New User"), "Should display Create New User action button");
-    assertTrue(html.includes("All"), "Should display All role filter pill");
-    assertTrue(html.includes("Teachers"), "Should display Teachers role filter pill");
-    assertTrue(html.includes("Students"), "Should display Students role filter pill");
-    assertTrue(html.includes("Admins"), "Should display Admins role filter pill");
-    assertTrue(html.includes("Test Student Row"), "Should display user name in table");
-    assertTrue(html.includes("PC-TEST-99"), "Should display linked admission number");
-    assertTrue(html.includes("faculty.test@pradeepclasses.in"), "Should display faculty email");
-    assertTrue(html.includes("Reset Password"), "Should display Reset Password action button");
-
-    console.log("✓ UserManagementTab renders full user management table, filters, and actions");
-  }
-
-  // --------------------------------------------------------------------------
-  // Test 5: Settings Page Tab Integration
-  // --------------------------------------------------------------------------
-  {
-    // Render Settings with Admin Role
-    const adminHtml = renderToStaticMarkup(
-      React.createElement(
-        MemoryRouter,
-        null,
         React.createElement(
           AuthContext.Provider,
-          { value: createMockAuthContext("admin") },
-          React.createElement(Settings, { initialLoading: false })
+          { value: createMockAuthContext("owner", "u-owner-caller") },
+          React.createElement(UserManagementTab, { initialUsers })
         )
       )
     );
-    assertTrue(
-      adminHtml.includes("User Accounts &amp; Logins") || adminHtml.includes("User Accounts & Logins"),
-      "Settings page should show 'User Accounts & Logins' tab for admin"
-    );
 
-    // Render Settings with Student Role
-    const studentHtml = renderToStaticMarkup(
-      React.createElement(
-        MemoryRouter,
-        null,
+    expect(html).toContain("User Accounts");
+    expect(html).toContain("Create New User");
+    expect(html).toContain("All");
+    expect(html).toContain("Teachers");
+    expect(html).toContain("Students");
+    expect(html).toContain("Admins");
+    expect(html).toContain("Test Student Row");
+    expect(html).toContain("PC-TEST-99");
+    expect(html).toContain("faculty.test@pradeepclasses.in");
+    expect(html).toContain("View Account Credentials");
+    expect(html).toContain("Creds");
+    expect(html).toContain("Reset Password");
+    expect(html).toContain("Login As");
+  });
+
+  it("Settings grants User Accounts & Logins tab only to owner and admin", () => {
+    for (const allowedRole of ["admin", "owner"] as const) {
+      const html = renderToStaticMarkup(
         React.createElement(
-          AuthContext.Provider,
-          { value: createMockAuthContext("student") },
-          React.createElement(Settings, { initialLoading: false })
+          MemoryRouter,
+          null,
+          React.createElement(
+            AuthContext.Provider,
+            { value: createMockAuthContext(allowedRole) },
+            React.createElement(Settings, { initialLoading: false })
+          )
         )
-      )
-    );
-    assertTrue(
-      !studentHtml.includes("User Accounts &amp; Logins") && !studentHtml.includes("User Accounts & Logins"),
-      "Settings page should NOT show 'User Accounts & Logins' tab for student"
-    );
+      );
+      expect(
+        html.includes("User Accounts &amp; Logins") || html.includes("User Accounts & Logins")
+      ).toBe(true);
+    }
 
-    // Render Settings with Teacher Role
-    const teacherHtml = renderToStaticMarkup(
-      React.createElement(
-        MemoryRouter,
-        null,
+    for (const restrictedRole of ["student", "teacher", "accountant"] as const) {
+      const html = renderToStaticMarkup(
         React.createElement(
-          AuthContext.Provider,
-          { value: createMockAuthContext("teacher") },
-          React.createElement(Settings, { initialLoading: false })
+          MemoryRouter,
+          null,
+          React.createElement(
+            AuthContext.Provider,
+            { value: createMockAuthContext(restrictedRole) },
+            React.createElement(Settings, { initialLoading: false })
+          )
         )
-      )
-    );
-    assertTrue(
-      !teacherHtml.includes("User Accounts &amp; Logins") && !teacherHtml.includes("User Accounts & Logins"),
-      "Settings page should NOT show 'User Accounts & Logins' tab for teacher"
-    );
+      );
+      expect(
+        !html.includes("User Accounts &amp; Logins") && !html.includes("User Accounts & Logins")
+      ).toBe(true);
+    }
+  });
 
-    // Render Settings with Owner Role
-    const ownerHtml = renderToStaticMarkup(
-      React.createElement(
-        MemoryRouter,
-        null,
-        React.createElement(
-          AuthContext.Provider,
-          { value: createMockAuthContext("owner") },
-          React.createElement(Settings, { initialLoading: false })
-        )
-      )
-    );
-    assertTrue(
-      ownerHtml.includes("User Accounts &amp; Logins") || ownerHtml.includes("User Accounts & Logins"),
-      "Settings page should show 'User Accounts & Logins' tab for owner"
-    );
-
-    console.log("✓ Settings page grants 'User Accounts & Logins' tab only to management roles");
-  }
-
-  // --------------------------------------------------------------------------
-  // Test 6: Empty State and Status Badges
-  // --------------------------------------------------------------------------
-  {
+  it("UserManagementTab renders empty state and active/inactive toggle actions cleanly", () => {
     const emptyHtml = renderToStaticMarkup(
       React.createElement(
         MemoryRouter,
@@ -324,9 +295,9 @@ export async function runUserManagementUiTests() {
         React.createElement(UserManagementTab, { initialUsers: [] })
       )
     );
-    assertTrue(emptyHtml.includes("No User Accounts Found"), "Should render empty state title when users array is empty");
+    expect(emptyHtml).toContain("No User Accounts Found");
 
-    const singleUser: InstituteUser[] = [
+    const mixedUsers: InstituteUser[] = [
       {
         id: "u-active",
         email: "active@pradeepclasses.in",
@@ -347,30 +318,59 @@ export async function runUserManagementUiTests() {
       React.createElement(
         MemoryRouter,
         null,
-        React.createElement(UserManagementTab, { initialUsers: singleUser })
+        React.createElement(UserManagementTab, { initialUsers: mixedUsers })
       )
     );
 
-    assertTrue(statusHtml.includes("Deactivate"), "Active user should have Deactivate action");
-    assertTrue(statusHtml.includes("Activate"), "Inactive user should have Activate action");
-    assertTrue(statusHtml.includes("Active"), "Active badge should render");
-    assertTrue(statusHtml.includes("Inactive"), "Inactive badge should render");
-    console.log("✓ UserManagementTab correctly reflects user status and corresponding toggle action buttons");
-  }
-
-  console.log("=== All User Management Hub Tests Passed Successfully ===");
-}
-
-// Run when executed directly
-if (
-  typeof proc !== "undefined" &&
-  (import.meta.url === `file://${proc.argv?.[1]?.replace(/\\/g, "/")}` ||
-    proc.argv?.[1]?.endsWith("userManagementUi.test.ts"))
-) {
-  runUserManagementUiTests().catch((err) => {
-    console.error("Test execution failed:", err);
-    if (proc?.exit) {
-      proc.exit(1);
-    }
+    expect(statusHtml).toContain("Deactivate");
+    expect(statusHtml).toContain("Activate");
+    expect(statusHtml).toContain("Active");
+    expect(statusHtml).toContain("Inactive");
   });
-}
+
+  it("AppShell displays active impersonation banner with Exit & Return to Admin button", () => {
+    const authWithImpersonation: AuthContextType = {
+      ...createMockAuthContext("student", "u-student-1"),
+      user: {
+        id: "u-student-1",
+        email: "pc-2026-0042@student.pradeepclasses.in",
+        role: "student",
+        full_name: "Aarohi Sharma",
+        is_active: true,
+        created_at: new Date().toISOString(),
+      },
+      impersonation: {
+        isActive: true,
+        adminUserId: "u-owner-1",
+        adminName: "Pradeep Owner",
+        adminRole: "owner",
+        targetUserId: "u-student-1",
+        targetName: "Aarohi Sharma",
+        targetRole: "student",
+        startedAt: new Date().toISOString(),
+      },
+      exitImpersonation: async () => ({ success: true }),
+    };
+
+    const html = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(
+          AuthContext.Provider,
+          { value: authWithImpersonation },
+          React.createElement(
+            AppShell,
+            { pageTitle: "Student Portal" },
+            React.createElement("div", null, "Portal Preview")
+          )
+        )
+      )
+    );
+
+    expect(html).toContain("Viewing as");
+    expect(html).toContain("Aarohi Sharma");
+    expect(html).toContain("Pradeep Owner");
+    expect(html).toContain("Exit &amp; Return to Admin");
+  });
+});

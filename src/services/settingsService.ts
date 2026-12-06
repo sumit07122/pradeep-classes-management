@@ -151,7 +151,7 @@ export const settingsService = {
   },
 
   /**
-   * Fetch WhatsApp integration credentials and delivery configuration
+   * Fetch WhatsApp integration configuration (never exposes raw secret token to client)
    */
   async getWhatsAppSettings(): Promise<{ data: WhatsAppSettings | null; error?: string }> {
     if (!isSupabaseConfigured || !supabase) {
@@ -161,12 +161,15 @@ export const settingsService = {
     try {
       const { data, error } = await supabase
         .from("whatsapp_settings")
-        .select("*")
+        .select(
+          "id, institute_id, is_enabled, phone_number_id, business_account_id, has_api_token, token_last4, sender_phone_number, notify_on_present, notify_on_absent, notify_on_late, notify_on_leave, template_present, template_absent, template_late, template_leave, created_at, updated_at"
+        )
         .maybeSingle();
 
       if (error) throw error;
       if (!data) return { data: null };
 
+      const hasToken = Boolean(data.has_api_token);
       const formatted: WhatsAppSettings = {
         id: data.id,
         institute_id: data.institute_id,
@@ -174,9 +177,10 @@ export const settingsService = {
         phone_number_id: data.phone_number_id,
         waba_id: data.business_account_id,
         business_account_id: data.business_account_id,
-        access_token: data.api_token,
-        api_token: data.api_token,
-        test_mode: !data.is_enabled || !data.api_token,
+        access_token: "",
+        has_api_token: hasToken,
+        token_last4: data.token_last4 || null,
+        test_mode: !data.is_enabled || !hasToken,
         verified_number: data.sender_phone_number,
         sender_phone_number: data.sender_phone_number,
         send_present_alert: data.notify_on_present ?? true,
@@ -204,41 +208,30 @@ export const settingsService = {
   },
 
   /**
-   * Update WhatsApp integration configuration
+   * Update WhatsApp integration configuration and encrypt any newly entered access token server-side
    */
   async updateWhatsAppSettings(
     updates: Partial<Omit<WhatsAppSettings, "id" | "institute_id" | "created_at" | "updated_at">>
   ): Promise<{ data: WhatsAppSettings | null; error?: string }> {
     if (!isSupabaseConfigured || !supabase) {
-      return {
-        data: {
-          id: "demo-whatsapp-settings",
-          institute_id: DEFAULT_INSTITUTE_ID,
-          is_enabled: updates.is_enabled ?? true,
-          phone_number_id: updates.phone_number_id || "",
-          waba_id: updates.waba_id || "",
-          access_token: updates.access_token || "",
-          test_mode: updates.test_mode ?? true,
-          verified_number: updates.verified_number || "",
-          send_present_alert: updates.send_present_alert ?? true,
-          send_absent_alert: updates.send_absent_alert ?? true,
-          send_late_alert: updates.send_late_alert ?? true,
-          send_leave_alert: updates.send_leave_alert ?? true,
-          send_fee_receipt_alert: updates.send_fee_receipt_alert ?? true,
-          send_exam_result_alert: updates.send_exam_result_alert ?? true,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-      };
+      return { data: null, error: "Database service is not configured." };
     }
 
     try {
+      const { data: instRow } = await supabase
+        .from("whatsapp_settings")
+        .select("institute_id, has_api_token, token_last4")
+        .maybeSingle();
+
+      const targetInstituteId = instRow?.institute_id || DEFAULT_INSTITUTE_ID;
+      let hasToken = Boolean(instRow?.has_api_token);
+      let tokenLast4 = instRow?.token_last4 || null;
+
       const dbPayload = {
-        institute_id: DEFAULT_INSTITUTE_ID,
+        institute_id: targetInstituteId,
         is_enabled: updates.is_enabled ?? false,
         phone_number_id: (updates.phone_number_id || "").trim() || null,
         business_account_id: (updates.business_account_id || updates.waba_id || "").trim() || null,
-        api_token: (updates.api_token || updates.access_token || "").trim() || null,
         sender_phone_number: (updates.sender_phone_number || updates.verified_number || "").trim() || null,
         notify_on_present: updates.notify_on_present ?? updates.send_present_alert ?? true,
         notify_on_absent: updates.notify_on_absent ?? updates.send_absent_alert ?? true,
@@ -250,10 +243,32 @@ export const settingsService = {
       const { data, error } = await supabase
         .from("whatsapp_settings")
         .upsert(dbPayload, { onConflict: "institute_id" })
-        .select()
+        .select(
+          "id, institute_id, is_enabled, phone_number_id, business_account_id, has_api_token, token_last4, sender_phone_number, notify_on_present, notify_on_absent, notify_on_late, notify_on_leave, created_at, updated_at"
+        )
         .single();
 
       if (error) throw error;
+
+      // Encrypt & isolate access token via server-side Edge Function when admin rotates it
+      const newToken = (updates.access_token || "").trim();
+      if (newToken) {
+        const { data: tokenRes, error: tokenErr } = await supabase.functions.invoke(
+          "save-whatsapp-token",
+          {
+            method: "POST",
+            body: { access_token: newToken },
+          }
+        );
+        if (tokenErr || !tokenRes?.success) {
+          throw new Error(tokenErr?.message || tokenRes?.error || "Failed to encrypt and save WhatsApp access token.");
+        }
+        hasToken = Boolean(tokenRes.has_api_token);
+        tokenLast4 = tokenRes.token_last4 || null;
+      } else {
+        hasToken = Boolean(data.has_api_token);
+        tokenLast4 = data.token_last4 || null;
+      }
 
       const formatted: WhatsAppSettings = {
         id: data.id,
@@ -262,9 +277,10 @@ export const settingsService = {
         phone_number_id: data.phone_number_id,
         waba_id: data.business_account_id,
         business_account_id: data.business_account_id,
-        access_token: data.api_token,
-        api_token: data.api_token,
-        test_mode: !data.is_enabled || !data.api_token,
+        access_token: "",
+        has_api_token: hasToken,
+        token_last4: tokenLast4,
+        test_mode: !data.is_enabled || !hasToken,
         verified_number: data.sender_phone_number,
         sender_phone_number: data.sender_phone_number,
         send_present_alert: data.notify_on_present,

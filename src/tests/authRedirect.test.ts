@@ -1,4 +1,5 @@
 import React from "react";
+import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
@@ -8,24 +9,6 @@ import { Login } from "../pages/Login";
 import { Unauthorized } from "../pages/Unauthorized";
 import { resolveWorkspacePath } from "../utils/financeHelpers";
 import type { UserRole } from "../types";
-
-const proc = (globalThis as any).process;
-
-function assertEqual<T>(actual: T, expected: T, message?: string) {
-  const actualStr = JSON.stringify(actual);
-  const expectedStr = JSON.stringify(expected);
-  if (actualStr !== expectedStr) {
-    throw new Error(
-      message || `Assertion failed.\nExpected: ${expectedStr}\nActual:   ${actualStr}`
-    );
-  }
-}
-
-function assertTrue(condition: boolean, message?: string) {
-  if (!condition) {
-    throw new Error(message || "Assertion failed: expected true, got false");
-  }
-}
 
 function createMockAuthContext(overrides: Partial<AuthContextType> = {}): AuthContextType {
   return {
@@ -57,13 +40,8 @@ export function formatUnauthorizedMessage(currentRole: string, requiredRoles: st
   return `Access Restricted: You are currently signed in as '${currentRole}'. That section requires ${rolesText} clearance.`;
 }
 
-export async function runAuthRedirectTests() {
-  console.log("=== Running authRedirect Unit Tests ===");
-
-  // --------------------------------------------------------------------------
-  // Test 1: ProtectedRoute role mismatch redirects to /login with unauthorized state
-  // --------------------------------------------------------------------------
-  {
+describe("ProtectedRoute RBAC Redirects & Auth Views", () => {
+  it("redirects authenticated role mismatch to /unauthorized with required state", () => {
     let capturedElement: any = null;
 
     function TestHarness() {
@@ -91,28 +69,16 @@ export async function runAuthRedirectTests() {
       )
     );
 
-    assertTrue(capturedElement !== null, "ProtectedRoute should return a Navigate element");
-    assertEqual(capturedElement.props.to, "/login", "Unauthorized access must redirect to /login");
-    assertEqual(capturedElement.props.replace, true, "Redirect must use replace: true");
-    assertEqual(capturedElement.props.state?.unauthorized, true, "state.unauthorized must be true");
-    assertEqual(
-      capturedElement.props.state?.requiredRoles,
-      ["admin", "owner"],
-      "state.requiredRoles must contain required roles"
-    );
-    assertEqual(capturedElement.props.state?.currentRole, "student", "state.currentRole must match user role");
-    assertEqual(
-      capturedElement.props.state?.from?.pathname,
-      "/admin/settings",
-      "state.from must preserve the attempted location"
-    );
-    console.log("✓ ProtectedRoute redirects unauthorized authenticated user to /login with unauthorized state");
-  }
+    expect(capturedElement).not.toBeNull();
+    expect(capturedElement.props.to).toBe("/unauthorized");
+    expect(capturedElement.props.replace).toBe(true);
+    expect(capturedElement.props.state?.unauthorized).toBe(true);
+    expect(capturedElement.props.state?.requiredRoles).toEqual(["admin", "owner"]);
+    expect(capturedElement.props.state?.currentRole).toBe("student");
+    expect(capturedElement.props.state?.from?.pathname).toBe("/admin/settings");
+  });
 
-  // --------------------------------------------------------------------------
-  // Test 2: ProtectedRoute redirects unauthenticated user to /login without unauthorized flag
-  // --------------------------------------------------------------------------
-  {
+  it("redirects unauthenticated visitors to /login preserving attempted path", () => {
     let capturedElement: any = null;
 
     function TestHarness() {
@@ -141,17 +107,13 @@ export async function runAuthRedirectTests() {
       )
     );
 
-    assertEqual(capturedElement.props.to, "/login", "Unauthenticated must redirect to /login");
-    assertEqual(capturedElement.props.replace, true, "Redirect must use replace: true");
-    assertEqual(capturedElement.props.state?.unauthorized, undefined, "state.unauthorized should not be set for unauthenticated");
-    assertEqual(capturedElement.props.state?.from?.pathname, "/portal", "state.from must preserve attempted path");
-    console.log("✓ ProtectedRoute redirects unauthenticated user to /login with from state");
-  }
+    expect(capturedElement.props.to).toBe("/login");
+    expect(capturedElement.props.replace).toBe(true);
+    expect(capturedElement.props.state?.unauthorized).toBeUndefined();
+    expect(capturedElement.props.state?.from?.pathname).toBe("/portal");
+  });
 
-  // --------------------------------------------------------------------------
-  // Test 3: ProtectedRoute allows authorized users through
-  // --------------------------------------------------------------------------
-  {
+  it("allows authorized users through without redirect", () => {
     let capturedElement: any = null;
 
     function TestHarness() {
@@ -179,47 +141,29 @@ export async function runAuthRedirectTests() {
       )
     );
 
-    assertTrue(capturedElement !== null, "ProtectedRoute should return children element");
-    assertTrue(capturedElement.props.to === undefined, "Authorized user should not be redirected");
-    console.log("✓ ProtectedRoute permits access for authorized user role");
-  }
+    expect(capturedElement).not.toBeNull();
+    expect(capturedElement.props.to).toBeUndefined();
+  });
 
-  // --------------------------------------------------------------------------
-  // Test 4: Workspace return path routing logic
-  // --------------------------------------------------------------------------
-  {
-    assertEqual(getAuthorizedWorkspacePath("student"), "/portal", "Student must return to /portal");
-    assertEqual(getAuthorizedWorkspacePath("accountant"), "/finance", "Accountant must return to /finance");
-    assertEqual(getAuthorizedWorkspacePath("owner"), "/dashboard", "Owner must return to /dashboard");
-    assertEqual(getAuthorizedWorkspacePath("admin"), "/dashboard", "Admin must return to /dashboard");
-    assertEqual(getAuthorizedWorkspacePath("teacher"), "/dashboard", "Teacher must return to /dashboard");
-    console.log("✓ Workspace return routing paths correctly map roles to portals");
-  }
+  it("maps workspace return paths safely across roles", () => {
+    expect(getAuthorizedWorkspacePath("student")).toBe("/portal");
+    expect(getAuthorizedWorkspacePath("accountant")).toBe("/finance");
+    expect(getAuthorizedWorkspacePath("owner")).toBe("/dashboard");
+    expect(getAuthorizedWorkspacePath("admin")).toBe("/dashboard");
+    expect(getAuthorizedWorkspacePath("teacher")).toBe("/dashboard");
+    expect(getAuthorizedWorkspacePath("unknown")).toBe("/unauthorized");
+  });
 
-  // --------------------------------------------------------------------------
-  // Test 5: Unauthorized alert banner message formatting
-  // --------------------------------------------------------------------------
-  {
-    const msg = formatUnauthorizedMessage("student", ["admin", "owner"]);
-    assertEqual(
-      msg,
-      "Access Restricted: You are currently signed in as 'student'. That section requires admin or owner clearance.",
-      "Message must match exact required template"
+  it("formats unauthorized alert banner messages consistently", () => {
+    expect(formatUnauthorizedMessage("student", ["admin", "owner"])).toBe(
+      "Access Restricted: You are currently signed in as 'student'. That section requires admin or owner clearance."
     );
-
-    const singleRoleMsg = formatUnauthorizedMessage("teacher", ["owner"]);
-    assertEqual(
-      singleRoleMsg,
-      "Access Restricted: You are currently signed in as 'teacher'. That section requires owner clearance.",
-      "Message must work with single required role"
+    expect(formatUnauthorizedMessage("teacher", ["owner"])).toBe(
+      "Access Restricted: You are currently signed in as 'teacher'. That section requires owner clearance."
     );
-    console.log("✓ Unauthorized alert message matches exact format");
-  }
+  });
 
-  // --------------------------------------------------------------------------
-  // Test 6: Login page renders alert banner & return button when unauthorized is true
-  // --------------------------------------------------------------------------
-  {
+  it("renders alert banner and return action on Login when navigated with unauthorized state", () => {
     const mockAuth = createMockAuthContext({
       isAuthenticated: true,
       role: "student" as UserRole,
@@ -248,26 +192,20 @@ export async function runAuthRedirectTests() {
       )
     );
 
-    assertTrue(
-      html.includes("Access Restricted: You are currently signed in as &#x27;student&#x27;. That section requires admin or owner clearance.") ||
-      html.includes("Access Restricted: You are currently signed in as 'student'. That section requires admin or owner clearance."),
-      "Login must render the exact unauthorized alert notice"
-    );
-    assertTrue(
-      html.includes("← Return to Authorized Workspace"),
-      "Login must render '← Return to Authorized Workspace' button"
-    );
-    assertTrue(
-      (html.includes('type="text"') || html.includes('type="email"')) && html.includes('type="password"'),
-      "Login fields must remain active below for switching accounts"
-    );
-    console.log("✓ Login page renders unauthorized banner, return button, and active credentials form");
-  }
+    expect(
+      html.includes(
+        "Access Restricted: You are currently signed in as &#x27;student&#x27;. That section requires admin or owner clearance."
+      ) ||
+        html.includes(
+          "Access Restricted: You are currently signed in as 'student'. That section requires admin or owner clearance."
+        )
+    ).toBe(true);
+    expect(html).toContain("← Return to Authorized Workspace");
+    expect(html.includes('type="text"') || html.includes('type="email"')).toBe(true);
+    expect(html).toContain('type="password"');
+  });
 
-  // --------------------------------------------------------------------------
-  // Test 7: Login page does NOT render unauthorized banner on normal visit
-  // --------------------------------------------------------------------------
-  {
+  it("renders clean split-screen Login without mascot or parent copy on normal visit", () => {
     const mockAuth = createMockAuthContext({
       isAuthenticated: false,
     });
@@ -284,26 +222,15 @@ export async function runAuthRedirectTests() {
       )
     );
 
-    assertTrue(
-      !html.includes("Access Restricted: You are currently signed in as"),
-      "Normal login page must not display access restricted banner"
-    );
-    assertTrue(
-      !html.includes("← Return to Authorized Workspace"),
-      "Normal login page must not display return button"
-    );
-    assertTrue(
-      (html.includes('type="text"') || html.includes('type="email"')) && html.includes('type="password"'),
-      "Normal login page must display credentials input fields"
-    );
-    console.log("✓ Login page behaves normally when no unauthorized redirect state is present");
-  }
+    expect(html).not.toContain("Access Restricted: You are currently signed in as");
+    expect(html).not.toContain("← Return to Authorized Workspace");
+    expect(html.toLowerCase()).not.toContain("parents");
+    expect(html).toContain("Remember login ID");
+    expect(html.includes('type="text"') || html.includes('type="email"')).toBe(true);
+    expect(html).toContain('type="password"');
+  });
 
-  // --------------------------------------------------------------------------
-  // Test 8: Unauthorized page fallback behavior
-  // --------------------------------------------------------------------------
-  {
-    // Authenticated student
+  it("provides role-appropriate return links on Unauthorized fallback page", () => {
     const studentAuth = createMockAuthContext({
       isAuthenticated: true,
       role: "student" as UserRole,
@@ -321,10 +248,9 @@ export async function runAuthRedirectTests() {
       )
     );
 
-    assertTrue(studentHtml.includes("Return to Student Portal"), "Student sees Return to Student Portal");
-    assertTrue(studentHtml.includes("Student Authorized Links:"), "Student sees authorized shortcuts");
+    expect(studentHtml).toContain("Return to Student Portal");
+    expect(studentHtml).toContain("Student Authorized Links:");
 
-    // Authenticated staff
     const staffAuth = createMockAuthContext({
       isAuthenticated: true,
       role: "teacher" as UserRole,
@@ -342,10 +268,9 @@ export async function runAuthRedirectTests() {
       )
     );
 
-    assertTrue(staffHtml.includes("Return to Authorized Workspace"), "Staff sees Return to Authorized Workspace");
-    assertTrue(!staffHtml.includes("Student Authorized Links:"), "Staff does not see student links");
+    expect(staffHtml).toContain("Return to Authorized Workspace");
+    expect(staffHtml).not.toContain("Student Authorized Links:");
 
-    // Unauthenticated user hitting /unauthorized directly
     const unauthAuth = createMockAuthContext({
       isAuthenticated: false,
     });
@@ -362,17 +287,7 @@ export async function runAuthRedirectTests() {
       )
     );
 
-    assertTrue(unauthHtml.includes("Return to Sign In"), "Unauthenticated user sees Return to Sign In");
-    assertTrue(unauthHtml.includes("Sign In to Account"), "Unauthenticated user sees Sign In button");
-    console.log("✓ Unauthorized fallback page provides role-appropriate return options for all states");
-  }
-
-  console.log("=== All authRedirect Unit Tests Passed Successfully ===");
-}
-
-runAuthRedirectTests().catch((err) => {
-  console.error("Test suite failed:", err);
-  if (proc && proc.exit) {
-    proc.exit(1);
-  }
+    expect(unauthHtml).toContain("Return to Sign In");
+    expect(unauthHtml).toContain("Sign In to Account");
+  });
 });
