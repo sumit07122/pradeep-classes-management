@@ -20,20 +20,20 @@ export const AlertNotice: React.FC<AlertNoticeProps> = ({
 }) => {
   const styles = {
     info: {
-      bg: "bg-sky-50 border-sky-200 text-sky-800",
-      icon: <Info size={17} className="text-sky-600 shrink-0" />,
+      bg: "bg-sky-50 border-sky-200 text-sky-800 dark:bg-sky-950/50 dark:border-sky-800/70 dark:text-sky-200",
+      icon: <Info size={17} className="text-sky-600 dark:text-sky-400 shrink-0" />,
     },
     success: {
-      bg: "bg-emerald-50 border-emerald-200 text-emerald-800",
-      icon: <CheckCircle2 size={17} className="text-emerald-600 shrink-0" />,
+      bg: "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/50 dark:border-emerald-800/70 dark:text-emerald-200",
+      icon: <CheckCircle2 size={17} className="text-emerald-600 dark:text-emerald-400 shrink-0" />,
     },
     warning: {
-      bg: "bg-amber-50 border-amber-200 text-amber-800",
-      icon: <AlertCircle size={17} className="text-amber-600 shrink-0" />,
+      bg: "bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/50 dark:border-amber-800/70 dark:text-amber-200",
+      icon: <AlertCircle size={17} className="text-amber-600 dark:text-amber-400 shrink-0" />,
     },
     error: {
-      bg: "bg-rose-50 border-rose-200 text-rose-800",
-      icon: <XCircle size={17} className="text-rose-600 shrink-0" />,
+      bg: "bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/50 dark:border-rose-800/70 dark:text-rose-200",
+      icon: <XCircle size={17} className="text-rose-600 dark:text-rose-400 shrink-0" />,
     },
   };
 

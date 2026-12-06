@@ -94,20 +94,20 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
   const roleAlerts = ROLE_NOTIFICATION_GUIDE[userRole] || ROLE_NOTIFICATION_GUIDE.student;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/30 backdrop-blur-sm flex justify-end">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/35 dark:bg-slate-950/70 backdrop-blur-sm flex justify-end">
       <div
         ref={drawerRef}
-        className="w-full max-w-sm bg-white h-full shadow-2xl flex flex-col border-l border-slate-200 animate-slideLeft"
+        className="w-full max-w-sm bg-white dark:bg-[#111c2e] h-full shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800 animate-slideLeft"
       >
         {/* Header */}
-        <div className="p-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0f1a2d] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[#16466f]/10 text-[#16466f] flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-lg bg-[#16466f]/10 dark:bg-sky-500/15 text-[#16466f] dark:text-sky-300 flex items-center justify-center font-bold">
               <Bell size={16} />
             </div>
             <div>
-              <h3 className="font-bold text-slate-800 text-sm">Notifications &amp; Alerts</h3>
-              <p className="text-[11px] text-slate-500">
+              <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">Notifications &amp; Alerts</h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {unreadCount > 0 ? `${unreadCount} unread alert(s)` : "All caught up"}
               </p>
             </div>
@@ -118,7 +118,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
               <button
                 type="button"
                 onClick={markAllAsRead}
-                className="text-[11px] font-bold text-[#16466f] hover:underline px-2 py-1 cursor-pointer"
+                className="text-[11px] font-bold text-[#16466f] dark:text-sky-300 hover:underline px-2 py-1 cursor-pointer"
               >
                 Mark All Read
               </button>
@@ -126,7 +126,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60 transition"
+              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800 transition"
               aria-label="Close notifications"
             >
               <X size={16} />
@@ -135,13 +135,15 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
         </div>
 
         {/* Filter Bar + Role Guide Toggle */}
-        <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between bg-white text-xs">
-          <div className="flex rounded-lg bg-slate-100 p-0.5 font-semibold">
+        <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-[#111c2e] text-xs">
+          <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800/80 p-0.5 font-semibold">
             <button
               type="button"
               onClick={() => setFilterTab("all")}
               className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
-                filterTab === "all" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+                filterTab === "all"
+                  ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-sm"
+                  : "text-slate-600 dark:text-slate-400"
               }`}
             >
               All ({notifications.length})
@@ -150,7 +152,9 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
               type="button"
               onClick={() => setFilterTab("unread")}
               className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
-                filterTab === "unread" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+                filterTab === "unread"
+                  ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-sm"
+                  : "text-slate-600 dark:text-slate-400"
               }`}
             >
               Unread ({unreadCount})
@@ -160,7 +164,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
           <button
             type="button"
             onClick={() => setShowGuide((prev) => !prev)}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#16466f] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#16466f] dark:text-sky-300 hover:underline cursor-pointer"
           >
             <Info size={12} />
             What I receive
@@ -168,8 +172,8 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
         </div>
 
         {showGuide && (
-          <div className="mx-3 mt-3 p-3 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-950 space-y-1">
-            <div className="font-bold uppercase tracking-wider text-[10px] text-blue-800">
+          <div className="mx-3 mt-3 p-3 rounded-xl bg-blue-50 dark:bg-sky-950/50 border border-blue-200 dark:border-sky-800/70 text-[11px] text-blue-950 dark:text-sky-100 space-y-1">
+            <div className="font-bold uppercase tracking-wider text-[10px] text-blue-800 dark:text-sky-300">
               Alerts enabled for {userRole.replace("_", " ")}:
             </div>
             <ul className="list-disc pl-4 space-y-0.5">
@@ -187,7 +191,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
           ) : displayed.length === 0 ? (
             <div className="py-16 text-center text-xs text-slate-400">
               <CheckCircle2 size={32} className="mx-auto text-emerald-400 mb-2 opacity-80" />
-              <p className="font-semibold text-slate-700">No notifications right now</p>
+              <p className="font-semibold text-slate-700 dark:text-slate-200">No notifications right now</p>
               <p className="text-[11px] text-slate-400 mt-1 px-4">
                 Broadcasts, fee alerts, class diaries, study materials, and exam updates from Dec 1 onward appear here.
               </p>
@@ -201,20 +205,20 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
                   onClick={() => markOneAsRead(item.id)}
                   className={`p-3 rounded-xl border text-xs transition relative cursor-pointer ${
                     isRead
-                      ? "bg-slate-50/50 border-slate-200/70 opacity-75"
-                      : "bg-white border-[#16466f]/30 shadow-sm"
+                      ? "bg-slate-50/50 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-800/70 opacity-75"
+                      : "bg-white dark:bg-[#0f1a2d] border-[#16466f]/30 dark:border-sky-500/35 shadow-sm"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <span
                       className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
                         item.priority === "urgent"
-                          ? "bg-rose-100 text-rose-700"
+                          ? "bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300"
                           : item.type === "fee_alert" || item.type === "payroll"
-                          ? "bg-amber-100 text-amber-800"
+                          ? "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300"
                           : item.type === "diary"
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-blue-100 text-[#16466f]"
+                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300"
+                          : "bg-blue-100 text-[#16466f] dark:bg-sky-950/70 dark:text-sky-300"
                       }`}
                     >
                       {item.type.replace("_", " ")}
@@ -224,18 +228,18 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
                     </span>
                   </div>
 
-                  <h4 className="font-bold text-slate-900 text-xs mt-1">{item.title}</h4>
-                  <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">{item.message}</p>
+                  <h4 className="font-bold text-slate-900 dark:text-slate-100 text-xs mt-1">{item.title}</h4>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">{item.message}</p>
 
                   {item.link && (
-                    <div className="mt-2.5 pt-2 border-t border-slate-100 flex justify-end">
+                    <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
                       <Link
                         to={item.link}
                         onClick={() => {
                           markOneAsRead(item.id);
                           onClose();
                         }}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#16466f] hover:underline"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#16466f] dark:text-sky-300 hover:underline"
                       >
                         Open <ExternalLink size={11} />
                       </Link>
@@ -248,13 +252,13 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-[11px] text-slate-500">
+        <div className="p-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-[#0f1a2d] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
           <span>Notification Center</span>
           {userRole !== "accountant" && (
             <Link
               to={userRole === "student" ? "/portal" : "/announcements"}
               onClick={onClose}
-              className="font-bold text-[#16466f] hover:underline"
+              className="font-bold text-[#16466f] dark:text-sky-300 hover:underline"
             >
               All Broadcasts →
             </Link>

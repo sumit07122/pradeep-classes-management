@@ -30,7 +30,7 @@ export const DualKpiRow: React.FC<DualKpiRowProps> = ({ left, right }) => {
   const clampedProgress = Math.max(0, Math.min(100, left.progressPercent ?? 0));
 
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 h-full">
       {/* Left KPI Card: Progress / Attendance */}
       <div
         onClick={left.onClick}
@@ -46,35 +46,37 @@ export const DualKpiRow: React.FC<DualKpiRowProps> = ({ left, right }) => {
               }
             : undefined
         }
-        className={`bg-white rounded-2xl border border-slate-100 shadow-sm p-3 sm:p-4 flex flex-col justify-between gap-2.5 ${
-          left.onClick ? "cursor-pointer hover:border-blue-200 transition" : ""
+        className={`bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 flex flex-col justify-between gap-3 transition-all duration-200 ease-out hover:scale-[1.02] hover:shadow-md ${
+          left.onClick
+            ? "cursor-pointer active:scale-[0.99] hover:border-[#16466f]/50 dark:hover:border-blue-500/60"
+            : "hover:border-slate-300 dark:hover:border-slate-700"
         }`}
       >
-        <div className="flex items-start justify-between gap-2">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-            <LeftIcon size={18} />
+        <div className="flex items-start justify-between gap-3">
+          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#16466f] dark:text-blue-300 flex items-center justify-center shrink-0">
+            <LeftIcon size={19} />
           </div>
           <div className="text-right min-w-0">
-            <div className="text-[11px] sm:text-xs font-medium text-slate-500 truncate">
+            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate">
               {left.title}
             </div>
-            <div className="text-sm sm:text-lg font-extrabold text-blue-700 tabular-nums">
+            <div className="text-lg sm:text-xl font-extrabold text-[#102f50] dark:text-slate-100 tabular-nums leading-tight mt-0.5">
               {left.valueText}
             </div>
           </div>
         </div>
 
-        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+        <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
           <div
-            className="h-full bg-blue-600 rounded-full transition-all duration-300"
+            className="h-full bg-[#16466f] dark:bg-blue-500 rounded-full transition-all duration-300"
             style={{ width: `${clampedProgress}%` }}
           />
         </div>
 
         {(left.footerLeft || left.footerRight) && (
-          <div className="flex items-center justify-between text-[11px] sm:text-xs gap-1">
-            <span className="text-slate-600 font-medium truncate">{left.footerLeft}</span>
-            <span className="text-emerald-600 font-bold tabular-nums shrink-0">
+          <div className="flex items-center justify-between text-xs gap-2">
+            <span className="text-slate-600 dark:text-slate-300 font-medium truncate">{left.footerLeft}</span>
+            <span className="text-emerald-700 dark:text-emerald-400 font-bold tabular-nums shrink-0">
               {left.footerRight}
             </span>
           </div>
@@ -82,40 +84,40 @@ export const DualKpiRow: React.FC<DualKpiRowProps> = ({ left, right }) => {
       </div>
 
       {/* Right KPI Card: Totals + Pay/Action CTA */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3 sm:p-4 flex flex-col justify-between gap-2.5">
-        <div className="flex items-start gap-2">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <RightIcon size={18} />
+      <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 flex flex-col justify-between gap-3 transition-all duration-200 ease-out hover:scale-[1.02] hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+            <RightIcon size={19} />
           </div>
-          <div className="grid grid-cols-2 gap-1.5 flex-1 min-w-0 text-right">
+          <div className="grid grid-cols-2 gap-2 flex-1 min-w-0 text-right">
             <div className="min-w-0">
-              <div className="text-[10px] sm:text-[11px] text-slate-500 truncate">
+              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
                 {right.primaryLabel}
               </div>
-              <div className="text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums truncate">
+              <div className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 tabular-nums truncate mt-0.5">
                 {right.primaryValue}
               </div>
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] sm:text-[11px] text-slate-500 truncate">
+              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
                 {right.secondaryLabel}
               </div>
-              <div className="text-xs sm:text-sm font-extrabold text-emerald-600 tabular-nums truncate">
+              <div className="text-sm sm:text-base font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums truncate mt-0.5">
                 {right.secondaryValue}
               </div>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-1.5 pt-0.5">
-          <div className="text-[11px] sm:text-xs min-w-0 truncate">
-            <span className="text-slate-600 font-medium">{right.dueLabel} </span>
-            <span className="text-rose-600 font-extrabold tabular-nums">{right.dueValue}</span>
+        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+          <div className="text-xs min-w-0 truncate">
+            <span className="text-slate-600 dark:text-slate-400 font-medium">{right.dueLabel} </span>
+            <span className="text-rose-600 dark:text-rose-400 font-extrabold tabular-nums">{right.dueValue}</span>
           </div>
           <button
             type="button"
             onClick={right.onCtaClick}
-            className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white text-[11px] sm:text-xs font-extrabold shadow-sm transition shrink-0"
+            className="min-h-[40px] sm:min-h-0 sm:h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold shadow-sm transition whitespace-nowrap shrink-0"
           >
             {right.ctaLabel}
           </button>

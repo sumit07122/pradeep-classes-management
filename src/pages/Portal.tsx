@@ -62,23 +62,32 @@ import type {
   ClassSession,
 } from "../types/diary";
 
-export const Portal: React.FC = () => {
+export type PortalTabId =
+  | "overview"
+  | "homework"
+  | "attendance"
+  | "exams"
+  | "fees"
+  | "materials"
+  | "timetable"
+  | "gamification"
+  | "certificates"
+  | "documents"
+  | "doubts";
+
+export interface PortalProps {
+  initialTab?: PortalTabId;
+}
+
+export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [, startTransition] = useTransition();
-  const [activeTab, setActiveTab] = useState<
-    | "overview"
-    | "homework"
-    | "attendance"
-    | "exams"
-    | "fees"
-    | "materials"
-    | "timetable"
-    | "gamification"
-    | "certificates"
-    | "documents"
-    | "doubts"
-  >("overview");
+  const [activeTab, setActiveTab] = useState<PortalTabId>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const [studentInfo, setStudentInfo] = useState<{
     id: string;
@@ -149,8 +158,24 @@ export const Portal: React.FC = () => {
   });
   const [loading, setLoading] = useState(true);
 
-  const openTab = (tab: typeof activeTab) => {
-    startTransition(() => setActiveTab(tab));
+  const openTab = (tab: PortalTabId) => {
+    startTransition(() => {
+      setActiveTab(tab);
+      const pathMap: Record<PortalTabId, string> = {
+        overview: "/portal",
+        homework: "/portal/homework",
+        attendance: "/portal/attendance",
+        exams: "/portal/exams",
+        fees: "/portal/fees",
+        materials: "/portal/materials",
+        timetable: "/portal/timetable",
+        gamification: "/portal/badges",
+        certificates: "/portal/certificates",
+        documents: "/portal/documents",
+        doubts: "/portal/doubts",
+      };
+      navigate(pathMap[tab]);
+    });
   };
 
   useEffect(() => {
@@ -490,7 +515,7 @@ export const Portal: React.FC = () => {
   });
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto overflow-hidden">
+    <div className="space-y-4 max-w-7xl mx-auto [overflow-x:clip]">
       {/* Dynamic Greeting + Live Status Chips */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
         <div>
@@ -528,7 +553,7 @@ export const Portal: React.FC = () => {
         <button
           type="button"
           onClick={() => openTab("overview")}
-          className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white border-2 border-emerald-500 shadow-xs shrink-0"
+          className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white border-2 border-emerald-500 shadow-sm shrink-0"
         >
           <span className="w-6 h-6 rounded-full overflow-hidden bg-slate-100 flex items-center justify-center text-[10px] font-extrabold text-[#16466f]">
             {studentInfo.photo_url ? (
@@ -562,7 +587,7 @@ export const Portal: React.FC = () => {
 
       {/* Back Bar when drilled into a module */}
       {activeTab !== "overview" && (
-        <div className="bg-white rounded-xl border border-slate-200 px-3 py-2.5 shadow-xs flex items-center justify-between gap-2">
+        <div className="bg-white rounded-xl border border-slate-200 px-3 py-2.5 shadow-sm flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => openTab("overview")}

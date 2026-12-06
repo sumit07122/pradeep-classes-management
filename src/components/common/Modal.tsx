@@ -25,9 +25,11 @@ export const Modal: React.FC<ModalProps> = ({
     if (isOpen) {
       document.body.style.overflow = "hidden";
       window.addEventListener("keydown", handleKeyDown);
+    } else {
+      document.body.style.overflow = "";
     }
     return () => {
-      document.body.style.overflow = "unset";
+      document.body.style.overflow = "";
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen, onClose]);
@@ -51,29 +53,32 @@ export const Modal: React.FC<ModalProps> = ({
       aria-modal="true"
     >
       <div
-        className={`w-full ${maxWidthClasses[maxWidth]} bg-white rounded-t-2xl md:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all max-h-[90vh] flex flex-col`}
+        className={`w-full ${maxWidthClasses[maxWidth]} bg-white dark:bg-[#111c2e] text-slate-900 dark:text-slate-100 rounded-t-3xl md:rounded-2xl shadow-2xl border-t md:border border-slate-200 dark:border-slate-800 overflow-hidden transform transition-all max-h-[92vh] md:max-h-[90vh] flex flex-col`}
       >
-        <div className="md:hidden w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
-        <div className="flex items-start justify-between px-5 sm:px-6 py-4 sm:py-5 border-b border-slate-100 shrink-0">
-          <div>
+        <div className="md:hidden w-11 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mt-3 shrink-0" />
+        <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+          <div className="min-w-0">
             {subtitle && (
-              <span className="text-[10px] tracking-wider uppercase font-bold text-slate-400">
+              <span className="text-[11px] tracking-wide font-semibold text-slate-500 dark:text-slate-400 block">
                 {subtitle}
               </span>
             )}
-            <h3 className="text-base font-extrabold text-[#1c3045] tracking-tight mt-0.5">
+            <h3 className="text-base sm:text-lg font-extrabold text-[#1c3045] dark:text-slate-100 tracking-tight mt-0.5 leading-snug">
               {title}
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 flex items-center justify-center transition shrink-0"
             aria-label="Close modal"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
-        <div className="px-5 sm:px-6 py-4 sm:py-5 overflow-y-auto">{children}</div>
+        <div className="px-4 sm:px-6 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:py-5 overflow-y-auto overscroll-contain">
+          {children}
+        </div>
       </div>
     </div>
   );

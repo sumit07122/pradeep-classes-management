@@ -178,7 +178,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     >
       <div>
         {/* Brand Header */}
-        <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#244565]">
+        <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--sidebar-border)]">
           <Link
             to={
               userRole === "student"
@@ -204,7 +204,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </Link>
           <button
-            className="sidebar-close-btn p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-[#1a4166] transition shrink-0 ml-1"
+            className="sidebar-close-btn p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-[var(--sidebar-hover)] transition shrink-0 ml-1"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -256,7 +256,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Sidebar Footer */}
       <div className="sidebar-bottom pt-4">
-        <div className="profile mt-4 pt-3 border-t border-[#2d4b67]">
+        <div className="profile mt-4 pt-3 border-t border-[var(--sidebar-border)]">
           <div className="profile-avatar">
             {userName
               .split(" ")

@@ -1,8 +1,20 @@
 import React, { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
-import { Input, Button, AlertNotice, Modal } from "../components/common";
-import { User, Lock, ShieldCheck, Eye, EyeOff, Info, Phone, Building2 } from "lucide-react";
+import { Input, Button, AlertNotice, Modal, ThemeToggle } from "../components/common";
+import {
+  User,
+  Lock,
+  ShieldCheck,
+  Eye,
+  EyeOff,
+  Info,
+  Phone,
+  Building2,
+  ArrowLeft,
+  CheckCircle2,
+  MapPin,
+} from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { AnimatedLoginMascot } from "../components/auth/AnimatedLoginMascot";
 import { SeoHead } from "../components/common/SeoHead";
@@ -35,6 +47,7 @@ export const Login: React.FC = () => {
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
   }, [lockoutUntil]);
+
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -70,7 +83,6 @@ export const Login: React.FC = () => {
 
     let authIdentifier = email.trim();
     if (!authIdentifier.includes("@")) {
-      // 1. Try to resolve via universal database resolver RPC
       try {
         if (supabase) {
           const { data: resolvedEmail } = await supabase.rpc("resolve_login_identifier", {
@@ -84,7 +96,6 @@ export const Login: React.FC = () => {
         // Fallback to offline heuristic
       }
 
-      // 2. Client fallback heuristic if RPC did not resolve
       if (!authIdentifier.includes("@")) {
         const lower = authIdentifier.toLowerCase();
         if (lower.startsWith("pc") || /^[0-9]+$/.test(lower)) {
@@ -131,202 +142,304 @@ export const Login: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center bg-[#f0f4f9] px-4 py-12">
+    <div className="min-h-screen bg-[#f0f4f9] dark:bg-[#0b1220] text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
       <SeoHead
         title="Portal Login | Pradeep Classes"
         description="Sign in to Pradeep Classes Management Portal for students, faculty, finance, and administration."
         robots="noindex, nofollow"
       />
-      <div className="w-full max-w-md">
-        {/* Brand Header */}
-        <div className="text-center mb-4">
-          <img
-            src="/logo.webp"
-            alt="Pradeep Classes"
-            width={64}
-            height={64}
-            className="w-16 h-16 object-contain mx-auto mb-2 bg-white rounded-2xl p-1 shadow-md border border-slate-200"
-          />
-          <h1 className="text-2xl font-extrabold text-[#102f50] font-['Manrope'] tracking-tight">
-            Pradeep Classes
-          </h1>
-          <p className="text-xs uppercase tracking-widest font-bold text-slate-500 mt-0.5">
-            Institute Management Portal
-          </p>
-        </div>
 
-        {/* Animated Scholar Mascot Peeking Over Login Card */}
-        <div className="relative -mb-3 z-10">
-          <AnimatedLoginMascot
-            isEmailFocused={isEmailFocused}
-            isPasswordFocused={isPasswordFocused}
-            showPassword={showPassword}
-            hasPassword={password.length > 0}
-            textLength={email.length}
-          />
-        </div>
-
-        {/* Card */}
-        <div className="bg-white rounded-2xl p-8 border border-slate-200/80 shadow-xl shadow-slate-200/50 relative z-20">
-          <div className="mb-5">
-            <h2 className="text-lg font-bold text-slate-800">Sign in to your account</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Enter your username, admission ID, or email and password.
-            </p>
-          </div>
-
-          {isUnauthorized && (
-            <div className="mb-5 space-y-3">
-              <AlertNotice
-                type="warning"
-                message={`Access Restricted: You are currently signed in as '${currentRole}'. That section requires ${requiredRolesText} clearance.`}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="md"
-                className="w-full justify-center"
-                onClick={handleReturnToWorkspace}
-              >
-                ← Return to Authorized Workspace
-              </Button>
-            </div>
-          )}
-
-          {authError && (
-            <AlertNotice
-              type="error"
-              message={authError}
-              onDismiss={clearError}
-              className="mb-5"
-            />
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              label="Username, Admission ID, or Email"
-              type="text"
-              required
-              autoFocus
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              onFocus={() => setIsEmailFocused(true)}
-              onBlur={() => setIsEmailFocused(false)}
-              placeholder="e.g. PC001, Avinash Sir, or admin@pradeepclasses.in"
-              icon={<User size={16} />}
-            />
-
-            <Input
-              label="Password"
-              type={showPassword ? "text" : "password"}
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              onFocus={() => setIsPasswordFocused(true)}
-              onBlur={() => setIsPasswordFocused(false)}
-              placeholder="••••••••"
-              icon={<Lock size={16} />}
-              rightElement={
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="p-1 rounded text-slate-400 hover:text-[#16466f] transition focus:outline-none"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  title={showPassword ? "Hide password" : "Show password"}
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              }
-            />
-
-            <div className="flex items-center justify-between text-xs pt-1">
-              <label
-                className="flex items-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-800 transition select-none"
-                onMouseDown={(e) => e.preventDefault()}
-              >
-                <input
-                  type="checkbox"
-                  checked={showPassword}
-                  onChange={(e) => setShowPassword(e.target.checked)}
-                  className="rounded border-slate-300 text-[#16466f] focus:ring-[#16466f] cursor-pointer"
-                />
-                <span>Show password</span>
-              </label>
-              <button
-                type="button"
-                onClick={() => setShowForgotModal(true)}
-                className="text-[#16466f] font-semibold hover:underline bg-transparent border-0 p-0 cursor-pointer"
-              >
-                Forgot password?
-              </button>
-            </div>
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              className="w-full mt-2"
-              isLoading={isSubmitting}
-              disabled={lockoutSeconds > 0}
-              icon={<ShieldCheck size={18} />}
-            >
-              {lockoutSeconds > 0
-                ? `Too many attempts — wait ${lockoutSeconds}s`
-                : "Sign in securely"}
-            </Button>
-          </form>
-        </div>
-
-        {/* Forgot Password Assistance Modal */}
-        <Modal
-          isOpen={showForgotModal}
-          onClose={() => setShowForgotModal(false)}
-          title="Account Login & Password Help"
-          subtitle="INSTITUTE CREDENTIALS DESK"
-          maxWidth="sm"
+      {/* Minimal Top Back Link */}
+      <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 flex items-center justify-between gap-2">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 sm:gap-2 min-h-[44px] px-1 text-xs sm:text-sm font-bold text-[#102f50] hover:text-[#16466f] dark:text-slate-200 dark:hover:text-blue-300 transition"
         >
-          <div className="space-y-4 text-xs text-slate-700">
-            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 flex items-start gap-2.5">
-              <Info size={18} className="text-blue-700 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <strong>First-Time Login &amp; Security Notice:</strong>
-                <p className="leading-relaxed">
-                  Use the temporary credentials printed on your official admission/joining slip, then update your password immediately inside <b>Settings &amp; Profile</b>.
-                </p>
-              </div>
-            </div>
+          <ArrowLeft size={16} />
+          <span>Back to Website</span>
+        </Link>
 
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-              <p className="font-bold text-slate-800">Need your password reset or changed?</p>
-              <p className="text-slate-600 leading-relaxed">
-                For account security, student and teacher credentials are reset directly by the Institute Administration. Please reach out to reception or administration:
-              </p>
-              <div className="space-y-1.5 pt-1 font-semibold text-slate-800">
-                <div className="flex items-center gap-2">
-                  <Phone size={14} className="text-[#16466f]" />
-                  <span>Call / WhatsApp: <b>+91 8126180408</b></span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Building2 size={14} className="text-[#16466f]" />
-                  <span>Desk: <b>Pradeep Classes Administrative Office</b></span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <Button variant="primary" onClick={() => setShowForgotModal(false)}>
-                Understood, Close
-              </Button>
-            </div>
-          </div>
-        </Modal>
-
-        {/* Footer */}
-        <div className="text-center mt-6 text-xs text-slate-400">
-          <span>© 2026 Pradeep Classes • Authorized personnel only</span>
+        <div className="flex items-center gap-2 sm:gap-3">
+          <a
+            href="tel:+918126180408"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 sm:px-0 rounded-xl bg-white/80 dark:bg-slate-800/80 sm:bg-transparent sm:dark:bg-transparent border border-slate-200/80 dark:border-slate-700 sm:border-0 text-xs font-semibold text-slate-700 hover:text-[#102f50] dark:text-slate-300 dark:hover:text-slate-100 transition"
+          >
+            <Phone size={14} />
+            <span className="sm:hidden">Help</span>
+            <span className="hidden sm:inline">Helpdesk: +91 81261 80408</span>
+          </a>
+          <ThemeToggle className="w-10 h-10" />
         </div>
       </div>
+
+      {/* Main Responsive Split Container */}
+      <div className="flex-1 flex items-center justify-center px-4 sm:px-6 py-4 sm:py-8 lg:py-10">
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* Desktop Institutional Panel (Left) */}
+          <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between bg-[#102f50] dark:bg-[#0f1d33] dark:border dark:border-slate-800 text-white rounded-3xl p-8 min-h-[540px] shadow-sm">
+            <div className="space-y-6">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/logo.webp"
+                  alt="Pradeep Classes"
+                  width={44}
+                  height={44}
+                  referrerPolicy="no-referrer"
+                  className="w-11 h-11 rounded-xl bg-white p-1 object-contain"
+                />
+                <div>
+                  <div className="font-extrabold text-lg font-['Manrope'] leading-tight">
+                    Pradeep Classes
+                  </div>
+                  <div className="text-xs text-slate-300">
+                    Unified Academic &amp; Finance Portal
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 pt-2">
+                <h1 className="text-2xl font-extrabold font-['Manrope'] leading-snug text-white">
+                  One secure sign-in for every campus role
+                </h1>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Students, parents, teachers, accountants, and administrators are automatically routed to their dedicated workspace.
+                </p>
+              </div>
+
+              <div className="space-y-3 pt-2 border-t border-white/15 text-xs sm:text-sm">
+                <div className="text-xs font-bold text-amber-300">
+                  Accepted Login Formats
+                </div>
+                <div className="flex items-start gap-2.5 text-slate-200">
+                  <CheckCircle2 size={16} className="text-amber-300 shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-white">Students &amp; Parents:</strong> Admission ID (e.g.{" "}
+                    <span className="font-mono text-amber-200">PC-2025-0001</span>) or registered mobile
+                  </span>
+                </div>
+                <div className="flex items-start gap-2.5 text-slate-200">
+                  <CheckCircle2 size={16} className="text-amber-300 shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-white">Faculty:</strong> Faculty username or email address
+                  </span>
+                </div>
+                <div className="flex items-start gap-2.5 text-slate-200">
+                  <CheckCircle2 size={16} className="text-amber-300 shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-white">Administration &amp; Finance:</strong> Official staff email
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-6 border-t border-white/15 space-y-1.5 text-xs text-slate-300">
+              <div className="flex items-start gap-2">
+                <MapPin size={14} className="text-amber-300 shrink-0 mt-0.5" />
+                <span>Narsi Vihar, Transport Nagar, Sonkh Road, Mathura</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Phone size={14} className="text-amber-300 shrink-0" />
+                <span>+91 81261 80408 · Mon–Sat, 4:00 PM – 8:00 PM</span>
+              </div>
+            </div>
+          </aside>
+
+          {/* Login Form Column (Right / Full on Mobile) */}
+          <div className="lg:col-span-7 w-full max-w-md mx-auto">
+            {/* Compact Mobile Brand Header */}
+            <div className="text-center mb-3 lg:hidden">
+              <img
+                src="/logo.webp"
+                alt="Pradeep Classes"
+                width={56}
+                height={56}
+                referrerPolicy="no-referrer"
+                className="w-14 h-14 object-contain mx-auto mb-2 bg-white rounded-2xl p-1 shadow-sm border border-slate-200 dark:border-slate-700"
+              />
+              <h1 className="text-xl font-extrabold text-[#102f50] dark:text-slate-100 font-['Manrope'] tracking-tight">
+                Pradeep Classes
+              </h1>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                Institute Management Portal
+              </p>
+            </div>
+
+            {/* Animated Scholar Mascot Peeking Over Login Card */}
+            <div className="relative -mb-3 z-10">
+              <AnimatedLoginMascot
+                isEmailFocused={isEmailFocused}
+                isPasswordFocused={isPasswordFocused}
+                showPassword={showPassword}
+                hasPassword={password.length > 0}
+                textLength={email.length}
+              />
+            </div>
+
+            {/* Crisp Sign-In Card */}
+            <div className="bg-white dark:bg-[#111c2e] rounded-2xl p-6 sm:p-8 border border-slate-200/90 dark:border-slate-800 shadow-lg shadow-slate-200/60 dark:shadow-slate-950/60 relative z-20">
+              <div className="mb-6">
+                <h2 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope'] tracking-tight">
+                  Sign in to your account
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  Enter your Admission ID, username, or official email.
+                </p>
+              </div>
+
+              {isUnauthorized && (
+                <div className="mb-5 space-y-3">
+                  <AlertNotice
+                    type="warning"
+                    message={`Access Restricted: You are currently signed in as '${currentRole}'. That section requires ${requiredRolesText} clearance.`}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="md"
+                    className="w-full justify-center"
+                    onClick={handleReturnToWorkspace}
+                  >
+                    ← Return to Authorized Workspace
+                  </Button>
+                </div>
+              )}
+
+              {authError && (
+                <AlertNotice
+                  type="error"
+                  message={authError}
+                  onDismiss={clearError}
+                  className="mb-5"
+                />
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <Input
+                  label="Username, Admission ID, or Email"
+                  type="text"
+                  required
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  onFocus={() => setIsEmailFocused(true)}
+                  onBlur={() => setIsEmailFocused(false)}
+                  placeholder="e.g. PC001, Avinash Sir, or email"
+                  icon={<User size={16} />}
+                />
+
+                <Input
+                  label="Password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onFocus={() => setIsPasswordFocused(true)}
+                  onBlur={() => setIsPasswordFocused(false)}
+                  placeholder="Enter your password"
+                  icon={<Lock size={16} />}
+                  rightElement={
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-[#16466f] dark:hover:text-blue-400 flex items-center justify-center transition"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      title={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  }
+                />
+
+                <div className="flex items-center justify-between text-xs sm:text-sm pt-0.5">
+                  <label
+                    className="flex items-center gap-2.5 min-h-[44px] cursor-pointer text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100 transition select-none"
+                    onMouseDown={(e) => e.preventDefault()}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={showPassword}
+                      onChange={(e) => setShowPassword(e.target.checked)}
+                      className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-[#16466f] focus:ring-[#16466f] cursor-pointer"
+                    />
+                    <span>Show password</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowForgotModal(true)}
+                    className="min-h-[44px] px-1 text-[#16466f] dark:text-blue-400 font-bold hover:underline bg-transparent border-0 cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  className="w-full mt-1"
+                  isLoading={isSubmitting}
+                  disabled={lockoutSeconds > 0}
+                  icon={<ShieldCheck size={18} />}
+                >
+                  {lockoutSeconds > 0
+                    ? `Too many attempts — wait ${lockoutSeconds}s`
+                    : "Sign in securely"}
+                </Button>
+              </form>
+            </div>
+
+            <div className="text-center mt-5 text-xs text-slate-500 dark:text-slate-400">
+              © {new Date().getFullYear()} Pradeep Classes · Sonkh Road Campus, Mathura
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Forgot Password Assistance Modal */}
+      <Modal
+        isOpen={showForgotModal}
+        onClose={() => setShowForgotModal(false)}
+        title="Account Login & Password Help"
+        subtitle="INSTITUTE CREDENTIALS DESK"
+        maxWidth="sm"
+      >
+        <div className="space-y-4 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+          <div className="p-3.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-xl text-blue-900 dark:text-blue-100 flex items-start gap-2.5">
+            <Info size={18} className="text-blue-700 dark:text-blue-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <strong>First-Time Login &amp; Security Notice:</strong>
+              <p className="leading-relaxed">
+                Use the temporary credentials printed on your official admission/joining slip, then update your password immediately inside <b>Settings &amp; Profile</b>.
+              </p>
+            </div>
+          </div>
+
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2">
+            <p className="font-bold text-slate-800 dark:text-slate-100">Need your password reset or changed?</p>
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              For account security, student and teacher credentials are reset directly by the Institute Administration. Please reach out to reception:
+            </p>
+            <div className="space-y-2 pt-1 font-semibold text-slate-800 dark:text-slate-100">
+              <div className="flex items-center gap-2">
+                <Phone size={15} className="text-[#16466f] dark:text-blue-400" />
+                <span>Call / WhatsApp: <b>+91 81261 80408</b></span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Building2 size={15} className="text-[#16466f] dark:text-blue-400" />
+                <span>Desk: <b>Pradeep Classes Administrative Office</b></span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <Button variant="primary" onClick={() => setShowForgotModal(false)}>
+              Understood, Close
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

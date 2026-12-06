@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 import {
   MessageSquare,
   Save,
-  Info,
   User,
   KeyRound,
   ShieldCheck,
@@ -10,7 +9,6 @@ import {
   Users,
   Database,
   Activity,
-  X,
   Building2,
 } from "lucide-react";
 import { Button, Input, Badge, LoadingSpinner, AlertNotice } from "../components/common";
@@ -32,8 +30,14 @@ const HARDCODED_INSTITUTE = {
   website: "https://pradeepclasses.in",
 };
 
-export const Settings: React.FC<{ initialLoading?: boolean }> = ({
+export interface SettingsProps {
+  initialLoading?: boolean;
+  initialTab?: "my-profile" | "whatsapp" | "users" | "activity" | "backup";
+}
+
+export const Settings: React.FC<SettingsProps> = ({
   initialLoading = true,
+  initialTab = "my-profile",
 }) => {
   const { role, user, isOwner, isAdmin, isSuperAdmin } = useAuth();
   const isManagement = Boolean(
@@ -45,7 +49,11 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
 
   const [activeTab, setActiveTab] = useState<
     "my-profile" | "whatsapp" | "users" | "activity" | "backup"
-  >("my-profile");
+  >(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const [whatsappSettings, setWhatsappSettings] = useState<WhatsAppSettings | null>(null);
   const [linkedDetails, setLinkedDetails] = useState<any | null>(null);
@@ -54,12 +62,6 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
-  const [hasChangedPassword, setHasChangedPassword] = useState(() => {
-    if (typeof window !== "undefined" && user?.id) {
-      return localStorage.getItem(`pc_pwd_changed_${user.id}`) === "true";
-    }
-    return false;
-  });
 
   const [loading, setLoading] = useState(initialLoading);
   const [isSaving, setIsSaving] = useState(false);
@@ -127,7 +129,6 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
       if (error) throw error;
       if (user?.id) {
         localStorage.setItem(`pc_pwd_changed_${user.id}`, "true");
-        setHasChangedPassword(true);
       }
       setSuccessNotice("Your password has been changed securely.");
       setNewPassword("");
@@ -453,42 +454,6 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
                 Update Password
               </Button>
             </div>
-
-            {/* Assistance & Administration Desk (Strictly for student/teacher accounts who have NOT changed default password) */}
-            {(role === "student" || role === "teacher") &&
-              !isManagement &&
-              !isOwner &&
-              !isAdmin &&
-              !isSuperAdmin &&
-              !user?.email?.toLowerCase().includes("admin@") &&
-              !hasChangedPassword && (
-              <div className="mt-4 p-3.5 bg-amber-50/80 border border-amber-200/90 rounded-xl flex items-start gap-3 text-xs text-amber-900 relative">
-                <Info size={18} className="text-amber-700 shrink-0 mt-0.5" />
-                <div className="space-y-1 flex-1 pr-6">
-                  <span className="font-bold block">Need Credentials Assistance or Forgot Password?</span>
-                  <p className="text-amber-800 leading-relaxed">
-                    Default password for all students and faculty accounts is <code className="bg-amber-100 px-1 py-0.5 rounded font-mono font-bold text-amber-950">PRADEEPCLASSES</code>.
-                    If you forgot your password or need an immediate reset, please contact the Coaching Administration Desk:
-                  </p>
-                  <div className="flex flex-wrap gap-4 pt-1 font-semibold text-amber-900">
-                    <span>📞 Call / WhatsApp: +91 8126180408</span>
-                    <span>📍 Reception Desk: Pradeep Classes Administrative Block</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (user?.id) localStorage.setItem(`pc_pwd_changed_${user.id}`, "true");
-                    setHasChangedPassword(true);
-                  }}
-                  className="absolute top-2.5 right-2.5 text-amber-700 hover:text-amber-950 p-1 rounded"
-                  title="Dismiss notice"
-                  aria-label="Dismiss notice"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            )}
           </form>
         </div>
       )}
@@ -499,36 +464,14 @@ export const Settings: React.FC<{ initialLoading?: boolean }> = ({
           <div className="border-b border-slate-100 pb-4 flex items-center justify-between">
             <div>
               <h3 className="font-bold text-slate-800 text-base">Meta WhatsApp Cloud API Configuration</h3>
-              <p className="text-xs text-slate-500">Official business messaging credentials and asynchronous dispatch settings.</p>
+              <p className="text-xs text-slate-500">Official business messaging credentials and automated dispatch triggers.</p>
             </div>
-            <Badge variant={whatsappSettings.test_mode ? "amber" : "green"} size="lg">
-              {whatsappSettings.test_mode ? "Not Connected (API Key Needed)" : "Production Live"}
+            <Badge variant={whatsappSettings.is_enabled ? "green" : "amber"} size="lg">
+              {whatsappSettings.is_enabled ? "Notifications Active" : "Paused"}
             </Badge>
           </div>
 
-          <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900 flex items-start gap-2.5">
-            <Info size={16} className="text-blue-700 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <strong>Meta WhatsApp Cloud API Queue:</strong>
-              <p className="leading-relaxed">
-                Attendance alerts, fee receipts, reminders, and birthday wishes are stored in <code>whatsapp_message_queue</code> and sent once your Meta Cloud API credentials are connected and enabled below.
-              </p>
-            </div>
-          </div>
-
           <div className="space-y-3">
-            <label className="flex items-center gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={whatsappSettings.test_mode}
-                onChange={(e) => setWhatsappSettings({ ...whatsappSettings, test_mode: e.target.checked })}
-                className="w-4 h-4 text-[#16466f] rounded border-slate-300 focus:ring-[#16466f]"
-              />
-              <span className="text-sm font-bold text-slate-800">
-                Enable Test Mode (Prevents external HTTP requests; logs delivery in local queue)
-              </span>
-            </label>
-
             <label className="flex items-center gap-3 cursor-pointer">
               <input
                 type="checkbox"

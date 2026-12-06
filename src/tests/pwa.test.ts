@@ -190,7 +190,7 @@ async function runPWATests() {
   assertTrue(promptMarkup.includes("Install App"), "PWAInstallPrompt renders 'Install App' button");
   assertTrue(promptMarkup.includes("animate-ping"), "PWAInstallPrompt button has subtle pulse animation");
 
-  // Topbar integration
+  // Topbar integration (Install App is only on PublicHome, not inside Topbar)
   const topbarMarkup = renderToStaticMarkup(
     React.createElement(Topbar, {
       onOpenMobileNav: () => {},
@@ -199,7 +199,7 @@ async function runPWATests() {
       onSignOut: () => {},
     })
   );
-  assertTrue(topbarMarkup.includes("Install App"), "Topbar renders PWAInstallPrompt pill");
+  assertTrue(!topbarMarkup.includes("Install App"), "Topbar does not render Install App pill");
   assertTrue(topbarMarkup.includes("Dashboard"), "Topbar renders page title");
 
   // In standalone mode, Topbar should NOT render Install App button

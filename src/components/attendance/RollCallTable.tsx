@@ -114,7 +114,7 @@ export const RollCallTable: React.FC<RollCallTableProps> = ({
                     onClick={() => onStatusChange(s.student_id, 'present')}
                     className={`py-2 rounded-xl font-extrabold text-xs transition ${
                       s.status === 'present'
-                        ? 'bg-emerald-600 text-white shadow-xs'
+                        ? 'bg-emerald-600 text-white shadow-sm'
                         : 'bg-slate-100 text-slate-700'
                     }`}
                   >
@@ -125,7 +125,7 @@ export const RollCallTable: React.FC<RollCallTableProps> = ({
                     onClick={() => onStatusChange(s.student_id, 'absent')}
                     className={`py-2 rounded-xl font-extrabold text-xs transition ${
                       s.status === 'absent'
-                        ? 'bg-rose-600 text-white shadow-xs'
+                        ? 'bg-rose-600 text-white shadow-sm'
                         : 'bg-slate-100 text-slate-700'
                     }`}
                   >
@@ -136,7 +136,7 @@ export const RollCallTable: React.FC<RollCallTableProps> = ({
                     onClick={() => onStatusChange(s.student_id, 'late')}
                     className={`py-2 rounded-xl font-extrabold text-xs transition ${
                       s.status === 'late'
-                        ? 'bg-amber-500 text-white shadow-xs'
+                        ? 'bg-amber-500 text-white shadow-sm'
                         : 'bg-slate-100 text-slate-700'
                     }`}
                   >
@@ -147,7 +147,7 @@ export const RollCallTable: React.FC<RollCallTableProps> = ({
                     onClick={() => onStatusChange(s.student_id, 'leave')}
                     className={`py-2 rounded-xl font-extrabold text-xs transition ${
                       s.status === 'leave'
-                        ? 'bg-indigo-600 text-white shadow-xs'
+                        ? 'bg-indigo-600 text-white shadow-sm'
                         : 'bg-slate-100 text-slate-700'
                     }`}
                   >

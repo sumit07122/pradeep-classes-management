@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Phone, Download, RefreshCw, MessageSquare } from 'lucide-react';
+import { AlertTriangle, Phone, RefreshCw, MessageSquare } from 'lucide-react';
 import { Modal, Button, LoadingSpinner } from '../common';
 import { attendanceService } from '../../services/attendanceService';
 import type { BatchDefaulter } from '../../types';
@@ -41,30 +41,6 @@ export const AttendanceDefaultersModal: React.FC<AttendanceDefaultersModalProps>
     }
   };
 
-  const exportDefaultersCsv = () => {
-    if (defaulters.length === 0) return;
-    const headers = ['Admission No', 'Student Name', 'Attendance Rate', 'Total Sessions', 'Attended', 'Absent', 'Parent Phone', 'Student Phone'];
-    const rows = defaulters.map((d) => [
-      `"${d.admission_no}"`,
-      `"${d.full_name}"`,
-      `"${d.attendance_percentage}%"`,
-      d.total_sessions,
-      d.attended_sessions,
-      d.absent_count,
-      `"${d.parent_phone || ''}"`,
-      `"${d.phone || ''}"`,
-    ]);
-
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Defaulters_${batchName.replace(/\s+/g, '_')}_under_75pct.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <Modal
       isOpen={isOpen}
@@ -95,16 +71,6 @@ export const AttendanceDefaultersModal: React.FC<AttendanceDefaultersModalProps>
             >
               Refresh
             </Button>
-            {defaulters.length > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={exportDefaultersCsv}
-                icon={<Download size={13} />}
-              >
-                Export CSV
-              </Button>
-            )}
           </div>
         </div>
 

@@ -386,17 +386,17 @@ export const Dashboard: React.FC = () => {
       )}
 
       {/* Dynamic Greeting + Period Switcher Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 px-0.5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-0.5">
         <div>
-          <h1 className="text-base sm:text-lg font-extrabold text-slate-900 font-['Manrope']">
+          <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
             {timeGreeting}, {firstName}
           </h1>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs sm:text-[11px] text-slate-500 dark:text-slate-400">
             {todayAttendance.present}/{todayAttendance.total} marked • {defaulters.length} defaulters
           </p>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-0.5 -mx-0.5 px-0.5">
         {PERIOD_OPTIONS.map((pill) => {
           const active = selectedPeriod === pill.id;
           return (
@@ -404,10 +404,10 @@ export const Dashboard: React.FC = () => {
               key={pill.id}
               type="button"
               onClick={() => startTransition(() => setSelectedPeriod(pill.id))}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition shrink-0 ${
+              className={`min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition active:scale-95 shrink-0 snap-start ${
                 active
-                  ? "bg-white border-2 border-emerald-500 text-slate-900 shadow-xs"
-                  : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  ? "bg-white dark:bg-[#111c2e] border-2 border-emerald-500 dark:border-emerald-400 text-slate-900 dark:text-slate-100 shadow-sm"
+                  : "bg-white dark:bg-[#111c2e] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
               }`}
             >
               {pill.label}
@@ -682,21 +682,21 @@ export const Dashboard: React.FC = () => {
       {/* STRICTLY ISOLATED FACULTY / TEACHER BENTO DETAILS */}
       {isTeacher && (
         <>
-          <div className="bg-white rounded-2xl border border-slate-100 p-3.5 sm:p-4 shadow-sm space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2">
-                <Calendar className="text-[#16466f]" size={18} />
-                <h3 className="font-bold text-slate-900 text-sm">
+                <Calendar className="text-[#16466f] dark:text-blue-400" size={18} />
+                <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
                   Today's Scheduled Classes ({todayClasses.length})
                 </h3>
               </div>
-              <Link to="/timetable" className="text-xs font-bold text-[#16466f] hover:underline">
+              <Link to="/timetable" className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline">
                 Full Timetable →
               </Link>
             </div>
 
             {todayClasses.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-400 italic">
+              <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500 italic">
                 No classes scheduled for you today. Check your weekly timetable for upcoming lectures.
               </div>
             ) : (
@@ -704,11 +704,11 @@ export const Dashboard: React.FC = () => {
                 {todayClasses.map((c) => (
                   <div
                     key={c.id}
-                    className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200 flex flex-col justify-between space-y-3"
+                    className="p-3.5 bg-slate-50/80 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col justify-between space-y-3"
                   >
                     <div>
-                      <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
-                        <span className="font-bold text-[#16466f] flex items-center gap-1 font-mono">
+                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
+                        <span className="font-bold text-[#16466f] dark:text-blue-300 flex items-center gap-1 font-mono">
                           <Clock size={12} />
                           {c.start_time?.slice(0, 5)} - {c.end_time?.slice(0, 5)}
                         </span>
@@ -716,11 +716,11 @@ export const Dashboard: React.FC = () => {
                           {c.room_number || "Room 101"}
                         </Badge>
                       </div>
-                      <h4 className="font-bold text-slate-900 text-sm">{c.subject}</h4>
-                      <p className="text-xs text-slate-600 mt-0.5">{c.batches?.name || "Assigned Batch"}</p>
+                      <h4 className="font-bold text-slate-900 dark:text-slate-100 text-sm">{c.subject}</h4>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{c.batches?.name || "Assigned Batch"}</p>
                     </div>
 
-                    <div className="flex items-center gap-2 pt-2 border-t border-slate-200/60">
+                    <div className="flex items-center gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-700">
                       <Link to={`/attendance?batchId=${c.batch_id}`} className="flex-1">
                         <Button variant="primary" size="sm" className="w-full text-xs">
                           Take Attendance
@@ -738,13 +738,13 @@ export const Dashboard: React.FC = () => {
             )}
 
             {teacherBatches.length > 0 && (
-              <div className="pt-3 border-t border-slate-100">
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                    <BookOpen size={13} className="text-[#16466f]" />
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                    <BookOpen size={13} className="text-[#16466f] dark:text-blue-400" />
                     <span className="font-bold">Your Assigned Batches ({teacherBatches.length}):</span>
                   </div>
-                  <Link to="/batches" className="text-xs font-bold text-[#16466f] hover:underline">
+                  <Link to="/batches" className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline">
                     View All Batches →
                   </Link>
                 </div>
@@ -753,13 +753,13 @@ export const Dashboard: React.FC = () => {
                     <Link
                       key={b.id}
                       to={`/attendance?batchId=${b.id}`}
-                      className="flex items-center justify-between px-3 py-2.5 rounded-lg bg-blue-50/70 hover:bg-blue-100/80 text-blue-950 border border-blue-200 transition-colors"
+                      className="min-h-[52px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 hover:bg-blue-100/80 dark:hover:bg-blue-950/70 text-blue-950 dark:text-blue-100 border border-blue-200 dark:border-blue-800/70 active:scale-[0.99] transition"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-bold truncate">{b.name}</div>
-                        <div className="text-[11px] text-blue-700 truncate">{b.course_name}</div>
+                        <div className="text-[11px] text-blue-700 dark:text-blue-300 truncate">{b.course_name}</div>
                       </div>
-                      <span className="text-[11px] font-bold text-[#16466f] shrink-0 ml-2">
+                      <span className="text-[11px] font-bold text-[#16466f] dark:text-blue-300 shrink-0 ml-2">
                         Mark Attendance →
                       </span>
                     </Link>
@@ -769,34 +769,34 @@ export const Dashboard: React.FC = () => {
             )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
-                <h3 className="font-extrabold text-[#102f50] text-sm font-['Manrope'] flex items-center gap-1.5">
-                  <BookCheck size={15} className="text-blue-600" />
+                <h3 className="font-extrabold text-[#102f50] dark:text-slate-100 text-sm font-['Manrope'] flex items-center gap-1.5">
+                  <BookCheck size={15} className="text-blue-600 dark:text-blue-400" />
                   My Recent Class Diary Entries
                 </h3>
-                <p className="text-xs text-slate-400">Your latest syllabus &amp; lecture logs</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500">Your latest syllabus &amp; lecture logs</p>
               </div>
-              <Link to="/diary" className="text-xs font-bold text-[#16466f] hover:underline flex items-center gap-1">
+              <Link to="/diary" className="min-h-[36px] text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline inline-flex items-center gap-1">
                 Open Diary <ArrowUpRight size={13} />
               </Link>
             </div>
-            <div className="divide-y divide-slate-100 mt-3">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-3">
               {teacherDiaryLogs.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400 italic">
+                <div className="py-8 text-center text-xs text-slate-400 dark:text-slate-500 italic">
                   No diary entries logged yet. Record your lecture topics in Class Diary after class.
                 </div>
               ) : (
                 teacherDiaryLogs.map((dl) => (
                   <div key={dl.id} className="py-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <b className="text-slate-800">{dl.subject}</b>
-                      <span className="text-[11px] text-slate-400 shrink-0">
+                      <b className="text-slate-800 dark:text-slate-100">{dl.subject}</b>
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
                         {dl.batches?.name} • {dl.date}
                       </span>
                     </div>
-                    <p className="text-slate-500 text-[11px] mt-0.5 truncate">
+                    <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5 truncate">
                       {dl.topics_covered || "Topics logged"}
                     </p>
                   </div>
@@ -812,32 +812,32 @@ export const Dashboard: React.FC = () => {
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Attendance Defaulters */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+            <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
               <div>
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div>
-                    <h3 className="font-extrabold text-[#102f50] text-sm font-['Manrope'] flex items-center gap-1.5">
-                      <ShieldAlert size={15} className="text-rose-600" />
-                      Attendance Defaulters (&lt;75%)
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold text-[#102f50] dark:text-slate-100 text-sm font-['Manrope'] flex items-center gap-1.5">
+                      <ShieldAlert size={15} className="text-rose-600 dark:text-rose-400 shrink-0" />
+                      <span className="truncate">Attendance Defaulters (&lt;75%)</span>
                     </h3>
-                    <p className="text-xs text-slate-400">Students flagged below mandatory threshold</p>
+                    <p className="text-xs text-slate-400 dark:text-slate-500">Students flagged below mandatory threshold</p>
                   </div>
                   <Badge variant={defaulters.length > 0 ? "red" : "green"} size="sm">
                     {defaulters.length} Flagged
                   </Badge>
                 </div>
 
-                <div className="divide-y divide-slate-100 mt-3">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-3">
                   {defaulters.length === 0 ? (
-                    <div className="py-10 text-center text-xs text-slate-400 italic">
+                    <div className="py-10 text-center text-xs text-slate-400 dark:text-slate-500 italic">
                       Excellent! All enrolled students maintain compliance above 75%.
                     </div>
                   ) : (
                     defaulters.map((d) => (
                       <div key={d.student_id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                         <div className="min-w-0">
-                          <b className="text-slate-800 block truncate">{d.student_name}</b>
-                          <span className="text-slate-400 font-mono text-[11px] block truncate">
+                          <b className="text-slate-800 dark:text-slate-100 block truncate">{d.student_name}</b>
+                          <span className="text-slate-400 dark:text-slate-500 font-mono text-[11px] block truncate">
                             {d.admission_no} • {d.batch_name}
                           </span>
                         </div>
@@ -850,57 +850,59 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 text-right">
-                <Link to="/attendance" className="text-xs font-bold text-[#16466f] hover:underline">
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-right">
+                <Link to="/attendance" className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline">
                   Audit Attendance Register →
                 </Link>
               </div>
             </div>
 
             {/* Lectures & Diary */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+            <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
               <div>
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div>
-                    <h3 className="font-extrabold text-[#102f50] text-sm font-['Manrope'] flex items-center gap-1.5">
-                      <BookCheck size={15} className="text-blue-600" />
-                      {periodInfo.isSingleDay
-                        ? periodInfo.isHistorical
-                          ? `${periodInfo.periodLabel} Lectures & Diary`
-                          : "Today's Lectures & Diary"
-                        : `Lectures & Diary (${periodInfo.periodLabel})`}
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold text-[#102f50] dark:text-slate-100 text-sm font-['Manrope'] flex items-center gap-1.5">
+                      <BookCheck size={15} className="text-blue-600 dark:text-blue-400 shrink-0" />
+                      <span className="truncate">
+                        {periodInfo.isSingleDay
+                          ? periodInfo.isHistorical
+                            ? `${periodInfo.periodLabel} Lectures & Diary`
+                            : "Today's Lectures & Diary"
+                          : `Lectures & Diary (${periodInfo.periodLabel})`}
+                      </span>
                     </h3>
-                    <p className="text-xs text-slate-400">Logged class topics & syllabus progress</p>
+                    <p className="text-xs text-slate-400 dark:text-slate-500">Logged class topics &amp; syllabus progress</p>
                   </div>
-                  <Link to="/diary" className="text-xs font-bold text-[#16466f] hover:underline flex items-center gap-1">
+                  <Link to="/diary" className="min-h-[36px] text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline inline-flex items-center gap-1 shrink-0">
                     Diary <ArrowUpRight size={13} />
                   </Link>
                 </div>
 
-                <div className="divide-y divide-slate-100 mt-3">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-3">
                   {todayDiaryLogs.length === 0 ? (
-                    <div className="py-10 text-center text-xs text-slate-400 italic">
+                    <div className="py-10 text-center text-xs text-slate-400 dark:text-slate-500 italic">
                       No class diary logs submitted for this period. Teachers submit entries after concluding lectures.
                     </div>
                   ) : (
                     todayDiaryLogs.map((dl) => (
                       <div key={dl.id} className="py-2.5 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <b className="text-slate-800 truncate">{dl.subject}</b>
-                          <span className="text-[11px] text-slate-400 shrink-0">{dl.batches?.name}</span>
+                          <b className="text-slate-800 dark:text-slate-100 truncate">{dl.subject}</b>
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">{dl.batches?.name}</span>
                         </div>
-                        <p className="text-slate-500 text-[11px] mt-0.5 truncate">
+                        <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5 truncate">
                           {dl.topics_covered || "Topics not specified"}
                         </p>
-                        <span className="text-[10px] text-slate-400">Faculty: {dl.teachers?.full_name}</span>
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500">Faculty: {dl.teachers?.full_name}</span>
                       </div>
                     ))
                   )}
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 text-right">
-                <Link to="/diary" className="text-xs font-bold text-[#16466f] hover:underline">
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-right">
+                <Link to="/diary" className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline">
                   Inspect Full Syllabus Progress →
                 </Link>
               </div>
@@ -908,34 +910,34 @@ export const Dashboard: React.FC = () => {
           </div>
 
           {/* Recent Collections Ledger — strictly Executive only */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="font-extrabold text-[#102f50] text-sm font-['Manrope']">
+                <h3 className="font-extrabold text-[#102f50] dark:text-slate-100 text-sm font-['Manrope']">
                   Recent Fee Collections
                 </h3>
-                <p className="text-xs text-slate-400">Audited student payment transactions</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500">Audited student payment transactions</p>
               </div>
-              <Link to="/fees" className="text-xs font-bold text-[#16466f] hover:underline flex items-center gap-1">
+              <Link to="/fees" className="min-h-[36px] text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline inline-flex items-center gap-1">
                 Ledger <ArrowUpRight size={13} />
               </Link>
             </div>
 
             {recentPayments.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-400 italic">
+              <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500 italic">
                 No fee payments recorded recently.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
                 {recentPayments.map((p) => (
-                  <div key={p.id} className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs">
-                    <div className="font-bold text-slate-800 truncate">
+                  <div key={p.id} className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-700/80 text-xs">
+                    <div className="font-bold text-slate-800 dark:text-slate-100 truncate">
                       {(p.students as any)?.full_name || "Student"}
                     </div>
-                    <div className="font-mono text-[11px] text-slate-400 mt-0.5 truncate">
+                    <div className="font-mono text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">
                       {p.receipt_no} • {p.payment_mode?.toUpperCase()}
                     </div>
-                    <div className={`mt-2 font-bold ${p.is_reversal ? "text-rose-600" : "text-emerald-700"}`}>
+                    <div className={`mt-2 font-bold tabular-nums ${p.is_reversal ? "text-rose-600 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`}>
                       {p.is_reversal ? "- " : "+ "}₹{Number(p.amount).toLocaleString("en-IN")}
                     </div>
                   </div>

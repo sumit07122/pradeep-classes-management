@@ -209,7 +209,7 @@ export const Batches: React.FC = () => {
               return (
                 <div
                   key={b.id}
-                  className="bg-white rounded-xl border border-slate-200 hover:border-slate-300 transition-all p-5 shadow-sm flex flex-col justify-between"
+                  className="bg-white rounded-xl border border-slate-200 hover:border-slate-300 transition-all duration-200 ease-out hover:scale-[1.02] hover:shadow-md p-5 shadow-sm flex flex-col justify-between"
                 >
                   <div>
                     {/* Top row */}

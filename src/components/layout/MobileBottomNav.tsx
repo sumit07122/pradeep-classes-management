@@ -79,9 +79,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ userRole }) =>
   return (
     <nav
       aria-label="Mobile quick navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 py-1.5 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#111c2e]/95 backdrop-blur-md border-t border-slate-200/90 dark:border-slate-800 px-1.5 pt-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgba(15,23,42,0.07)] dark:shadow-[0_-6px_24px_rgba(2,6,23,0.5)]"
     >
-      <div className="grid grid-cols-5 gap-1">
+      <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
         {items.map((item) => {
           const Icon = item.icon;
           const isActive =
@@ -91,28 +91,36 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ userRole }) =>
             <Link
               key={item.id}
               to={item.path}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl text-[10px] font-bold transition ${
+              aria-current={isActive ? "page" : undefined}
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[50px] px-1 py-1.5 rounded-2xl text-[10px] font-bold active:scale-95 transition whitespace-nowrap ${
                 isActive
-                  ? "text-blue-600 bg-blue-50/90"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "text-[#102f50] bg-blue-50/95 dark:text-blue-300 dark:bg-blue-950/60"
+                  : "text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70"
               }`}
             >
-              <Icon size={18} />
-              <span className="truncate max-w-full">{item.label}</span>
+              {isActive && (
+                <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-full bg-[#16466f] dark:bg-blue-400" />
+              )}
+              <Icon size={20} strokeWidth={isActive ? 2.4 : 1.9} />
+              <span className="truncate max-w-full leading-tight tracking-tight">{item.label}</span>
             </Link>
           );
         })}
 
         <Link
           to="/menu"
-          className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl text-[10px] font-bold transition ${
+          aria-current={isMenuActive ? "page" : undefined}
+          className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[50px] px-1 py-1.5 rounded-2xl text-[10px] font-bold active:scale-95 transition whitespace-nowrap ${
             isMenuActive
-              ? "text-blue-600 bg-blue-50/90"
-              : "text-slate-500 hover:text-slate-800"
+              ? "text-[#102f50] bg-blue-50/95 dark:text-blue-300 dark:bg-blue-950/60"
+              : "text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70"
           }`}
         >
-          <Menu size={18} />
-          <span>Menu</span>
+          {isMenuActive && (
+            <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-full bg-[#16466f] dark:bg-blue-400" />
+          )}
+          <Menu size={20} strokeWidth={isMenuActive ? 2.4 : 1.9} />
+          <span className="leading-tight tracking-tight">Menu</span>
         </Link>
       </div>
     </nav>

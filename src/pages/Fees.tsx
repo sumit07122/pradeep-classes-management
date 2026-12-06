@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Plus, Download, RefreshCw, MessageSquare, Layers, Users, History, Edit2, Search, IndianRupee } from "lucide-react";
+import { Plus, RefreshCw, MessageSquare, Layers, Users, History, Edit2, Search, IndianRupee } from "lucide-react";
 import { Button, AlertNotice, LoadingSpinner, EmptyState } from "../components/common";
 import {
   FeeStatsSummary,
@@ -206,10 +206,6 @@ export const Fees: React.FC = () => {
     });
   };
 
-  const handleExportCsv = () => {
-    feesService.exportFeeLedgerCsv(displayedRecords);
-  };
-
   return (
     <div className="space-y-5">
       {notice && (
@@ -249,16 +245,6 @@ export const Fees: React.FC = () => {
           >
             Refresh
           </Button>
-
-          {displayedRecords.length > 0 && (
-            <Button
-              variant="outline"
-              onClick={handleExportCsv}
-              icon={<Download size={15} />}
-            >
-              Export CSV
-            </Button>
-          )}
 
           {canManageFees && (
             <>

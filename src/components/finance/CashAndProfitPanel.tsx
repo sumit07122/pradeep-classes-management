@@ -2,7 +2,6 @@ import React, { useMemo } from "react";
 import {
   Banknote,
   Building2,
-  Download,
   IndianRupee,
   PiggyBank,
   Smartphone,
@@ -25,7 +24,7 @@ interface CashAndProfitPanelProps {
   incomes: InstituteIncome[];
   expenses: InstituteExpense[];
   feeRecords: FeeRecord[];
-  onExportStatement: () => void;
+  onExportStatement?: () => void;
   onOpenIncomeModal: () => void;
   onOpenExpenseModal: () => void;
 }
@@ -36,7 +35,6 @@ export const CashAndProfitPanel: React.FC<CashAndProfitPanelProps> = ({
   incomes,
   expenses,
   feeRecords,
-  onExportStatement,
   onOpenIncomeModal,
   onOpenExpenseModal,
 }) => {
@@ -200,15 +198,6 @@ export const CashAndProfitPanel: React.FC<CashAndProfitPanelProps> = ({
           </Button>
           <Button variant="outline" size="sm" onClick={onOpenExpenseModal}>
             − Cash/Bank Payout
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={onExportStatement}
-            disabled={!summary}
-            icon={<Download size={14} />}
-          >
-            Export P&amp;L CSV
           </Button>
         </div>
       </div>

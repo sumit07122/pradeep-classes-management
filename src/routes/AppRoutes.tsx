@@ -187,17 +187,39 @@ export const AppRoutes: React.FC = () => {
           }
         />
 
-        {/* Finance & Business Analytics */}
+        {/* Dedicated Finance Sub-Pages */}
         <Route
           path="/finance"
           element={
             <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
-              {wrapWithShell("Finance & Analytics", <FinanceDashboard />)}
+              {wrapWithShell("Finance Overview & P&L", <FinanceDashboard initialView="overview" />)}
             </ProtectedRoute>
           }
         />
-
-        {/* Expense Ledger */}
+        <Route
+          path="/finance/cash-profit"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+              {wrapWithShell("Cash & Profit Desk", <FinanceDashboard initialView="cash_profit" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/finance/sales-leads"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+              {wrapWithShell("Sales & Leads CRM", <FinanceDashboard initialView="sales_leads" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/finance/stock-ops"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+              {wrapWithShell("Stock & Campus Operations", <FinanceDashboard initialView="stock_ops" />)}
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/finance/expenses"
           element={
@@ -206,8 +228,6 @@ export const AppRoutes: React.FC = () => {
             </ProtectedRoute>
           }
         />
-
-        {/* Teacher Payroll */}
         <Route
           path="/finance/payroll"
           element={
@@ -247,12 +267,28 @@ export const AppRoutes: React.FC = () => {
           }
         />
 
-        {/* Study Materials & Homework */}
+        {/* Dedicated Study Materials, Homework & Doubts Pages */}
         <Route
           path="/materials"
           element={
             <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
-              {wrapWithShell("Study Materials", <HomeworkMaterials />)}
+              {wrapWithShell("Study Materials & Notes", <HomeworkMaterials initialTab="materials" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/materials/homework"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+              {wrapWithShell("Homework & Assignments", <HomeworkMaterials initialTab="homework" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/materials/doubts"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+              {wrapWithShell("Student Doubt Desk", <HomeworkMaterials initialTab="doubts" />)}
             </ProtectedRoute>
           }
         />
@@ -267,12 +303,12 @@ export const AppRoutes: React.FC = () => {
           }
         />
 
-        {/* Reports & Data Export */}
+        {/* Centralized Export & Reports Hub */}
         <Route
           path="/reports"
           element={
             <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
-              {wrapWithShell("Reports & Export", <Reports />)}
+              {wrapWithShell("Export & Reports Hub", <Reports />)}
             </ProtectedRoute>
           }
         />
@@ -287,12 +323,44 @@ export const AppRoutes: React.FC = () => {
           }
         />
 
-        {/* Settings & Profile (Accessible by all roles) */}
+        {/* Dedicated Settings & Administration Pages */}
         <Route
           path="/settings"
           element={
             <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant", "teacher", "student"]}>
-              {wrapWithShell("Settings & Profile", <Settings />)}
+              {wrapWithShell("My Profile & Security", <Settings initialTab="my-profile" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/users"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+              {wrapWithShell("User Accounts & Logins", <Settings initialTab="users" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/whatsapp"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+              {wrapWithShell("WhatsApp Cloud API", <Settings initialTab="whatsapp" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/activity"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+              {wrapWithShell("Owner Activity & Audit Log", <Settings initialTab="activity" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings/backup"
+          element={
+            <ProtectedRoute allowedRoles={["super_admin"]}>
+              {wrapWithShell("Backup & Crisis Recovery", <Settings initialTab="backup" />)}
             </ProtectedRoute>
           }
         />
@@ -307,12 +375,92 @@ export const AppRoutes: React.FC = () => {
           }
         />
 
-        {/* Student Academic Portal */}
+        {/* Dedicated Student Academic Portal Pages */}
         <Route
           path="/portal"
           element={
             <ProtectedRoute allowedRoles={["student"]}>
-              {wrapWithShell("Student Portal", <Portal />)}
+              {wrapWithShell("Student Portal", <Portal initialTab="overview" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/homework"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              {wrapWithShell("Student Homework", <Portal initialTab="homework" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/attendance"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              {wrapWithShell("Student Attendance", <Portal initialTab="attendance" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/exams"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              {wrapWithShell("Student Exams & Results", <Portal initialTab="exams" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/fees"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              {wrapWithShell("Student Fees & Receipts", <Portal initialTab="fees" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/materials"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              {wrapWithShell("Student Study Materials", <Portal initialTab="materials" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/timetable"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              {wrapWithShell("Student Timetable", <Portal initialTab="timetable" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/doubts"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              {wrapWithShell("Student Doubt Desk", <Portal initialTab="doubts" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/badges"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              {wrapWithShell("Streaks & Merit Badges", <Portal initialTab="gamification" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/certificates"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              {wrapWithShell("Official Certificates", <Portal initialTab="certificates" />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/documents"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              {wrapWithShell("Student Documents Vault", <Portal initialTab="documents" />)}
             </ProtectedRoute>
           }
         />

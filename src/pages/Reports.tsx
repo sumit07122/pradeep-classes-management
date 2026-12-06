@@ -1,245 +1,877 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import {
+  FileSpreadsheet,
   Download,
   Users,
   IndianRupee,
-  CalendarDays,
+  ClipboardCheck,
+  Award,
+  BookOpen,
+  TrendingUp,
+  AlertTriangle,
+  Activity,
+  Calendar,
   Filter,
+  CheckCircle2,
+  RefreshCw,
+  Layers,
 } from "lucide-react";
-import { Button, Select, AlertNotice } from "../components/common";
+import { Button, LoadingSpinner, Badge, AlertNotice } from "../components/common";
+import { WaveHeroCard } from "../components/hub";
 import { studentsService } from "../services/studentsService";
-import { batchesService } from "../services/batchesService";
 import { feesService } from "../services/feesService";
+import { batchesService } from "../services/batchesService";
 import { academicsService } from "../services/academicsService";
-import type { Batch } from "../types";
+import { attendanceService } from "../services/attendanceService";
+import {
+  getFinancialDashboard,
+  getIncomes,
+  getExpenses,
+  getRecentFeePayments,
+  exportFinancialStatementCsv,
+} from "../services/financeService";
+import { backupService } from "../services/backupService";
+import { exportStudentsToCSV, exportToCSV } from "../utils/csvExport";
+import { sanitizeCsvCell } from "../utils/sanitize";
+import { useAuth } from "../hooks/useAuth";
+import type { Student, Batch } from "../types";
+import type { FeeRecord, FeeSummary } from "../types/fees";
+import type { Exam } from "../types/academics";
+import type {
+  FinancialDashboardSummary,
+  InstituteIncome,
+  InstituteExpense,
+  RecentFeePaymentRow,
+} from "../types/finance";
 
 export const Reports: React.FC = () => {
-  const [batches, setBatches] = useState<Batch[]>([]);
+  const { role } = useAuth();
+  const isOwnerOrAdmin =
+    role === "super_admin" || role === "owner" || role === "admin";
+
+  const todayStr = new Date().toLocaleDateString("en-CA");
+
+  const [loading, setLoading] = useState(true);
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{
+    type: "success" | "error" | "info";
+    message: string;
+  } | null>(null);
+
+  // Global Filters for Exports
   const [selectedBatchId, setSelectedBatchId] = useState<string>("all");
-  const [isExporting, setIsExporting] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [attendanceDate, setAttendanceDate] = useState<string>(todayStr);
+  const [startDate, setStartDate] = useState<string>("2026-12-02");
+  const [endDate, setEndDate] = useState<string>(todayStr);
+
+  // Loaded Datasets
+  const [students, setStudents] = useState<Student[]>([]);
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [feeRecords, setFeeRecords] = useState<FeeRecord[]>([]);
+  const [feeSummary, setFeeSummary] = useState<FeeSummary | null>(null);
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [finSummary, setFinSummary] = useState<FinancialDashboardSummary | null>(null);
+  const [incomes, setIncomes] = useState<InstituteIncome[]>([]);
+  const [expenses, setExpenses] = useState<InstituteExpense[]>([]);
+  const [feePayments, setFeePayments] = useState<RecentFeePaymentRow[]>([]);
+  const [auditLogsCount, setAuditLogsCount] = useState<number>(0);
 
   useEffect(() => {
-    batchesService.getBatches().then((res) => setBatches(res.data));
-  }, []);
+    loadAllReportData();
+  }, [startDate, endDate]);
 
-  const downloadCsv = (filename: string, csvContent: string) => {
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(url);
+  const loadAllReportData = async () => {
+    setLoading(true);
+    try {
+      const filters = {
+        startDate: startDate || "2026-12-02",
+        endDate: endDate || undefined,
+      };
+      const [
+        stuRes,
+        batchRes,
+        feeRes,
+        fSum,
+        examRes,
+        dashSum,
+        incRes,
+        expRes,
+        payRes,
+        auditRes,
+      ] = await Promise.all([
+        studentsService.getStudents(),
+        batchesService.getBatches(),
+        feesService.getFeeRecords({ status: "all" }),
+        feesService.getFeeSummary(),
+        academicsService.getExams(),
+        getFinancialDashboard(filters.startDate, filters.endDate).catch(() => null),
+        getIncomes(filters).catch(() => []),
+        getExpenses(filters).catch(() => []),
+        getRecentFeePayments({ ...filters, limit: 250 }).catch(() => []),
+        isOwnerOrAdmin
+          ? backupService.listAuditLogs(250).catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      setStudents(stuRes.data || []);
+      setBatches(batchRes.data || []);
+      setFeeRecords(feeRes.data || []);
+      setFeeSummary(fSum);
+      setExams(examRes.data || []);
+      setFinSummary(dashSum);
+      setIncomes(incRes || []);
+      setExpenses(expRes || []);
+      setFeePayments(payRes || []);
+      setAuditLogsCount((auditRes.data || []).length);
+    } catch (err: any) {
+      console.error("Failed to load Export Hub data:", err);
+      setNotice({
+        type: "error",
+        message: err?.message || "Failed to load institute datasets for export.",
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleExportStudents = async () => {
-    setIsExporting("students");
-    try {
-      const res = await studentsService.getStudents();
-      const filtered =
-        selectedBatchId === "all"
-          ? res.data
-          : res.data.filter((s) => s.batch_id === selectedBatchId);
+  const selectedBatch = useMemo(
+    () => batches.find((b) => b.id === selectedBatchId),
+    [batches, selectedBatchId]
+  );
 
+  const filteredStudents = useMemo(() => {
+    if (selectedBatchId === "all") return students;
+    return students.filter(
+      (s) =>
+        s.batch_id === selectedBatchId ||
+        (selectedBatch && s.batch_name === selectedBatch.name)
+    );
+  }, [students, selectedBatchId, selectedBatch]);
+
+  const filteredFeeRecords = useMemo(() => {
+    if (selectedBatchId === "all") return feeRecords;
+    return feeRecords.filter(
+      (r) => Boolean(selectedBatch && r.batch_name === selectedBatch.name)
+    );
+  }, [feeRecords, selectedBatchId, selectedBatch]);
+
+  // 1. Export Student Directory CSV
+  const handleExportStudents = () => {
+    if (filteredStudents.length === 0) {
+      setNotice({ type: "info", message: "No students match the selected batch filter." });
+      return;
+    }
+    exportStudentsToCSV(filteredStudents);
+    setNotice({
+      type: "success",
+      message: `Exported ${filteredStudents.length} student records to CSV.`,
+    });
+  };
+
+  // 2. Export Fee & Payment Ledger CSV
+  const handleExportFees = () => {
+    if (filteredFeeRecords.length === 0) {
+      setNotice({ type: "info", message: "No fee records available for the selected filter." });
+      return;
+    }
+    feesService.exportFeeLedgerCsv(filteredFeeRecords);
+    setNotice({
+      type: "success",
+      message: `Exported ${filteredFeeRecords.length} fee ledger rows to CSV.`,
+    });
+  };
+
+  // 3. Export Daily Attendance Roll Call CSV
+  const handleExportAttendanceRoll = async () => {
+    const targetBatchId =
+      selectedBatchId !== "all" ? selectedBatchId : batches[0]?.id || "";
+    if (!targetBatchId) {
+      setNotice({ type: "info", message: "No active batch available to export attendance." });
+      return;
+    }
+    setExportingKey("attendance_roll");
+    try {
+      const targetBatch = batches.find((b) => b.id === targetBatchId);
+      const rollData = await attendanceService.getBatchRollCall(
+        targetBatchId,
+        attendanceDate
+      );
+      if (!rollData.students || rollData.students.length === 0) {
+        setNotice({
+          type: "info",
+          message: `No enrolled students found in ${targetBatch?.name || "selected batch"} for ${attendanceDate}.`,
+        });
+        return;
+      }
+      attendanceService.exportAttendanceToCsv(
+        targetBatch?.name || "Batch",
+        attendanceDate,
+        rollData.students
+      );
+      setNotice({
+        type: "success",
+        message: `Exported attendance roll call for ${targetBatch?.name || "Batch"} (${attendanceDate}).`,
+      });
+    } catch (err: any) {
+      setNotice({
+        type: "error",
+        message: err?.message || "Failed to export attendance roll call.",
+      });
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
+  // 4. Export Attendance Defaulters (<75%) CSV
+  const handleExportDefaulters = async () => {
+    const targetBatchId =
+      selectedBatchId !== "all" ? selectedBatchId : batches[0]?.id || "";
+    if (!targetBatchId) {
+      setNotice({ type: "info", message: "Select an active batch to export defaulters." });
+      return;
+    }
+    setExportingKey("defaulters");
+    try {
+      const targetBatch = batches.find((b) => b.id === targetBatchId);
+      const defaulters = await attendanceService.getBatchDefaulters(targetBatchId, 75.0);
+      if (defaulters.length === 0) {
+        setNotice({
+          type: "info",
+          message: `Great news! Zero students in ${targetBatch?.name || "this batch"} are below 75% attendance.`,
+        });
+        return;
+      }
+      exportToCSV(
+        defaulters.map((d) => ({
+          admission_no: d.admission_no,
+          full_name: d.full_name,
+          attendance_percentage: `${d.attendance_percentage}%`,
+          total_sessions: d.total_sessions,
+          attended_sessions: d.attended_sessions,
+          absent_count: d.absent_count,
+          parent_phone: d.parent_phone || "",
+          student_phone: d.phone || "",
+        })),
+        `Defaulters_${(targetBatch?.name || "Batch").replace(/\s+/g, "_")}_${todayStr}`,
+        [
+          { key: "admission_no", label: "Admission No" },
+          { key: "full_name", label: "Student Name" },
+          { key: "attendance_percentage", label: "Attendance Rate" },
+          { key: "total_sessions", label: "Total Sessions" },
+          { key: "attended_sessions", label: "Attended" },
+          { key: "absent_count", label: "Absent" },
+          { key: "parent_phone", label: "Parent Phone" },
+          { key: "student_phone", label: "Student Phone" },
+        ]
+      );
+      setNotice({
+        type: "success",
+        message: `Exported ${defaulters.length} attendance defaulter records (<75%) to CSV.`,
+      });
+    } catch (err: any) {
+      setNotice({
+        type: "error",
+        message: err?.message || "Failed to export attendance defaulters.",
+      });
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
+  // 5. Export Financial P&L & Cashflow Statement CSV
+  const handleExportFinancialPnl = () => {
+    if (!finSummary) {
+      setNotice({
+        type: "info",
+        message: "Financial P&L summary is not ready yet. Please refresh.",
+      });
+      return;
+    }
+    exportFinancialStatementCsv({
+      summary: finSummary,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      incomes,
+      expenses,
+      feePayments,
+    });
+    setNotice({
+      type: "success",
+      message: "Financial P&L & Cashflow Statement exported as CSV.",
+    });
+  };
+
+  // 6. Export Academic Exams & Marks Catalog CSV
+  const handleExportExams = () => {
+    if (exams.length === 0) {
+      setNotice({ type: "info", message: "No exams found to export." });
+      return;
+    }
+    exportToCSV(
+      exams.map((e) => ({
+        name: e.title,
+        subject: e.subject,
+        batch_name: e.batch_name || "General",
+        exam_type: e.exam_type || "weekly_test",
+        exam_date: e.exam_date,
+        max_marks: e.total_marks,
+        passing_marks: e.passing_marks,
+        status: e.is_published ? "Published" : "Draft",
+      })),
+      `pradeep_classes_exams_${todayStr}`,
+      [
+        { key: "name", label: "Exam Title" },
+        { key: "subject", label: "Subject" },
+        { key: "batch_name", label: "Batch" },
+        { key: "exam_type", label: "Type" },
+        { key: "exam_date", label: "Exam Date" },
+        { key: "max_marks", label: "Max Marks" },
+        { key: "passing_marks", label: "Passing Marks" },
+        { key: "status", label: "Status" },
+      ]
+    );
+    setNotice({
+      type: "success",
+      message: `Exported ${exams.length} exam catalog records to CSV.`,
+    });
+  };
+
+  // 7. Export Owner Activity & Security Audit Log CSV
+  const handleExportAuditLog = async () => {
+    setExportingKey("audit_log");
+    try {
+      const res = await backupService.listAuditLogs(250);
+      const rows = (res.data || []) as any[];
+      if (rows.length === 0) {
+        setNotice({ type: "info", message: "No activity audit logs recorded yet." });
+        return;
+      }
       const headers = [
-        "Admission No",
-        "Student Name",
-        "Batch",
-        "Student Phone",
-        "Parent / Guardian Name",
-        "Parent Phone",
-        "Parent Relation",
+        "Timestamp",
+        "Actor ID",
+        "Action",
+        "Module / Entity",
+        "Record ID",
         "Status",
-        "Enrollment Date",
       ];
-
-      const rows = filtered.map((s) => [
-        `"${s.admission_no || "—"}"`,
-        `"${s.full_name}"`,
-        `"${s.batch_name || "Unassigned"}"`,
-        `"${s.phone || "—"}"`,
-        `"${s.parent_name || "—"}"`,
-        `"${s.parent_phone || "—"}"`,
-        `"${s.parent_relation || "—"}"`,
-        `"${s.status}"`,
-        `"${s.created_at || "—"}"`,
-      ]);
-
-      const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-      downloadCsv(
-        `Pradeep_Classes_Students_${new Date().toISOString().split("T")[0]}.csv`,
-        csv
-      );
-      setNotice(`Exported ${filtered.length} student records.`);
+      const lines = [headers.join(",")];
+      rows.forEach((log) => {
+        lines.push(
+          [
+            sanitizeCsvCell(
+              log.performed_at ? new Date(log.performed_at).toLocaleString("en-IN") : ""
+            ),
+            sanitizeCsvCell(log.performed_by || "System"),
+            sanitizeCsvCell(log.action || ""),
+            sanitizeCsvCell(log.entity_type || ""),
+            sanitizeCsvCell(log.entity_id || ""),
+            sanitizeCsvCell(log.is_reverted ? "Reverted" : "Recorded"),
+          ].join(",")
+        );
+      });
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `pradeep-classes-audit-log-${todayStr}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setNotice({
+        type: "success",
+        message: `Exported ${rows.length} security & activity audit log entries to CSV.`,
+      });
     } catch (err: any) {
-      setNotice(err.message || "Failed to export students.");
+      setNotice({
+        type: "error",
+        message: err?.message || "Failed to export activity audit logs.",
+      });
     } finally {
-      setIsExporting(null);
+      setExportingKey(null);
     }
   };
 
-  const handleExportFees = async () => {
-    setIsExporting("fees");
-    try {
-      const res = await feesService.getFeeRecords();
-      feesService.exportFeeLedgerCsv(res.data);
-      setNotice(`Exported ${res.data.length} fee transaction records.`);
-    } catch (err: any) {
-      setNotice(err.message || "Failed to export fees.");
-    } finally {
-      setIsExporting(null);
-    }
-  };
-
-  const handleExportExams = async () => {
-    setIsExporting("exams");
-    try {
-      const examsRes = await academicsService.getExams();
-      const exams = examsRes.data;
-
-      const headers = [
-        "Exam Name",
-        "Batch",
-        "Subject",
-        "Exam Date",
-        "Total Marks",
-        "Passing Marks",
-        "Is Published",
-      ];
-
-      const rows = exams.map((e) => [
-        `"${e.title}"`,
-        `"${e.batch_name || "—"}"`,
-        `"${e.subject}"`,
-        `"${e.exam_date}"`,
-        e.total_marks,
-        e.passing_marks,
-        e.is_published ? "YES" : "NO",
-      ]);
-
-      const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-      downloadCsv(
-        `Pradeep_Classes_Exams_${new Date().toISOString().split("T")[0]}.csv`,
-        csv
-      );
-      setNotice(`Exported ${exams.length} examination records.`);
-    } catch (err: any) {
-      setNotice(err.message || "Failed to export exams.");
-    } finally {
-      setIsExporting(null);
-    }
-  };
+  if (loading) {
+    return <LoadingSpinner label="Preparing centralized export & data hub..." size="lg" />;
+  }
 
   return (
-    <div className="space-y-6 max-w-5xl">
-      {/* Header */}
-      <div>
-        <div className="eyebrow">DATA EXPORT & AUDIT REPORTS</div>
-        <h1 className="text-2xl font-extrabold text-[#102f50]">Institute Reports & Data Export</h1>
-        <p className="text-sm text-slate-500">
-          Export complete student records, fee reconciliation ledgers, and academic marks in standardized CSV formats.
-        </p>
-      </div>
-
+    <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {notice && (
         <AlertNotice
-          type="info"
-          message={notice}
+          type={notice.type}
+          message={notice.message}
           onDismiss={() => setNotice(null)}
         />
       )}
 
-      {/* Batch Filter Bar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-        <Filter size={16} className="text-slate-400" />
-        <span className="text-xs font-bold text-slate-700">Filter Export Scope:</span>
-        <div className="w-64">
-          <Select
-            options={[
-              { value: "all", label: "All Batches & Departments" },
-              ...batches.map((b) => ({ value: b.id, label: b.name })),
-            ]}
-            value={selectedBatchId}
-            onChange={(e) => setSelectedBatchId(e.target.value)}
-          />
-        </div>
-      </div>
+      {/* Executive Wave Hero Banner */}
+      <WaveHeroCard
+        avatarFallback="CSV"
+        title="Institute Export & Reports Hub"
+        badgeText="CENTRALIZED EXPORT & DATA CENTER"
+        metaLines={[
+          {
+            label: "Students Ready",
+            value: `${filteredStudents.length} Records`,
+            tone: "accent",
+          },
+          {
+            label: "Fee Invoices",
+            value: `${filteredFeeRecords.length} Ledgers (${feeSummary?.collection_percentage || 0}% Recovery)`,
+            tone: "success",
+          },
+        ]}
+        rightLegend={[
+          {
+            label: "Batches",
+            value: batches.length,
+            dotColor: "#16466f",
+          },
+          {
+            label: "Exports",
+            value: "7 Ready",
+            dotColor: "#10b981",
+          },
+        ]}
+      />
 
-      {/* Export Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Student Records */}
-        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm hover:shadow transition flex flex-col justify-between">
+      {/* Unified Export Filter Bar */}
+      <section className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#16466f] dark:text-blue-400 flex items-center justify-center shrink-0">
+            <Filter size={17} />
+          </div>
           <div>
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#16466f] flex items-center justify-center mb-4">
-              <Users size={24} />
-            </div>
-            <h3 className="font-bold text-slate-900 text-lg">Student Directory</h3>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Complete student master roster including unique admission numbers, emergency parent contact details, and enrollment statuses.
+            <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+              Global Export Scope &amp; Period Filters
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Filter by batch or date range before downloading any CSV report below.
             </p>
           </div>
+        </div>
 
-          <div className="mt-6 pt-4 border-t border-slate-100">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2.5 text-xs">
+          {/* Batch Filter */}
+          <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">
+            <Layers size={14} className="text-[#16466f] dark:text-blue-400 shrink-0" />
+            <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">Batch:</span>
+            <select
+              value={selectedBatchId}
+              onChange={(e) => setSelectedBatchId(e.target.value)}
+              className="bg-transparent font-bold text-slate-800 dark:text-slate-100 focus:outline-none min-w-[140px]"
+            >
+              <option value="all">All Institute Batches ({batches.length})</option>
+              {batches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Period From */}
+          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">
+            <Calendar size={13} className="text-slate-400 shrink-0" />
+            <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">From:</span>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="bg-transparent font-semibold text-slate-800 dark:text-slate-100 focus:outline-none tabular-nums"
+            />
+          </div>
+
+          {/* Period To */}
+          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">
+            <Calendar size={13} className="text-slate-400 shrink-0" />
+            <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">To:</span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="bg-transparent font-semibold text-slate-800 dark:text-slate-100 focus:outline-none tabular-nums"
+            />
+          </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={loadAllReportData}
+            icon={<RefreshCw size={13} />}
+          >
+            Sync Data
+          </Button>
+        </div>
+      </section>
+
+      {/* Centralized Export Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+        {/* Card 1: Student Master Directory */}
+        <div className="stat-card bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-950/70 text-[#16466f] dark:text-blue-400 flex items-center justify-center shrink-0">
+                <Users size={21} />
+              </div>
+              <Badge variant="blue" size="sm">
+                {filteredStudents.length} Students
+              </Badge>
+            </div>
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+                Student Master Roster CSV
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                Complete admission directory with Admission IDs, student names, batch assignments, guardian details, and mobile numbers.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-400">
+              {selectedBatch ? selectedBatch.name : "All Batches"}
+            </span>
             <Button
               variant="primary"
-              className="w-full"
-              isLoading={isExporting === "students"}
-              icon={<Download size={15} />}
+              size="sm"
               onClick={handleExportStudents}
+              icon={<Download size={14} />}
             >
-              Export Student Roster (CSV)
+              Download Roster CSV
             </Button>
           </div>
         </div>
 
-        {/* Financial Fee Records */}
-        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm hover:shadow transition flex flex-col justify-between">
-          <div>
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center mb-4">
-              <IndianRupee size={24} />
+        {/* Card 2: Fee & Payment Reconciliation Ledger */}
+        <div className="stat-card bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <IndianRupee size={21} />
+              </div>
+              <Badge variant="success" size="sm">
+                {filteredFeeRecords.length} Invoices
+              </Badge>
             </div>
-            <h3 className="font-bold text-slate-900 text-lg">Fee & Payment Ledger</h3>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Full accounting audit ledger with transaction references, sequential receipt numbers, installment breakdown, and overdue balances.
-            </p>
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+                Fee &amp; Tuition Ledger CSV
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                Itemized tuition invoices, concessions, paid amounts, pending balances, receipt numbers, and payment modes.
+              </p>
+            </div>
           </div>
 
-          <div className="mt-6 pt-4 border-t border-slate-100">
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+              Collected: ₹{(feeSummary?.total_collected || 0).toLocaleString("en-IN")}
+            </span>
             <Button
-              variant="outline"
-              className="w-full border-emerald-600 text-emerald-800 hover:bg-emerald-50"
-              isLoading={isExporting === "fees"}
-              icon={<Download size={15} />}
+              variant="primary"
+              size="sm"
               onClick={handleExportFees}
+              icon={<Download size={14} />}
             >
-              Export Fee Ledger (CSV)
+              Download Fee CSV
             </Button>
           </div>
         </div>
 
-        {/* Academic Exam Results */}
-        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm hover:shadow transition flex flex-col justify-between">
-          <div>
-            <div className="w-12 h-12 rounded-xl bg-violet-50 text-violet-700 flex items-center justify-center mb-4">
-              <CalendarDays size={24} />
+        {/* Card 3: Financial P&L & Cashflow Statement */}
+        <div className="stat-card bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <TrendingUp size={21} />
+              </div>
+              <Badge variant="info" size="sm">
+                P&amp;L Statement
+              </Badge>
             </div>
-            <h3 className="font-bold text-slate-900 text-lg">Exams & Performance</h3>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Summary of all unit tests, terminal examinations, passing marks requirements, and published marks sheets.
-            </p>
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+                Financial P&amp;L &amp; Cashflow CSV
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                Executive Profit &amp; Loss statement, cash/UPI/bank breakdown, expense categories, and chronological ledger for CA filing.
+              </p>
+            </div>
           </div>
 
-          <div className="mt-6 pt-4 border-t border-slate-100">
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Surplus: ₹{(finSummary?.net_operating_surplus ?? 0).toLocaleString("en-IN")}
+            </span>
             <Button
-              variant="outline"
-              className="w-full border-violet-600 text-violet-800 hover:bg-violet-50"
-              isLoading={isExporting === "exams"}
-              icon={<Download size={15} />}
-              onClick={handleExportExams}
+              variant="primary"
+              size="sm"
+              onClick={handleExportFinancialPnl}
+              icon={<Download size={14} />}
             >
-              Export Exam Catalog (CSV)
+              Download P&amp;L CSV
             </Button>
+          </div>
+        </div>
+
+        {/* Card 4: Daily Batch Attendance Roll Call */}
+        <div className="stat-card bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="w-11 h-11 rounded-2xl bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
+                <ClipboardCheck size={21} />
+              </div>
+              <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px]">
+                <input
+                  type="date"
+                  value={attendanceDate}
+                  max={todayStr}
+                  onChange={(e) => setAttendanceDate(e.target.value)}
+                  className="bg-transparent font-bold text-slate-700 dark:text-slate-200 focus:outline-none tabular-nums"
+                />
+              </div>
+            </div>
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+                Daily Attendance Roll Call CSV
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                Export daily present, absent, late, and leave statuses for the selected batch and session date above.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-400 truncate">
+              {selectedBatch ? selectedBatch.name : batches[0]?.name || "Select Batch"}
+            </span>
+            <Button
+              variant="primary"
+              size="sm"
+              isLoading={exportingKey === "attendance_roll"}
+              onClick={handleExportAttendanceRoll}
+              icon={<Download size={14} />}
+            >
+              Download Roll CSV
+            </Button>
+          </div>
+        </div>
+
+        {/* Card 5: Attendance Defaulters (<75%) Watchlist */}
+        <div className="stat-card bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <AlertTriangle size={21} />
+              </div>
+              <Badge variant="warning" size="sm">
+                &lt; 75% Policy
+              </Badge>
+            </div>
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+                Attendance Defaulters CSV
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                Flagged students falling below the mandatory 75% attendance requirement with parent contact numbers.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 truncate">
+              {selectedBatch ? selectedBatch.name : batches[0]?.name || "Batch Filter"}
+            </span>
+            <Button
+              variant="primary"
+              size="sm"
+              isLoading={exportingKey === "defaulters"}
+              onClick={handleExportDefaulters}
+              icon={<Download size={14} />}
+            >
+              Download Defaulters
+            </Button>
+          </div>
+        </div>
+
+        {/* Card 6: Academic Exams & Marks Catalog */}
+        <div className="stat-card bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="w-11 h-11 rounded-2xl bg-purple-50 dark:bg-purple-950/70 text-purple-700 dark:text-purple-400 flex items-center justify-center shrink-0">
+                <Award size={21} />
+              </div>
+              <Badge variant="violet" size="sm">
+                {exams.length} Exams
+              </Badge>
+            </div>
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+                Exams &amp; Marks Catalog CSV
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                Complete schedule of weekly chapter tests, mock exams, maximum marks, passing thresholds, and publication status.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-400">
+              {exams.filter((e) => e.is_published).length} Published
+            </span>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleExportExams}
+              icon={<Download size={14} />}
+            >
+              Download Exams CSV
+            </Button>
+          </div>
+        </div>
+
+        {/* Card 7: System Activity & Security Audit Log (Owner/Admin/Super Admin) */}
+        {isOwnerOrAdmin && (
+          <div className="stat-card bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4 md:col-span-2 lg:col-span-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800 text-[#102f50] dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <Activity size={21} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+                      Owner Activity &amp; Security Audit Log CSV
+                    </h3>
+                    <Badge variant="neutral" size="sm">
+                      {auditLogsCount} Events
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Immutable chronological audit trail of staff actions, fee collections, student admissions, and configuration changes.
+                  </p>
+                </div>
+              </div>
+
+              <Button
+                variant="primary"
+                size="sm"
+                isLoading={exportingKey === "audit_log"}
+                onClick={handleExportAuditLog}
+                icon={<Download size={14} />}
+                className="shrink-0"
+              >
+                Download Security Audit CSV
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Live Batch Enrollment & Financial Summary Preview */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Batch-wise Enrollment Breakdown */}
+        <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+          <div className="flex items-center justify-between mb-4 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-base font-['Manrope']">
+                Batch Enrollment &amp; Capacity Breakdown
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Active student distribution across Pradeep Classes batches
+              </p>
+            </div>
+            <BookOpen size={18} className="text-[#16466f] dark:text-blue-400" />
+          </div>
+
+          <div className="space-y-3">
+            {batches.map((b) => {
+              const cap = b.max_capacity || 0;
+              const enrolled = b.student_count || 0;
+              const pct =
+                cap > 0
+                  ? Math.min(100, Math.round((enrolled / cap) * 100))
+                  : 0;
+              return (
+                <div key={b.id} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                      {b.name}{" "}
+                      <span className="text-slate-400 font-normal">({b.course_name})</span>
+                    </span>
+                    <span className="font-mono font-bold text-[#16466f] dark:text-blue-400">
+                      {enrolled} / {cap} ({pct}%)
+                    </span>
+                  </div>
+                  <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#16466f] dark:bg-blue-500 rounded-full transition-all"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Financial Reconciliation Summary */}
+        <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-4 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-base font-['Manrope']">
+                  Fee &amp; Revenue Reconciliation Snapshot
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Real-time billing vs collection status
+                </p>
+              </div>
+              <FileSpreadsheet size={18} className="text-emerald-600 dark:text-emerald-400" />
+            </div>
+
+            <div className="space-y-3 text-sm">
+              <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl">
+                <span className="text-slate-600 dark:text-slate-300 font-medium text-xs">
+                  Gross Tuition Billed
+                </span>
+                <span className="font-extrabold text-slate-900 dark:text-slate-100 font-mono">
+                  ₹{(feeSummary?.total_billed || 0).toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="flex items-center justify-between p-3 bg-emerald-50/70 dark:bg-emerald-950/40 rounded-xl">
+                <span className="text-emerald-800 dark:text-emerald-300 font-medium text-xs">
+                  Total Realized Revenue
+                </span>
+                <span className="font-extrabold text-emerald-700 dark:text-emerald-400 font-mono">
+                  ₹{(feeSummary?.total_collected || 0).toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="flex items-center justify-between p-3 bg-rose-50/70 dark:bg-rose-950/40 rounded-xl">
+                <span className="text-rose-800 dark:text-rose-300 font-medium text-xs">
+                  Total Pending Receivable
+                </span>
+                <span className="font-extrabold text-rose-700 dark:text-rose-400 font-mono">
+                  ₹{(feeSummary?.total_pending || 0).toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="flex items-center justify-between p-3 bg-amber-50/70 dark:bg-amber-950/40 rounded-xl">
+                <span className="text-amber-900 dark:text-amber-300 font-medium text-xs">
+                  Overdue Invoices Count
+                </span>
+                <Badge variant="amber" size="sm">
+                  {feeSummary?.overdue_invoices_count || 0} Invoices
+                </Badge>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-5 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" />
+              All CSV exports include UTF-8 BOM &amp; formula-injection sanitization
+            </span>
           </div>
         </div>
       </div>

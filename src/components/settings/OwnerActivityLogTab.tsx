@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Activity,
-  Download,
   Filter,
   RefreshCw,
   Search,
@@ -13,7 +12,6 @@ import {
 import { AlertNotice, Badge, Button, LoadingSpinner } from "../common";
 import { backupService } from "../../services/backupService";
 import { supabase } from "../../lib/supabase";
-import { sanitizeCsvCell } from "../../utils/sanitize";
 
 interface AuditLogRow {
   id: string;
@@ -192,37 +190,6 @@ export const OwnerActivityLogTab: React.FC = () => {
     });
   }, [logs, actors, search, entityFilter, actionFilter, dateFilter, todayStr]);
 
-  const handleExportCsv = () => {
-    if (filteredLogs.length === 0) return;
-    const headers = ["Timestamp", "Performed By", "Role", "Action", "Module / Entity", "Summary", "Status"];
-    const escape = (v: string) => sanitizeCsvCell(v);
-    const lines = [headers.join(",")];
-
-    filteredLogs.forEach((log) => {
-      const actor = log.performed_by ? actors[log.performed_by] : undefined;
-      const summary = summarizeRecord(log.new_state || log.previous_state);
-      lines.push(
-        [
-          escape(log.performed_at ? new Date(log.performed_at).toLocaleString("en-IN") : ""),
-          escape(actor?.full_name || log.performed_by || "System"),
-          escape(actor?.role || "system"),
-          escape(log.action),
-          escape(log.entity_type),
-          escape(summary),
-          escape(log.is_reverted ? "Reverted" : "Recorded"),
-        ].join(",")
-      );
-    });
-
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `pradeep-classes-audit-log-${todayStr}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const todayCount = useMemo(
     () =>
       logs.filter(
@@ -262,16 +229,6 @@ export const OwnerActivityLogTab: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleExportCsv}
-            disabled={filteredLogs.length === 0}
-            icon={<Download size={14} />}
-          >
-            Export CSV
-          </Button>
           <Button
             type="button"
             variant="outline"

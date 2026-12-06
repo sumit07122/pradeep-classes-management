@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router-dom";
 import {
   ClipboardCheck,
   Calendar,
-  Download,
   AlertTriangle,
   Users,
   GraduationCap,
@@ -292,16 +291,6 @@ export const Attendance: React.FC = () => {
     });
   };
 
-  // 5. CSV Export
-  const handleExportCsv = () => {
-    const currentBatch = batches.find((b) => b.id === selectedBatchId);
-    attendanceService.exportAttendanceToCsv(
-      currentBatch?.name || "Batch",
-      sessionDate,
-      students
-    );
-  };
-
   const currentBatch = batches.find((b) => b.id === selectedBatchId);
 
   return (
@@ -335,16 +324,6 @@ export const Attendance: React.FC = () => {
               className="border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
             >
               Notify Absent ({summary.absent_count})
-            </Button>
-          )}
-
-          {selectedBatchId && students.length > 0 && (
-            <Button
-              variant="outline"
-              onClick={handleExportCsv}
-              icon={<Download size={15} />}
-            >
-              Export CSV
             </Button>
           )}
 

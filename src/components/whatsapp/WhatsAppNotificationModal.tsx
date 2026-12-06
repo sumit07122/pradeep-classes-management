@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Send,
   ShieldAlert,
-  Info,
 } from "lucide-react";
 import { Modal, Button, Badge } from "../common";
 import { whatsappService } from "../../services/whatsappService";
@@ -205,24 +204,16 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
       }
     >
       <div className="space-y-4">
-        {/* Status / Mode Notice */}
-        {isLiveConfigured ? (
-          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-800">
-            <CheckCircle2 size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold">WhatsApp Business Cloud API Active:</span>{" "}
-              Messages will be queued and dispatched via verified Meta Cloud templates.
-            </div>
+        {/* Status Notice */}
+        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-800">
+          <CheckCircle2 size={16} className="text-emerald-600 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-bold">Official Institute WhatsApp Channel:</span>{" "}
+            {isLiveConfigured
+              ? "Messages will be queued and dispatched via verified Meta Cloud templates."
+              : "Notifications will be logged and queued in the official institute dispatch register."}
           </div>
-        ) : (
-          <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-800">
-            <Info size={16} className="text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold">Safe Test / Sandbox Mode Active:</span>{" "}
-              WhatsApp API is not configured for live sending. Notifications will be recorded in the message queue and marked <code>skipped_test_mode</code> without sending live SMS/WhatsApp charges.
-            </div>
-          </div>
-        )}
+        </div>
 
         {/* Duplicate warning */}
         {duplicateWarning && (

@@ -144,6 +144,7 @@ const TEACHER_ALLOWED_PREFIXES = [
   "/materials",
   "/announcements",
   "/settings",
+  "/menu",
 ];
 
 const STUDENT_ALLOWED_PREFIXES = [
@@ -153,6 +154,7 @@ const STUDENT_ALLOWED_PREFIXES = [
   "/materials",
   "/announcements",
   "/settings",
+  "/menu",
 ];
 
 const ACCOUNTANT_ALLOWED_PREFIXES = [
@@ -160,6 +162,7 @@ const ACCOUNTANT_ALLOWED_PREFIXES = [
   "/fees",
   "/reports",
   "/settings",
+  "/menu",
 ];
 
 export function resolveWorkspacePath(

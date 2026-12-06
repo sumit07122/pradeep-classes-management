@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useContext } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useInRouterContext, useLocation } from "react-router-dom";
 import { LayoutGrid, CalendarDays, Bell, LogOut, Settings, RefreshCw, Search } from "lucide-react";
 import type { UserRole } from "../../types";
 import { NotificationDrawer } from "./NotificationDrawer";
 import { GlobalQuickSearchModal } from "./GlobalQuickSearchModal";
+import { ThemeToggle } from "../common/ThemeToggle";
 import { AuthContext } from "../../context/AuthContext";
 import {
   notificationService,
@@ -11,21 +12,59 @@ import {
 } from "../../services/notificationService";
 
 export interface TopbarProps {
+  onOpenMobileNav?: () => void;
   pageTitle: string;
   userRole: UserRole;
   userName?: string;
   onSignOut: () => void;
 }
 
-export const Topbar: React.FC<TopbarProps> = ({
+interface SafeNavLinkProps {
+  to: string;
+  inRouter: boolean;
+  className?: string;
+  title?: string;
+  "aria-label"?: string;
+  children: React.ReactNode;
+}
+
+const SafeNavLink: React.FC<SafeNavLinkProps> = ({
+  to,
+  inRouter,
+  className,
+  title,
+  "aria-label": ariaLabel,
+  children,
+}) => {
+  if (inRouter) {
+    return (
+      <Link to={to} className={className} title={title} aria-label={ariaLabel}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a href={to} className={className} title={title} aria-label={ariaLabel}>
+      {children}
+    </a>
+  );
+};
+
+interface TopbarContentProps extends TopbarProps {
+  pathname: string;
+  inRouter: boolean;
+}
+
+const TopbarContent: React.FC<TopbarContentProps> = ({
   pageTitle,
   userRole,
   userName = "Administrator",
   onSignOut,
+  pathname,
+  inRouter,
 }) => {
   const authCtx = useContext(AuthContext);
   const user = authCtx?.user ?? null;
-  const location = useLocation();
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -54,7 +93,7 @@ export const Topbar: React.FC<TopbarProps> = ({
       ? "/platform"
       : "/dashboard";
 
-  const isMenuOpen = location.pathname === "/menu";
+  const isMenuOpen = pathname === "/menu";
 
   const handleSoftRefresh = () => {
     setIsRefreshing(true);
@@ -86,98 +125,111 @@ export const Topbar: React.FC<TopbarProps> = ({
   }).format(new Date());
 
   const roleBadgeStyles: Record<UserRole, string> = {
-    super_admin: "bg-purple-100 text-purple-900 border-purple-300 font-extrabold",
-    owner: "bg-amber-100 text-amber-800 border-amber-300",
-    admin: "bg-blue-100 text-blue-800 border-blue-300",
-    teacher: "bg-emerald-100 text-emerald-800 border-emerald-300",
-    accountant: "bg-teal-100 text-teal-800 border-teal-300",
-    student: "bg-purple-100 text-purple-800 border-purple-300",
+    super_admin:
+      "bg-purple-100 text-purple-900 border-purple-300 dark:bg-purple-950/60 dark:text-purple-200 dark:border-purple-800 font-extrabold",
+    owner:
+      "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800",
+    admin:
+      "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/60 dark:text-blue-200 dark:border-blue-800",
+    teacher:
+      "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800",
+    accountant:
+      "bg-teal-100 text-teal-800 border-teal-300 dark:bg-teal-950/60 dark:text-teal-200 dark:border-teal-800",
+    student:
+      "bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950/60 dark:text-purple-200 dark:border-purple-800",
   };
 
   return (
-    <header className="topbar sticky top-0 z-30 bg-white/95 backdrop-blur-md">
-      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-        <Link
+    <header className="topbar sticky top-0 z-30 backdrop-blur-md">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 pr-2">
+        <SafeNavLink
           to={homePath}
+          inRouter={inRouter}
           className="flex items-center gap-2 shrink-0 group"
           title="Go to Home Hub"
         >
           <img
             src="/logo.webp"
             alt="Pradeep Classes"
-            className="w-8 h-8 rounded-lg object-contain border border-slate-200 bg-white p-0.5 shadow-xs"
+            className="w-8 h-8 rounded-lg object-contain border border-slate-200 dark:border-slate-700 bg-white p-0.5 shadow-sm"
           />
-          <span className="hidden sm:inline font-extrabold text-sm text-[#102f50] tracking-tight group-hover:text-blue-700 transition">
+          <span className="hidden sm:inline font-extrabold text-sm text-[#102f50] dark:text-slate-100 tracking-tight group-hover:text-blue-700 dark:group-hover:text-blue-400 transition whitespace-nowrap">
             Pradeep Classes
           </span>
-        </Link>
+        </SafeNavLink>
 
-        <Link
+        {/* Desktop/Tablet All-Modules toggle (mobile uses bottom thumb nav Menu tab) */}
+        <SafeNavLink
           to={isMenuOpen ? homePath : "/menu"}
-          className={`w-9 h-9 rounded-xl border flex items-center justify-center transition shrink-0 ${
+          inRouter={inRouter}
+          className={`hidden md:flex w-9 h-9 rounded-xl border items-center justify-center transition shrink-0 ${
             isMenuOpen
-              ? "bg-blue-600 border-blue-600 text-white shadow-xs"
-              : "bg-slate-50 border-slate-200 text-[#1b436c] hover:bg-blue-50 hover:border-blue-200"
+              ? "bg-blue-600 border-blue-600 text-white shadow-sm"
+              : "bg-slate-50 border-slate-200 text-[#1b436c] hover:bg-blue-50 hover:border-blue-200 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:border-slate-600"
           }`}
           aria-label={isMenuOpen ? "Back to Home Hub" : "Open All Modules Menu"}
           title={isMenuOpen ? "Back to Home Hub" : "All Modules Menu"}
         >
           <LayoutGrid size={17} />
-        </Link>
+        </SafeNavLink>
 
-        <div className="md:hidden font-extrabold text-sm text-slate-900 truncate">
-          {pageTitle === "Student Academic Portal" ? "PRADEEP CLASSES" : pageTitle}
+        <div className="md:hidden font-extrabold text-[15px] text-slate-900 dark:text-slate-100 truncate tracking-tight">
+          {pageTitle === "Student Academic Portal" ? "Student Portal" : pageTitle}
         </div>
         <div className="breadcrumb hidden md:flex items-center">
           <span>/</span> <b>{pageTitle}</b>
         </div>
       </div>
 
-      <div className="top-actions flex items-center gap-2 sm:gap-2.5">
+      <div className="top-actions flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         <div className="today hidden lg:flex">
           <CalendarDays size={15} />
           <span>{todayFormatted}</span>
         </div>
 
+        <ThemeToggle className="w-9 h-9 sm:w-10 sm:h-10" />
+
         {isStaff && (
           <button
             type="button"
             onClick={() => setIsSearchOpen(true)}
-            className="w-9 h-9 rounded-full border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 flex items-center justify-center transition shrink-0"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-[#16466f] dark:border-slate-700 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:hover:border-slate-600 dark:text-slate-200 flex items-center justify-center active:scale-95 transition shrink-0"
             aria-label="Quick search"
             title="Quick Search Students (Ctrl+K)"
           >
-            <Search size={16} />
+            <Search size={17} />
           </button>
         )}
 
         <button
-          className="w-9 h-9 rounded-full border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 flex items-center justify-center relative transition shrink-0"
+          type="button"
+          className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-[#16466f] dark:border-slate-700 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:hover:border-slate-600 dark:text-slate-200 flex items-center justify-center relative active:scale-95 transition shrink-0"
           aria-label="Notifications"
           onClick={() => setIsNotificationsOpen(true)}
           title="Open Notifications & Announcements"
         >
           <Bell size={17} />
           {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-extrabold flex items-center justify-center leading-none border border-white tabular-nums">
+            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold flex items-center justify-center leading-none border-2 border-white dark:border-slate-900 tabular-nums">
               {unreadCount > 9 ? "9+" : unreadCount}
             </span>
           )}
         </button>
 
-        <Link
+        <SafeNavLink
           to="/settings"
-          className="w-9 h-9 rounded-full border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 flex items-center justify-center transition shrink-0"
+          inRouter={inRouter}
+          className="hidden sm:flex w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-[#16466f] dark:border-slate-700 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:hover:border-slate-600 dark:text-slate-200 items-center justify-center active:scale-95 transition shrink-0"
           aria-label="Settings"
           title="Settings & Profile"
         >
           <Settings size={17} />
-        </Link>
+        </SafeNavLink>
 
         <button
           type="button"
           onClick={handleSoftRefresh}
-          className="w-9 h-9 rounded-full border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 flex items-center justify-center transition shrink-0"
+          className="hidden sm:flex w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-[#16466f] dark:border-slate-700 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:hover:border-slate-600 dark:text-slate-200 items-center justify-center active:scale-95 transition shrink-0"
           aria-label="Refresh workspace"
           title="Sync & Refresh Data"
         >
@@ -191,7 +243,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           onUnreadCountChange={setUnreadCount}
         />
 
-        {isStaff && (
+        {isStaff && isSearchOpen && (
           <GlobalQuickSearchModal
             isOpen={isSearchOpen}
             onClose={() => setIsSearchOpen(false)}
@@ -199,23 +251,30 @@ export const Topbar: React.FC<TopbarProps> = ({
           />
         )}
 
-        <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+        <div className="flex items-center gap-2 pl-1.5 sm:pl-2 border-l border-slate-200 dark:border-slate-700">
           <span
             className={`hidden sm:inline-flex px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full border ${roleBadgeStyles[userRole]}`}
           >
             {userRole}
           </span>
-          <div className="top-avatar" title={userName}>
+          <SafeNavLink
+            to="/settings"
+            inRouter={inRouter}
+            className="top-avatar hover:ring-2 hover:ring-[#16466f]/30 dark:hover:ring-blue-400/40 transition shrink-0"
+            title={`${userName} · Profile & Settings`}
+            aria-label="Open profile and settings"
+          >
             {userName
               .split(" ")
               .map((w) => w[0])
               .slice(0, 2)
               .join("")
               .toUpperCase()}
-          </div>
+          </SafeNavLink>
           <button
+            type="button"
             onClick={onSignOut}
-            className="p-1.5 text-slate-400 hover:text-rose-600 rounded transition hidden sm:inline-flex"
+            className="p-1.5 text-slate-400 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 rounded transition hidden sm:inline-flex"
             title="Sign Out"
             aria-label="Sign Out"
           >
@@ -225,4 +284,17 @@ export const Topbar: React.FC<TopbarProps> = ({
       </div>
     </header>
   );
+};
+
+const TopbarWithLocation: React.FC<TopbarProps> = (props) => {
+  const location = useLocation();
+  return <TopbarContent {...props} pathname={location.pathname} inRouter={true} />;
+};
+
+export const Topbar: React.FC<TopbarProps> = (props) => {
+  const inRouter = useInRouterContext();
+  if (inRouter) {
+    return <TopbarWithLocation {...props} />;
+  }
+  return <TopbarContent {...props} pathname="" inRouter={false} />;
 };

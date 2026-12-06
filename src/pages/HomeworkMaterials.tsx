@@ -19,9 +19,19 @@ import { useAuth } from "../hooks/useAuth";
 import type { Homework, StudyMaterial, StudentDoubt } from "../types/materials";
 import type { Batch } from "../types";
 
-export const HomeworkMaterials: React.FC = () => {
+export interface HomeworkMaterialsProps {
+  initialTab?: "materials" | "homework" | "doubts";
+}
+
+export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
+  initialTab = "materials",
+}) => {
   const { role } = useAuth();
-  const [activeTab, setActiveTab] = useState<"materials" | "homework" | "doubts">("materials");
+  const [activeTab, setActiveTab] = useState<"materials" | "homework" | "doubts">(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [materials, setMaterials] = useState<StudyMaterial[]>([]);
   const [homeworkList, setHomeworkList] = useState<Homework[]>([]);
   const [doubts, setDoubts] = useState<StudentDoubt[]>([]);

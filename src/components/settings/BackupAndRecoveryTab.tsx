@@ -3,24 +3,18 @@ import {
   Download,
   Upload,
   RotateCcw,
-  ShieldAlert,
   ShieldCheck,
   Clock,
   Database,
-  Trash2,
   FileCheck,
   AlertTriangle,
   RefreshCw,
-  Sparkles,
 } from "lucide-react";
 import { Button, Input, Badge } from "../common";
 import { backupService } from "../../services/backupService";
-import { useAuth } from "../../hooks/useAuth";
 import type { InstituteBackupRow, InstituteBackupSnapshot } from "../../types/backup";
 
 export const BackupAndRecoveryTab: React.FC = () => {
-  const { role } = useAuth();
-  const isOwnerOrSuper = ["owner", "super_admin"].includes(role);
 
   // Status & loading states
   const [loading, setLoading] = useState(false);
@@ -39,11 +33,6 @@ export const BackupAndRecoveryTab: React.FC = () => {
 
   // Undo state
   const [revertingLogId, setRevertingLogId] = useState<string | null>(null);
-
-  // Purge demo data state
-  const [purgeConfirmText, setPurgeConfirmText] = useState("");
-  const [isPurging, setIsPurging] = useState(false);
-  const [purgeResult, setPurgeResult] = useState<any | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -178,37 +167,6 @@ export const BackupAndRecoveryTab: React.FC = () => {
       await backupService.downloadBackupFile(res.data);
     } catch (err: any) {
       setMessage({ text: err.message || "Error downloading historical snapshot.", type: "error" });
-    }
-  };
-
-  const handlePurgeDemoData = async () => {
-    if (purgeConfirmText.trim() !== "PURGE DEMO DATA") {
-      setMessage({
-        text: 'Please type "PURGE DEMO DATA" exactly to confirm.',
-        type: "error",
-      });
-      return;
-    }
-
-    setIsPurging(true);
-    setMessage(null);
-    try {
-      const res = await backupService.purgeDemoData();
-      if (!res.success) {
-        setMessage({ text: res.error || "Failed to purge demo data.", type: "error" });
-      } else {
-        setPurgeResult(res);
-        setPurgeConfirmText("");
-        setMessage({
-          text: "Demo data has been purged successfully! Database is now a clean slate for real Pradeep Classes onboarding.",
-          type: "success",
-        });
-        await loadData();
-      }
-    } catch (err: any) {
-      setMessage({ text: err.message || "Error purging demo data.", type: "error" });
-    } finally {
-      setIsPurging(false);
     }
   };
 
@@ -552,106 +510,6 @@ export const BackupAndRecoveryTab: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* Section 5: Clean-Slate Demo Data Purge (Owner / Super Admin Only) */}
-      {isOwnerOrSuper && (
-        <div className="bg-rose-50/70 rounded-2xl border-2 border-rose-200 p-6 shadow-sm space-y-4">
-          <div className="flex items-start gap-3 border-b border-rose-200 pb-4">
-            <div className="p-2 bg-rose-100 text-rose-700 rounded-lg shrink-0 mt-0.5">
-              <ShieldAlert size={22} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-extrabold text-rose-900 font-['Manrope']">
-                  Clean Handover: Purge Demo Data & Reset to Clean Slate
-                </h3>
-                <Badge variant="danger" size="sm">
-                  Owner Only
-                </Badge>
-              </div>
-              <p className="text-xs text-rose-800/90 mt-1 leading-relaxed">
-                Prepare the system for real Pradeep Classes operations. This operation clears sample demo records while <strong>strictly preserving</strong> your institute profile, administrator login accounts, WhatsApp templates, and academic settings.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="bg-white/80 p-3.5 rounded-xl border border-rose-200 space-y-2">
-              <span className="font-bold text-rose-900 block flex items-center gap-1.5">
-                <Trash2 size={14} className="text-rose-600" />
-                Data That Will Be Purged:
-              </span>
-              <ul className="list-disc list-inside space-y-1 text-slate-600 text-[11px]">
-                <li>Sample faculty (Dr. Rajesh Sharma, Er. Manoj Deshmukh, Prof. Sunita Patil)</li>
-                <li>Sample students (Aarav Patel, Sneha Gupta, Rohan Verma, etc.)</li>
-                <li>Sample batches (JEE Advanced 2026, NEET Medical 2026)</li>
-                <li>Sample attendance logs, exam marksheets, and fee invoices</li>
-                <li>Sample teacher payroll disbursements and expense ledger rows</li>
-              </ul>
-            </div>
-
-            <div className="bg-white/80 p-3.5 rounded-xl border border-emerald-200 space-y-2">
-              <span className="font-bold text-emerald-900 block flex items-center gap-1.5">
-                <ShieldCheck size={14} className="text-emerald-600" />
-                Data Strictly Preserved:
-              </span>
-              <ul className="list-disc list-inside space-y-1 text-slate-600 text-[11px]">
-                <li>Institute profile, address, contact numbers & branding</li>
-                <li>Administrator & Owner logins and passwords</li>
-                <li>WhatsApp Cloud API configurations & message templates</li>
-                <li>Curriculum standard structures & academic year defaults</li>
-                <li>Automatic pre-purge recovery snapshot for rollback safety</li>
-              </ul>
-            </div>
-          </div>
-
-          {purgeResult ? (
-            <div className="p-4 bg-emerald-100/90 border border-emerald-300 rounded-xl text-emerald-950 text-xs space-y-2">
-              <div className="font-bold flex items-center gap-2">
-                <Sparkles size={16} className="text-emerald-700" />
-                <span>Demo Data Successfully Purged! Clean Slate Ready.</span>
-              </div>
-              <p className="text-[11px]">
-                Purged {purgeResult.purgedCounts?.students || 0} students, {purgeResult.purgedCounts?.teachers || 0} teachers, and {purgeResult.purgedCounts?.batches || 0} batches. Pre-purge rollback snapshot: <span className="font-mono font-bold">{purgeResult.snapshotId}</span>.
-              </p>
-              <div className="pt-1">
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => window.location.reload()}
-                  className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs"
-                >
-                  Reload Workspace
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="bg-white p-4 rounded-xl border border-rose-200 space-y-3">
-              <p className="text-xs text-rose-900 font-semibold">
-                To confirm demo data purge, type <strong>PURGE DEMO DATA</strong> below:
-              </p>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Input
-                  value={purgeConfirmText}
-                  onChange={(e) => setPurgeConfirmText(e.target.value)}
-                  placeholder="PURGE DEMO DATA"
-                  className="text-xs flex-1 border-rose-300 focus:ring-rose-400"
-                />
-                <Button
-                  variant="primary"
-                  onClick={handlePurgeDemoData}
-                  isLoading={isPurging}
-                  disabled={purgeConfirmText.trim() !== "PURGE DEMO DATA"}
-                  className="bg-rose-600 hover:bg-rose-700 text-white text-xs shrink-0"
-                  icon={<Trash2 size={14} />}
-                >
-                  Purge Demo Data
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 };

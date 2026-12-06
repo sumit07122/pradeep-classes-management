@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from "react";
 import {
   Search,
   Plus,
-  Download,
   ArrowRightLeft,
   Edit2,
   Eye,
@@ -36,7 +35,6 @@ import { BatchTransferModal } from "../components/students/BatchTransferModal";
 import { StudentEditModal } from "../components/students/StudentEditModal";
 import { StudentStatusModal } from "../components/students/StudentStatusModal";
 import { StudentDeleteModal } from "../components/students/StudentDeleteModal";
-import { exportStudentsToCSV } from "../utils/csvExport";
 import { printHtmlViaHiddenFrame } from "../utils/domHelpers";
 import type { Student, StudentStatus } from "../types";
 
@@ -309,13 +307,6 @@ export const Students: React.FC = () => {
     loadStudents();
   };
 
-  const handleExport = () => {
-    const exported = exportStudentsToCSV(filteredStudents);
-    if (!exported) {
-      setNotice({ message: "No student records available to export.", type: "error" });
-    }
-  };
-
   const handlePrintCredentialsRoster = () => {
     const esc = (v?: string | null) =>
       String(v || "")
@@ -525,13 +516,6 @@ export const Students: React.FC = () => {
             icon={<FileText size={15} className="text-[#16466f]" />}
           >
             Credentials PDF ({allStudents.length} Students)
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={handleExport}
-            icon={<Download size={15} />}
-          >
-            Export CSV ({filteredStudents.length})
           </Button>
           <Button
             variant="primary"

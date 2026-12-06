@@ -60,3 +60,34 @@ export function exportStudentsToCSV(students: Student[], filename?: string): boo
   URL.revokeObjectURL(url);
   return true;
 }
+
+export function exportToCSV<T extends Record<string, any>>(
+  data: T[],
+  filenamePrefix: string,
+  columns: { key: keyof T; label: string }[]
+): boolean {
+  if (!data || data.length === 0) {
+    return false;
+  }
+
+  const headers = columns.map((col) => sanitizeCsvCell(col.label));
+  const rows = data.map((row) =>
+    columns.map((col) => sanitizeCsvCell(row[col.key] ?? "")).join(",")
+  );
+
+  const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\r\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.setAttribute("href", url);
+  link.setAttribute(
+    "download",
+    filenamePrefix.endsWith(".csv") ? filenamePrefix : `${filenamePrefix}.csv`
+  );
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  return true;
+}
+
