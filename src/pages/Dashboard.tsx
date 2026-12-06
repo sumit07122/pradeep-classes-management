@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useTransition } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Users,
@@ -16,6 +16,15 @@ import {
   Settings,
   UserPlus,
   Award,
+  IndianRupee,
+  HelpCircle,
+  FileText,
+  Sliders,
+  KeyRound,
+  Activity,
+  Database,
+  RefreshCw,
+  CheckCircle2,
 } from "lucide-react";
 import { Button, Badge, AlertNotice } from "../components/common";
 import {
@@ -31,6 +40,16 @@ import { useAuth } from "../hooks/useAuth";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { feesService } from "../services/feesService";
 import { attendanceService } from "../services/attendanceService";
+import { getQueryCache, setQueryCache, invalidateQueryCache } from "../utils/queryCache";
+import {
+  getRoleSpecification,
+  getAdminSettings,
+  saveAdminSettings,
+  getTeacherSettings,
+  saveTeacherSettings,
+  type AdminGovernanceSettings,
+  type TeacherWorkspaceSettings,
+} from "../utils/roleCapabilities";
 import type { AttendanceDefaulter } from "../types";
 
 export type DashboardPeriod = "today" | "yesterday" | "week" | "month" | "session";
@@ -46,9 +65,14 @@ const PERIOD_OPTIONS: Array<{ id: DashboardPeriod; label: string }> = [
 export const Dashboard: React.FC = () => {
   const { role, user } = useAuth();
   const navigate = useNavigate();
-  const [, startTransition] = useTransition();
   const [loading, setLoading] = useState(true);
+  const hasLoadedOnceRef = useRef(false);
   const [selectedPeriod, setSelectedPeriod] = useState<DashboardPeriod>("today");
+  const [isRoleSettingsOpen, setIsRoleSettingsOpen] = useState(false);
+
+  const roleSpec = getRoleSpecification(role);
+  const [adminPrefs, setAdminPrefs] = useState<AdminGovernanceSettings>(() => getAdminSettings());
+  const [teacherPrefs, setTeacherPrefs] = useState<TeacherWorkspaceSettings>(() => getTeacherSettings());
 
   const getPeriodInfo = () => {
     const today = new Date().toLocaleDateString("en-CA");
@@ -107,7 +131,7 @@ export const Dashboard: React.FC = () => {
 
   const periodInfo = getPeriodInfo();
   const isTeacher = role === "teacher";
-  const isExecutive = role === "owner" || role === "admin" || role === "super_admin";
+  const isExecutive = role === "owner" || role === "admin";
 
   // Executive statistics
   const [studentCount, setStudentCount] = useState<number>(0);
@@ -152,14 +176,85 @@ export const Dashboard: React.FC = () => {
 
   useEffect(() => {
     const onRefresh = () => {
-      loadDashboardMetrics();
+      loadDashboardMetrics(true);
     };
     window.addEventListener("pc:refresh", onRefresh);
     return () => window.removeEventListener("pc:refresh", onRefresh);
   }, [user?.id, role, selectedPeriod]);
 
-  const loadDashboardMetrics = async () => {
-    setLoading(true);
+  const handleOpenDefaulterWhatsApp = () => {
+    if (defaulters.length === 0) {
+      setNotice({
+        type: "info",
+        message: `All active students currently meet the ${adminPrefs.attendanceThresholdPct}% attendance compliance threshold.`,
+      });
+      return;
+    }
+    setWhatsappModalData({
+      isOpen: true,
+      targets: defaulters.map((d) => ({
+        student_id: d.student_id,
+        student_name: d.student_name,
+        batch_name: d.batch_name,
+        phone: (d as any).phone || (d as any).parent_phone || "",
+        parent_phone: (d as any).parent_phone || (d as any).phone || "",
+        attendance_percentage: d.percentage,
+      })),
+    });
+  };
+
+  const handleSaveAdminPrefs = (e: React.FormEvent) => {
+    e.preventDefault();
+    const saved = saveAdminSettings(adminPrefs);
+    setAdminPrefs(saved);
+    invalidateQueryCache("dashboard:");
+    setNotice({
+      type: "success",
+      message: `Admin governance settings saved (Defaulter Threshold: ${saved.attendanceThresholdPct}%, Session: ${saved.academicSession}).`,
+    });
+    loadDashboardMetrics(true);
+  };
+
+  const handleSaveTeacherPrefs = (e: React.FormEvent) => {
+    e.preventDefault();
+    const saved = saveTeacherSettings(teacherPrefs);
+    setTeacherPrefs(saved);
+    setNotice({
+      type: "success",
+      message: `Faculty teaching preferences saved (Default Roll Call: ${saved.defaultRollCallStatus.toUpperCase()}, Homework Window: ${saved.defaultHomeworkDueDays} days).`,
+    });
+  };
+
+  const loadDashboardMetrics = async (forceRefresh = false) => {
+    const threshold = adminPrefs.attendanceThresholdPct || 75.0;
+    const cacheKey = `dashboard:${role}:${user?.id || "anon"}:${selectedPeriod}:${threshold}`;
+    if (!forceRefresh) {
+      const cached = getQueryCache<any>(cacheKey);
+      if (cached?.data) {
+        const d = cached.data;
+        if (role === "teacher") {
+          setTeacherBatches(d.teacherBatches || []);
+          setTodayClasses(d.todayClasses || []);
+          setTeacherDiaryLogs(d.teacherDiaryLogs || []);
+          setTeacherAttendance(d.teacherAttendance || { present: 0, total: 0, percentage: 100 });
+        } else {
+          setStudentCount(d.studentCount ?? 0);
+          setTeacherCount(d.teacherCount ?? 0);
+          setBatchCount(d.batchCount ?? 0);
+          setDefaulters(d.defaulters || []);
+          setTodayDiaryLogs(d.todayDiaryLogs || []);
+          setTodayAttendance(d.todayAttendance || { present: 0, absent: 0, late: 0, total: 0, percentage: 100 });
+          setRecentPayments(d.recentPayments || []);
+        }
+        hasLoadedOnceRef.current = true;
+        setLoading(false);
+        if (cached.isFresh) return;
+      }
+    }
+
+    if (!hasLoadedOnceRef.current) {
+      setLoading(true);
+    }
 
     if (!isSupabaseConfigured || !supabase) {
       setStudentCount(0);
@@ -169,6 +264,7 @@ export const Dashboard: React.FC = () => {
       setTeacherBatches([]);
       setTodayClasses([]);
       setTeacherDiaryLogs([]);
+      hasLoadedOnceRef.current = true;
       setLoading(false);
       return;
     }
@@ -185,6 +281,7 @@ export const Dashboard: React.FC = () => {
           setTeacherBatches([]);
           setTodayClasses([]);
           setTeacherDiaryLogs([]);
+          hasLoadedOnceRef.current = true;
           setLoading(false);
           return;
         }
@@ -200,6 +297,7 @@ export const Dashboard: React.FC = () => {
           setTodayClasses([]);
           setTeacherDiaryLogs([]);
           setTeacherAttendance({ present: 0, total: 0, percentage: 100 });
+          hasLoadedOnceRef.current = true;
           setLoading(false);
           return;
         }
@@ -233,6 +331,7 @@ export const Dashboard: React.FC = () => {
         setTodayClasses(todaySlots || []);
         setTeacherDiaryLogs(myDiaries || []);
 
+        let nextTeacherAttendance = { present: 0, total: 0, percentage: 100 };
         if (batchIds.length > 0) {
           const { data: mySessions } = await supabase
             .from("attendance_sessions")
@@ -249,21 +348,27 @@ export const Dashboard: React.FC = () => {
               if (rec.status === "present") presentCount++;
             });
           });
-          setTeacherAttendance({
+          nextTeacherAttendance = {
             present: presentCount,
             total: totalRecords,
             percentage: totalRecords > 0 ? (presentCount / totalRecords) * 100 : 100,
-          });
-        } else {
-          setTeacherAttendance({ present: 0, total: 0, percentage: 100 });
+          };
         }
-
+        setTeacherAttendance(nextTeacherAttendance);
+        setQueryCache(cacheKey, {
+          teacherBatches: batchesList,
+          todayClasses: todaySlots || [],
+          teacherDiaryLogs: myDiaries || [],
+          teacherAttendance: nextTeacherAttendance,
+        });
+        hasLoadedOnceRef.current = true;
         setLoading(false);
         return;
       }
 
       // Executive (Owner / Admin / Super Admin) load
       if (!isExecutive) {
+        hasLoadedOnceRef.current = true;
         setLoading(false);
         return;
       }
@@ -280,7 +385,7 @@ export const Dashboard: React.FC = () => {
         supabase.from("students").select("id", { count: "exact", head: true }).eq("status", "active"),
         supabase.from("teachers").select("id", { count: "exact", head: true }).eq("is_active", true),
         supabase.from("batches").select("id", { count: "exact", head: true }),
-        attendanceService.getAttendanceDefaulters(75.0).catch(() => []),
+        attendanceService.getAttendanceDefaulters(threshold).catch(() => []),
         supabase
           .from("attendance_sessions")
           .select("id, session_date, attendance_records(status)")
@@ -303,16 +408,29 @@ export const Dashboard: React.FC = () => {
           .limit(5),
       ]);
 
-      setStudentCount(sCount ?? 0);
-      setTeacherCount(tCount ?? 0);
-      setBatchCount(bCount ?? 0);
-      setDefaulters(defaultersRes.slice(0, 5));
-      setTodayDiaryLogs(diaryRows || []);
+      const nextSCount = sCount ?? 0;
+      const nextTCount = tCount ?? 0;
+      const nextBCount = bCount ?? 0;
+      const nextDefaulters = defaultersRes.slice(0, 5);
+      const nextDiaryLogs = diaryRows || [];
+
+      setStudentCount(nextSCount);
+      setTeacherCount(nextTCount);
+      setBatchCount(nextBCount);
+      setDefaulters(nextDefaulters);
+      setTodayDiaryLogs(nextDiaryLogs);
 
       let p = 0;
       let a = 0;
       let l = 0;
       let tot = 0;
+      let nextTodayAttendance = {
+        present: 0,
+        absent: 0,
+        late: 0,
+        total: 0,
+        percentage: isHistorical && isSingleDay ? 0 : 100,
+      };
       if (periodSessions && periodSessions.length > 0) {
         periodSessions.forEach((sess: any) => {
           (sess.attendance_records || []).forEach((r: any) => {
@@ -322,25 +440,19 @@ export const Dashboard: React.FC = () => {
             else if (r.status === "late") l++;
           });
         });
-        setTodayAttendance({
+        nextTodayAttendance = {
           present: p,
           absent: a,
           late: l,
           total: tot,
           percentage: tot > 0 ? (p / tot) * 100 : 100,
-        });
-      } else {
-        setTodayAttendance({
-          present: 0,
-          absent: 0,
-          late: 0,
-          total: 0,
-          percentage: isHistorical && isSingleDay ? 0 : 100,
-        });
+        };
       }
+      setTodayAttendance(nextTodayAttendance);
 
+      let nextRecentPayments: any[] = [];
       if (periodPayments && periodPayments.length > 0) {
-        setRecentPayments(periodPayments.slice(0, 5));
+        nextRecentPayments = periodPayments.slice(0, 5);
       } else {
         const { data: recents } = await supabase
           .from("fee_payments")
@@ -349,19 +461,31 @@ export const Dashboard: React.FC = () => {
           .order("payment_date", { ascending: false })
           .order("created_at", { ascending: false })
           .limit(5);
-        setRecentPayments(recents || []);
+        nextRecentPayments = recents || [];
       }
+      setRecentPayments(nextRecentPayments);
 
-      // Warm up fee summary cache quietly for executive navigation without exposing unused state
-      await feesService.getFeeSummary().catch(() => null);
+      setQueryCache(cacheKey, {
+        studentCount: nextSCount,
+        teacherCount: nextTCount,
+        batchCount: nextBCount,
+        defaulters: nextDefaulters,
+        todayDiaryLogs: nextDiaryLogs,
+        todayAttendance: nextTodayAttendance,
+        recentPayments: nextRecentPayments,
+      });
+
+      // Warm up fee summary cache quietly in background (non-blocking)
+      feesService.getFeeSummary().catch(() => null);
     } catch (err) {
       console.error("Error loading dashboard metrics:", err);
     } finally {
+      hasLoadedOnceRef.current = true;
       setLoading(false);
     }
   };
 
-  if (loading) {
+  if (loading && !hasLoadedOnceRef.current) {
     return <BentoSkeleton />;
   }
 
@@ -385,37 +509,312 @@ export const Dashboard: React.FC = () => {
         />
       )}
 
-      {/* Dynamic Greeting + Period Switcher Pills */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-0.5">
+      {/* Dynamic Greeting + Role Specification Badge + Period Switcher Pills */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 px-0.5">
         <div>
-          <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
-            {timeGreeting}, {firstName}
-          </h1>
-          <p className="text-xs sm:text-[11px] text-slate-500 dark:text-slate-400">
-            {todayAttendance.present}/{todayAttendance.total} marked • {defaulters.length} defaulters
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+              {timeGreeting}, {firstName}
+            </h1>
+            <Badge variant={isTeacher ? "amber" : "blue"} size="sm">
+              {roleSpec.shortBadge}
+            </Badge>
+          </div>
+          <p className="text-xs sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            {roleSpec.displayTitle} • {activeAttendance.present}/{activeAttendance.total} marked
+            {isExecutive ? ` • ${defaulters.length} defaulters (<${adminPrefs.attendanceThresholdPct}%)` : ` • ${teacherBatches.length} assigned batches`}
           </p>
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-0.5 -mx-0.5 px-0.5">
-        {PERIOD_OPTIONS.map((pill) => {
-          const active = selectedPeriod === pill.id;
-          return (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => startTransition(() => setSelectedPeriod(pill.id))}
-              className={`min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition active:scale-95 shrink-0 snap-start ${
-                active
-                  ? "bg-white dark:bg-[#111c2e] border-2 border-emerald-500 dark:border-emerald-400 text-slate-900 dark:text-slate-100 shadow-sm"
-                  : "bg-white dark:bg-[#111c2e] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-              }`}
-            >
-              {pill.label}
-            </button>
-          );
-        })}
+          {PERIOD_OPTIONS.map((pill) => {
+            const active = selectedPeriod === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setSelectedPeriod(pill.id)}
+                className={`min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition active:scale-95 shrink-0 snap-start ${
+                  active
+                    ? "bg-white dark:bg-[#111c2e] border-2 border-emerald-500 dark:border-emerald-400 text-slate-900 dark:text-slate-100 shadow-sm"
+                    : "bg-white dark:bg-[#111c2e] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setIsRoleSettingsOpen((v) => !v)}
+            className={`min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 transition active:scale-95 shrink-0 snap-start ${
+              isRoleSettingsOpen
+                ? "bg-[#16466f] text-white border border-[#16466f]"
+                : "bg-white dark:bg-[#111c2e] border border-slate-200 dark:border-slate-700 text-[#16466f] dark:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800"
+            }`}
+          >
+            <Sliders size={13} />
+            <span>{isTeacher ? "Faculty Settings" : "Admin Settings"}</span>
+          </button>
         </div>
       </div>
+
+      {/* Collapsible Role-Specific Settings & Policy Desk right on Dashboard */}
+      {isRoleSettingsOpen && (
+        <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Sliders size={16} className="text-[#16466f] dark:text-blue-400" />
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+                  {isTeacher
+                    ? "Faculty Workspace Settings & Teaching Preferences"
+                    : `${roleSpec.displayTitle} — Campus Governance & Security Settings`}
+                </h2>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {roleSpec.scopeSummary}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <Link
+                to="/settings"
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+              >
+                <KeyRound size={13} />
+                <span>Profile &amp; Password</span>
+              </Link>
+              {isExecutive && (
+                <>
+                  <Link
+                    to="/settings/users"
+                    className="px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/50 text-xs font-bold text-[#16466f] dark:text-blue-300 hover:bg-blue-100/70 inline-flex items-center gap-1.5"
+                  >
+                    <Users size={13} />
+                    <span>User Logins</span>
+                  </Link>
+                  <Link
+                    to="/settings/whatsapp"
+                    className="px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/50 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70 inline-flex items-center gap-1.5"
+                  >
+                    <MessageSquare size={13} />
+                    <span>WhatsApp API</span>
+                  </Link>
+                  <Link
+                    to="/settings/activity"
+                    className="px-3 py-1.5 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/50 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100/70 inline-flex items-center gap-1.5"
+                  >
+                    <Activity size={13} />
+                    <span>Audit Log</span>
+                  </Link>
+                  {role === "owner" && (
+                    <Link
+                      to="/settings/backup"
+                      className="px-3 py-1.5 rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/70 dark:bg-purple-950/50 text-xs font-bold text-purple-800 dark:text-purple-300 hover:bg-purple-100/70 inline-flex items-center gap-1.5"
+                    >
+                      <Database size={13} />
+                      <span>Backups</span>
+                    </Link>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+
+          {isExecutive ? (
+            <form onSubmit={handleSaveAdminPrefs} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    Defaulter Attendance Threshold (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={40}
+                    max={99}
+                    value={adminPrefs.attendanceThresholdPct}
+                    onChange={(e) =>
+                      setAdminPrefs((p) => ({
+                        ...p,
+                        attendanceThresholdPct: Number(e.target.value) || 75,
+                      }))
+                    }
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
+                  />
+                  <span className="block text-[10px] text-slate-400">
+                    Students below this % appear in the Defaulters watchlist.
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    Active Academic Session
+                  </label>
+                  <input
+                    type="text"
+                    value={adminPrefs.academicSession}
+                    onChange={(e) =>
+                      setAdminPrefs((p) => ({ ...p, academicSession: e.target.value }))
+                    }
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
+                  />
+                  <span className="block text-[10px] text-slate-400">
+                    Applied to new batch enrollments and fee registers.
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    Admission Number Prefix
+                  </label>
+                  <input
+                    type="text"
+                    value={adminPrefs.admissionPrefix}
+                    onChange={(e) =>
+                      setAdminPrefs((p) => ({ ...p, admissionPrefix: e.target.value }))
+                    }
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
+                  />
+                  <span className="block text-[10px] text-slate-400">
+                    Format prefix for auto-generated student IDs.
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700 dark:text-slate-200">
+                  <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={adminPrefs.autoWhatsAppAbsentAlert}
+                      onChange={(e) =>
+                        setAdminPrefs((p) => ({ ...p, autoWhatsAppAbsentAlert: e.target.checked }))
+                      }
+                      className="rounded border-slate-300 text-[#16466f]"
+                    />
+                    <span>Auto-queue WhatsApp alerts on Absent roll call</span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={adminPrefs.lockStudentProfileEdits}
+                      onChange={(e) =>
+                        setAdminPrefs((p) => ({ ...p, lockStudentProfileEdits: e.target.checked }))
+                      }
+                      className="rounded border-slate-300 text-[#16466f]"
+                    />
+                    <span>Lock student self-photo updates after verification</span>
+                  </label>
+                </div>
+
+                <Button type="submit" variant="primary" size="sm" icon={<CheckCircle2 size={14} />}>
+                  Save Admin Policy
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleSaveTeacherPrefs} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    Default Roll Call Marking
+                  </label>
+                  <select
+                    value={teacherPrefs.defaultRollCallStatus}
+                    onChange={(e) =>
+                      setTeacherPrefs((p) => ({
+                        ...p,
+                        defaultRollCallStatus: e.target.value as "present" | "absent",
+                      }))
+                    }
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="present">Mark All Present by Default</option>
+                    <option value="absent">Mark All Absent by Default</option>
+                  </select>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    Default Homework Due Window (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={14}
+                    value={teacherPrefs.defaultHomeworkDueDays}
+                    onChange={(e) =>
+                      setTeacherPrefs((p) => ({
+                        ...p,
+                        defaultHomeworkDueDays: Number(e.target.value) || 2,
+                      }))
+                    }
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    Default Weekly Test Max Marks
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={200}
+                    value={teacherPrefs.defaultExamMaxMarks}
+                    onChange={(e) =>
+                      setTeacherPrefs((p) => ({
+                        ...p,
+                        defaultExamMaxMarks: Number(e.target.value) || 50,
+                      }))
+                    }
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700 dark:text-slate-200">
+                  <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={teacherPrefs.autoPublishDiaryToPortal}
+                      onChange={(e) =>
+                        setTeacherPrefs((p) => ({
+                          ...p,
+                          autoPublishDiaryToPortal: e.target.checked,
+                        }))
+                      }
+                      className="rounded border-slate-300 text-[#16466f]"
+                    />
+                    <span>Auto-publish Class Diary topics to Student Portal</span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={teacherPrefs.doubtDeskInstantAlert}
+                      onChange={(e) =>
+                        setTeacherPrefs((p) => ({
+                          ...p,
+                          doubtDeskInstantAlert: e.target.checked,
+                        }))
+                      }
+                      className="rounded border-slate-300 text-[#16466f]"
+                    />
+                    <span>Highlight new Student Doubt Desk queries</span>
+                  </label>
+                </div>
+
+                <Button type="submit" variant="primary" size="sm" icon={<CheckCircle2 size={14} />}>
+                  Save Faculty Preferences
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
 
       {/* Bento Row 1: Hero Card + Dual KPIs */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
@@ -425,17 +824,18 @@ export const Dashboard: React.FC = () => {
             avatarFallback="PC"
             isOnline={true}
             title="Pradeep Classes"
-            badgeText={
+            badgeText={roleSpec.shortBadge}
+            metaLines={
               isTeacher
-                ? "FACULTY WORKSPACE"
-                : isExecutive
-                ? "EXECUTIVE SUITE"
-                : "ADMIN OPERATIONS"
+                ? [
+                    { label: "Assigned Batches", value: `${teacherBatches.length} Active`, tone: "accent" },
+                    { label: "Today's Lectures", value: `${todayClasses.length} Scheduled`, tone: "success" },
+                  ]
+                : [
+                    { label: "Active Students", value: `${studentCount} • Batches: ${batchCount}`, tone: "accent" },
+                    { label: "Faculty Staff", value: `${teacherCount} Active • Session ${adminPrefs.academicSession}`, tone: "success" },
+                  ]
             }
-            metaLines={[
-              { label: "Active Students", value: `${studentCount} • Batches: ${batchCount}`, tone: "accent" },
-              { label: "Faculty Staff", value: `${teacherCount} Active`, tone: "success" },
-            ]}
             rightLegend={[
               { label: "P", value: activeAttendance.present, dotColor: "#22c55e" },
               { label: "Ab", value: activeAbsent, dotColor: "#f43f5e" },
@@ -477,7 +877,7 @@ export const Dashboard: React.FC = () => {
                     primaryValue: `${studentCount}`,
                     secondaryLabel: "Batches",
                     secondaryValue: `${batchCount}`,
-                    dueLabel: "Defaulters",
+                    dueLabel: `Defaulters (<${adminPrefs.attendanceThresholdPct}%)`,
                     dueValue: `${defaulters.length}`,
                     ctaLabel: "Roll Call",
                     onCtaClick: () => navigate("/attendance"),
@@ -488,8 +888,8 @@ export const Dashboard: React.FC = () => {
                     primaryValue: `${todayClasses.length}`,
                     secondaryLabel: "My Batches",
                     secondaryValue: `${teacherBatches.length}`,
-                    dueLabel: "Defaulters",
-                    dueValue: `${defaulters.length}`,
+                    dueLabel: "Diary Logs",
+                    dueValue: `${teacherDiaryLogs.length}`,
                     ctaLabel: "Roll Call",
                     onCtaClick: () => navigate("/attendance"),
                   }
@@ -500,183 +900,276 @@ export const Dashboard: React.FC = () => {
 
       {/* Compact Alert Strip */}
       <RemarkStrip
-        left={{
-          icon: ShieldAlert,
-          label: "Defaulters (<75%):",
-          value: `${defaulters.length} flagged`,
-          onClick: () => navigate("/attendance"),
-        }}
+        left={
+          isTeacher
+            ? {
+                icon: HelpCircle,
+                label: "Student Doubt Desk:",
+                value: "Answer subject queries",
+                onClick: () => navigate("/materials/doubts"),
+              }
+            : {
+                icon: ShieldAlert,
+                label: `Defaulters (<${adminPrefs.attendanceThresholdPct}%):`,
+                value: `${defaulters.length} flagged`,
+                onClick: () => navigate("/attendance"),
+              }
+        }
         right={{
           icon: BookCheck,
           label: "Class Diary:",
-          value: `${todayDiaryLogs.length} logged`,
+          value: `${isTeacher ? teacherDiaryLogs.length : todayDiaryLogs.length} logged`,
           onClick: () => navigate("/diary"),
         }}
       />
 
-      {/* Bento Row 3: Categorized 4-Column Quick Launchers (Strict RBAC Preserved) */}
-      <div className={`grid grid-cols-1 md:grid-cols-2 ${isExecutive ? "xl:grid-cols-3" : ""} gap-4`}>
-      <LauncherSectionCard
-        title="Daily Operations"
-        icon={ClipboardCheck}
-        actionLabel="Attendance"
-        onActionClick={() => navigate("/attendance")}
-        items={
-          isTeacher
-            ? [
-                {
-                  id: "roll-call",
-                  label: "Roll Call",
-                  icon: ClipboardCheck,
-                  iconBgClass: "bg-emerald-50",
-                  iconColorClass: "text-emerald-700",
-                  onClick: () => navigate("/attendance"),
-                },
-                {
-                  id: "batches",
-                  label: "Batches",
-                  icon: BookOpen,
-                  iconBgClass: "bg-blue-50",
-                  iconColorClass: "text-blue-700",
-                  onClick: () => navigate("/batches"),
-                },
-                {
-                  id: "timetable",
-                  label: "Timetable",
-                  icon: Clock,
-                  iconBgClass: "bg-indigo-50",
-                  iconColorClass: "text-indigo-700",
-                  onClick: () => navigate("/timetable"),
-                },
-                {
-                  id: "diary",
-                  label: "Class Diary",
-                  icon: BookCheck,
-                  iconBgClass: "bg-amber-50",
-                  iconColorClass: "text-amber-700",
-                  onClick: () => navigate("/diary"),
-                },
-              ]
-            : [
-                {
-                  id: "roll-call",
-                  label: "Roll Call",
-                  icon: ClipboardCheck,
-                  iconBgClass: "bg-emerald-50",
-                  iconColorClass: "text-emerald-700",
-                  onClick: () => navigate("/attendance"),
-                },
-                {
-                  id: "students",
-                  label: "Students",
-                  icon: Users,
-                  iconBgClass: "bg-blue-50",
-                  iconColorClass: "text-blue-700",
-                  onClick: () => navigate("/students"),
-                },
-                {
-                  id: "enquiries",
-                  label: "Leads & CRM",
-                  icon: UserPlus,
-                  iconBgClass: "bg-indigo-50",
-                  iconColorClass: "text-indigo-700",
-                  onClick: () => navigate("/enquiries"),
-                },
-                {
-                  id: "batches",
-                  label: "Batches",
-                  icon: BookOpen,
-                  iconBgClass: "bg-amber-50",
-                  iconColorClass: "text-amber-700",
-                  onClick: () => navigate("/batches"),
-                },
-              ]
-        }
-      />
-
-      <LauncherSectionCard
-        title="Academics & Messaging"
-        icon={Award}
-        actionLabel="View More"
-        onActionClick={() => navigate("/academics")}
-        items={[
-          {
-            id: "exams",
-            label: "Exams & Marks",
-            icon: Award,
-            iconBgClass: "bg-purple-50",
-            iconColorClass: "text-purple-700",
-            onClick: () => navigate("/academics"),
-          },
-          {
-            id: "diary",
-            label: "Class Diary",
-            icon: BookCheck,
-            iconBgClass: "bg-sky-50",
-            iconColorClass: "text-sky-700",
-            onClick: () => navigate("/diary"),
-          },
-          {
-            id: "materials",
-            label: "Materials",
-            icon: FolderDown,
-            iconBgClass: "bg-indigo-50",
-            iconColorClass: "text-indigo-700",
-            onClick: () => navigate("/materials"),
-          },
-          {
-            id: "announcements",
-            label: "Broadcast",
-            icon: MessageSquare,
-            iconBgClass: "bg-rose-50",
-            iconColorClass: "text-rose-700",
-            onClick: () => navigate("/announcements"),
-          },
-        ]}
-      />
-
-      {isExecutive && (
+      {/* Bento Row 3: Categorized 3-Column Role-Specific Action & Settings Launchers */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         <LauncherSectionCard
-          title="Reports & Administration"
-          icon={FileSpreadsheet}
-          actionLabel="Reports"
-          onActionClick={() => navigate("/reports")}
-          items={[
-            {
-              id: "reports",
-              label: "Reports",
-              icon: FileSpreadsheet,
-              iconBgClass: "bg-emerald-50",
-              iconColorClass: "text-emerald-700",
-              onClick: () => navigate("/reports"),
-            },
-            {
-              id: "timetable",
-              label: "Timetable",
-              icon: Clock,
-              iconBgClass: "bg-blue-50",
-              iconColorClass: "text-blue-700",
-              onClick: () => navigate("/timetable"),
-            },
-            {
-              id: "teachers",
-              label: "Faculty",
-              icon: GraduationCap,
-              iconBgClass: "bg-violet-50",
-              iconColorClass: "text-violet-700",
-              onClick: () => navigate("/teachers"),
-            },
-            {
-              id: "settings",
-              label: "Settings",
-              icon: Settings,
-              iconBgClass: "bg-slate-100",
-              iconColorClass: "text-slate-700",
-              onClick: () => navigate("/settings"),
-            },
-          ]}
+          title={isTeacher ? "Classroom & Roll Call" : "Admissions & Operations"}
+          icon={ClipboardCheck}
+          actionLabel="Attendance"
+          onActionClick={() => navigate("/attendance")}
+          items={
+            isTeacher
+              ? [
+                  {
+                    id: "roll-call",
+                    label: "Mark Roll Call",
+                    icon: ClipboardCheck,
+                    iconBgClass: "bg-emerald-50",
+                    iconColorClass: "text-emerald-700",
+                    onClick: () => navigate("/attendance"),
+                  },
+                  {
+                    id: "diary",
+                    label: "Write Diary",
+                    icon: BookCheck,
+                    iconBgClass: "bg-amber-50",
+                    iconColorClass: "text-amber-700",
+                    onClick: () => navigate("/diary"),
+                  },
+                  {
+                    id: "batches",
+                    label: "My Batches",
+                    icon: BookOpen,
+                    iconBgClass: "bg-blue-50",
+                    iconColorClass: "text-blue-700",
+                    badgeCount: teacherBatches.length,
+                    onClick: () => navigate("/batches"),
+                  },
+                  {
+                    id: "timetable",
+                    label: "My Timetable",
+                    icon: Clock,
+                    iconBgClass: "bg-indigo-50",
+                    iconColorClass: "text-indigo-700",
+                    badgeCount: todayClasses.length,
+                    onClick: () => navigate("/timetable"),
+                  },
+                ]
+              : [
+                  {
+                    id: "admit-student",
+                    label: "Admit Student",
+                    icon: Users,
+                    iconBgClass: "bg-blue-50",
+                    iconColorClass: "text-blue-700",
+                    badgeCount: studentCount,
+                    onClick: () => navigate("/students"),
+                  },
+                  {
+                    id: "enquiries",
+                    label: "Walk-In Leads",
+                    icon: UserPlus,
+                    iconBgClass: "bg-indigo-50",
+                    iconColorClass: "text-indigo-700",
+                    onClick: () => navigate("/enquiries"),
+                  },
+                  {
+                    id: "roll-call",
+                    label: "Take Roll Call",
+                    icon: ClipboardCheck,
+                    iconBgClass: "bg-emerald-50",
+                    iconColorClass: "text-emerald-700",
+                    onClick: () => navigate("/attendance"),
+                  },
+                  {
+                    id: "batches",
+                    label: "Batches",
+                    icon: BookOpen,
+                    iconBgClass: "bg-amber-50",
+                    iconColorClass: "text-amber-700",
+                    badgeCount: batchCount,
+                    onClick: () => navigate("/batches"),
+                  },
+                ]
+          }
         />
-      )}
+
+        <LauncherSectionCard
+          title={isTeacher ? "Homework, Notes & Doubts" : "Academics, Faculty & Alerts"}
+          icon={Award}
+          actionLabel={isTeacher ? "Homework" : "Academics"}
+          onActionClick={() => navigate(isTeacher ? "/materials/homework" : "/academics")}
+          items={
+            isTeacher
+              ? [
+                  {
+                    id: "assign-homework",
+                    label: "Homework",
+                    icon: FileText,
+                    iconBgClass: "bg-amber-50",
+                    iconColorClass: "text-amber-700",
+                    onClick: () => navigate("/materials/homework"),
+                  },
+                  {
+                    id: "upload-materials",
+                    label: "Upload Notes",
+                    icon: FolderDown,
+                    iconBgClass: "bg-indigo-50",
+                    iconColorClass: "text-indigo-700",
+                    onClick: () => navigate("/materials"),
+                  },
+                  {
+                    id: "doubt-desk",
+                    label: "Doubt Desk",
+                    icon: HelpCircle,
+                    iconBgClass: "bg-sky-50",
+                    iconColorClass: "text-sky-700",
+                    onClick: () => navigate("/materials/doubts"),
+                  },
+                  {
+                    id: "exams",
+                    label: "Exams & Marks",
+                    icon: Award,
+                    iconBgClass: "bg-purple-50",
+                    iconColorClass: "text-purple-700",
+                    onClick: () => navigate("/academics"),
+                  },
+                ]
+              : [
+                  {
+                    id: "teachers",
+                    label: "Faculty Roster",
+                    icon: GraduationCap,
+                    iconBgClass: "bg-violet-50",
+                    iconColorClass: "text-violet-700",
+                    badgeCount: teacherCount,
+                    onClick: () => navigate("/teachers"),
+                  },
+                  {
+                    id: "exams",
+                    label: "Exams & Marks",
+                    icon: Award,
+                    iconBgClass: "bg-purple-50",
+                    iconColorClass: "text-purple-700",
+                    onClick: () => navigate("/academics"),
+                  },
+                  {
+                    id: "timetable",
+                    label: "Timetable",
+                    icon: Clock,
+                    iconBgClass: "bg-sky-50",
+                    iconColorClass: "text-sky-700",
+                    onClick: () => navigate("/timetable"),
+                  },
+                  {
+                    id: "announcements",
+                    label: "Broadcast",
+                    icon: MessageSquare,
+                    iconBgClass: "bg-rose-50",
+                    iconColorClass: "text-rose-700",
+                    onClick: () => navigate("/announcements"),
+                  },
+                ]
+          }
+        />
+
+        {isExecutive ? (
+          <LauncherSectionCard
+            title="Admin Control, Finance & Settings"
+            icon={Settings}
+            actionLabel="All Settings"
+            onActionClick={() => navigate("/settings")}
+            items={[
+              {
+                id: "finance-desk",
+                label: "Finance & P&L",
+                icon: IndianRupee,
+                iconBgClass: "bg-emerald-50",
+                iconColorClass: "text-emerald-700",
+                onClick: () => navigate("/finance"),
+              },
+              {
+                id: "user-logins",
+                label: "User Logins",
+                icon: KeyRound,
+                iconBgClass: "bg-blue-50",
+                iconColorClass: "text-blue-700",
+                onClick: () => navigate("/settings/users"),
+              },
+              {
+                id: "whatsapp-defaulters",
+                label: "WhatsApp Alert",
+                icon: MessageSquare,
+                iconBgClass: "bg-amber-50",
+                iconColorClass: "text-amber-700",
+                badgeCount: defaulters.length,
+                onClick: handleOpenDefaulterWhatsApp,
+              },
+              {
+                id: "export-reports",
+                label: "Export Hub",
+                icon: FileSpreadsheet,
+                iconBgClass: "bg-purple-50",
+                iconColorClass: "text-purple-700",
+                onClick: () => navigate("/reports"),
+              },
+            ]}
+          />
+        ) : (
+          <LauncherSectionCard
+            title="Faculty Notices & Settings"
+            icon={Settings}
+            actionLabel="My Profile"
+            onActionClick={() => navigate("/settings")}
+            items={[
+              {
+                id: "announcements",
+                label: "Class Notices",
+                icon: MessageSquare,
+                iconBgClass: "bg-rose-50",
+                iconColorClass: "text-rose-700",
+                onClick: () => navigate("/announcements"),
+              },
+              {
+                id: "faculty-prefs",
+                label: "Preferences",
+                icon: Sliders,
+                iconBgClass: "bg-blue-50",
+                iconColorClass: "text-blue-700",
+                onClick: () => setIsRoleSettingsOpen(true),
+              },
+              {
+                id: "account-security",
+                label: "My Password",
+                icon: KeyRound,
+                iconBgClass: "bg-emerald-50",
+                iconColorClass: "text-emerald-700",
+                onClick: () => navigate("/settings"),
+              },
+              {
+                id: "refresh-schedule",
+                label: "Sync Classes",
+                icon: RefreshCw,
+                iconBgClass: "bg-indigo-50",
+                iconColorClass: "text-indigo-700",
+                onClick: () => loadDashboardMetrics(true),
+              },
+            ]}
+          />
+        )}
       </div>
 
       {/* STRICTLY ISOLATED FACULTY / TEACHER BENTO DETAILS */}
@@ -818,9 +1311,13 @@ export const Dashboard: React.FC = () => {
                   <div className="min-w-0">
                     <h3 className="font-extrabold text-[#102f50] dark:text-slate-100 text-sm font-['Manrope'] flex items-center gap-1.5">
                       <ShieldAlert size={15} className="text-rose-600 dark:text-rose-400 shrink-0" />
-                      <span className="truncate">Attendance Defaulters (&lt;75%)</span>
+                      <span className="truncate">
+                        Attendance Defaulters (&lt;{adminPrefs.attendanceThresholdPct}%)
+                      </span>
                     </h3>
-                    <p className="text-xs text-slate-400 dark:text-slate-500">Students flagged below mandatory threshold</p>
+                    <p className="text-xs text-slate-400 dark:text-slate-500">
+                      Students flagged below mandatory threshold
+                    </p>
                   </div>
                   <Badge variant={defaulters.length > 0 ? "red" : "green"} size="sm">
                     {defaulters.length} Flagged
@@ -830,7 +1327,7 @@ export const Dashboard: React.FC = () => {
                 <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-3">
                   {defaulters.length === 0 ? (
                     <div className="py-10 text-center text-xs text-slate-400 dark:text-slate-500 italic">
-                      Excellent! All enrolled students maintain compliance above 75%.
+                      Excellent! All enrolled students maintain compliance above {adminPrefs.attendanceThresholdPct}%.
                     </div>
                   ) : (
                     defaulters.map((d) => (
@@ -850,7 +1347,15 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-right">
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenDefaulterWhatsApp}
+                  className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                >
+                  <MessageSquare size={13} />
+                  <span>WhatsApp Defaulters ({defaulters.length})</span>
+                </button>
                 <Link to="/attendance" className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#16466f] dark:text-blue-400 hover:underline">
                   Audit Attendance Register →
                 </Link>

@@ -1,14 +1,28 @@
+import { sanitizeSafeUrl } from "./sanitize";
+
 /**
  * Safe DOM helpers for external navigation and printing without window.open / window.alert.
+ * Enforces URL protocol allowlisting and strips executable scripts/event handlers before printing.
  */
+
+export function sanitizePrintableHtml(rawHtml: string): string {
+  if (!rawHtml) return "";
+  return String(rawHtml)
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+    .replace(/<(iframe|object|embed|applet|base|meta)\b[^>]*>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/javascript\s*:/gi, "blocked:");
+}
 
 export function openExternalUrl(url: string): boolean {
   if (!url || typeof document === "undefined") return false;
   try {
-    const trimmed = url.trim();
-    if (!trimmed) return false;
+    const safeUrl = sanitizeSafeUrl(url);
+    if (!safeUrl || safeUrl === "#") {
+      return false;
+    }
     const anchor = document.createElement("a");
-    anchor.href = trimmed;
+    anchor.href = safeUrl;
     anchor.target = "_blank";
     anchor.rel = "noopener noreferrer";
     anchor.style.display = "none";
@@ -24,6 +38,9 @@ export function openExternalUrl(url: string): boolean {
 export function printHtmlViaHiddenFrame(html: string): boolean {
   if (typeof document === "undefined") return false;
   try {
+    const cleanHtml = sanitizePrintableHtml(html);
+    if (!cleanHtml.trim()) return false;
+
     const iframe = document.createElement("iframe");
     iframe.style.position = "fixed";
     iframe.style.right = "0";
@@ -32,6 +49,7 @@ export function printHtmlViaHiddenFrame(html: string): boolean {
     iframe.style.height = "0";
     iframe.style.border = "0";
     iframe.setAttribute("aria-hidden", "true");
+    iframe.setAttribute("sandbox", "allow-modals allow-same-origin");
     document.body.appendChild(iframe);
 
     const frameDoc = iframe.contentDocument || iframe.contentWindow?.document;
@@ -41,7 +59,7 @@ export function printHtmlViaHiddenFrame(html: string): boolean {
     }
 
     frameDoc.open();
-    frameDoc.write(html);
+    frameDoc.write(cleanHtml);
     frameDoc.close();
 
     const triggerPrint = () => {

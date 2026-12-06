@@ -22,7 +22,7 @@ import type { Student } from "../types";
 
 export const Fees: React.FC = () => {
   const { role } = useAuth();
-  const canManageFees = role === "owner" || role === "admin" || role === "super_admin" || (role as string) === "accountant";
+  const canManageFees = role === "owner" || role === "admin" || role === "accountant";
 
   const [records, setRecords] = useState<FeeRecord[]>([]);
   const [summary, setSummary] = useState<FeeSummary>({

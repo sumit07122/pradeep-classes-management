@@ -1,6 +1,11 @@
+import crypto from 'node:crypto';
 import { supabase } from '../src/lib/supabase';
 
-const DEFAULT_PASSWORD = 'PRADEEPCLASSES';
+function getInitialPassword(): string {
+  const fromEnv = (process.env.PROVISION_DEFAULT_PASSWORD || '').trim();
+  if (fromEnv.length >= 8) return fromEnv;
+  return `PC-${crypto.randomBytes(6).toString('base64url')}!9`;
+}
 
 function generateCanonicalFacultyEmail(fullName: string): string {
   // Strip "Mr. ", "Sir", "Dr. "
@@ -63,7 +68,7 @@ async function main() {
     try {
       const { data, error } = await supabase.rpc('admin_create_institute_user', {
         p_email: email,
-        p_password: DEFAULT_PASSWORD,
+        p_password: getInitialPassword(),
         p_full_name: t.full_name,
         p_role: 'teacher',
         p_student_id: null,

@@ -39,7 +39,7 @@ export interface TeachersProps {
 
 export const Teachers: React.FC<TeachersProps> = ({ initialShowModal = false }) => {
   const { role } = useAuth();
-  const canManage = role === "owner" || role === "admin" || role === "super_admin";
+  const canManage = role === "owner" || role === "admin";
 
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [loading, setLoading] = useState(true);

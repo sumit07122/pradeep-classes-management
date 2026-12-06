@@ -293,23 +293,6 @@ export async function runUserManagementUiTests() {
       "Settings page should NOT show 'User Accounts & Logins' tab for teacher"
     );
 
-    // Render Settings with Super Admin Role
-    const superAdminHtml = renderToStaticMarkup(
-      React.createElement(
-        MemoryRouter,
-        null,
-        React.createElement(
-          AuthContext.Provider,
-          { value: createMockAuthContext("super_admin") },
-          React.createElement(Settings, { initialLoading: false })
-        )
-      )
-    );
-    assertTrue(
-      superAdminHtml.includes("User Accounts &amp; Logins") || superAdminHtml.includes("User Accounts & Logins"),
-      "Settings page should show 'User Accounts & Logins' tab for super_admin"
-    );
-
     // Render Settings with Owner Role
     const ownerHtml = renderToStaticMarkup(
       React.createElement(

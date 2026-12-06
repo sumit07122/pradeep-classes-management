@@ -19,34 +19,40 @@ import { supabase } from "../lib/supabase";
 import { AnimatedLoginMascot } from "../components/auth/AnimatedLoginMascot";
 import { SeoHead } from "../components/common/SeoHead";
 import { resolveWorkspacePath } from "../utils/financeHelpers";
+import { rateLimiter } from "../utils/rateLimiter";
+import { sanitizeText } from "../utils/sanitize";
+import {
+  getRememberedLogin,
+  saveRememberedLogin,
+  clearRememberedLogin,
+} from "../utils/rememberedCredentials";
+
+const LOGIN_RATE_LIMIT_KEY = "auth_signin";
 
 export const Login: React.FC = () => {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const initialRemembered = getRememberedLogin();
+  const [email, setEmail] = useState(initialRemembered.identifier);
+  const [password, setPassword] = useState(initialRemembered.password);
+  const [rememberMe, setRememberMe] = useState<boolean>(initialRemembered.rememberMe);
   const [showPassword, setShowPassword] = useState(false);
   const [isEmailFocused, setIsEmailFocused] = useState(false);
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
-  const [failedAttempts, setFailedAttempts] = useState(0);
-  const [lockoutUntil, setLockoutUntil] = useState<number>(0);
-  const [lockoutSeconds, setLockoutSeconds] = useState<number>(0);
+  const [lockoutSeconds, setLockoutSeconds] = useState<number>(() => {
+    return rateLimiter.getStatus(LOGIN_RATE_LIMIT_KEY, 5, 60_000).retryAfterSeconds;
+  });
   const { signIn, authError, clearError } = useAuth();
 
   React.useEffect(() => {
-    if (!lockoutUntil) {
-      setLockoutSeconds(0);
-      return;
-    }
     const tick = () => {
-      const rem = Math.max(0, Math.ceil((lockoutUntil - Date.now()) / 1000));
-      setLockoutSeconds(rem);
-      if (rem === 0) setLockoutUntil(0);
+      const status = rateLimiter.getStatus(LOGIN_RATE_LIMIT_KEY, 5, 60_000);
+      setLockoutSeconds(status.retryAfterSeconds);
     };
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [lockoutUntil]);
+  }, []);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -75,13 +81,19 @@ export const Login: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) return;
-    if (lockoutUntil > Date.now()) return;
+    const cleanInput = sanitizeText(email, 120);
+    if (!cleanInput || !password.trim()) return;
+
+    const currentStatus = rateLimiter.getStatus(LOGIN_RATE_LIMIT_KEY, 5, 60_000);
+    if (!currentStatus.allowed) {
+      setLockoutSeconds(currentStatus.retryAfterSeconds);
+      return;
+    }
 
     setIsSubmitting(true);
     clearError();
 
-    let authIdentifier = email.trim();
+    let authIdentifier = cleanInput;
     if (!authIdentifier.includes("@")) {
       try {
         if (supabase) {
@@ -104,7 +116,7 @@ export const Login: React.FC = () => {
           authIdentifier = `pc-2025-${padded}@student.pradeepclasses.in`;
         } else if (["finance", "accountant", "accounts", "cashier"].includes(lower)) {
           authIdentifier = "finance@pradeepclasses.in";
-        } else if (["admin", "owner", "superadmin", "administrator"].includes(lower)) {
+        } else if (["admin", "owner", "administrator"].includes(lower)) {
           authIdentifier = "admin@pradeepclasses.in";
         } else {
           const cleanName = lower
@@ -120,8 +132,13 @@ export const Login: React.FC = () => {
     setIsSubmitting(false);
 
     if (result.success) {
-      setFailedAttempts(0);
-      setLockoutUntil(0);
+      if (rememberMe) {
+        saveRememberedLogin(cleanInput, password);
+      } else {
+        clearRememberedLogin();
+      }
+      rateLimiter.reset(LOGIN_RATE_LIMIT_KEY);
+      setLockoutSeconds(0);
       const userRole =
         (result as any).role ||
         (authIdentifier.toLowerCase().includes("student")
@@ -132,11 +149,13 @@ export const Login: React.FC = () => {
       const destination = resolveWorkspacePath(userRole, from);
       navigate(destination, { replace: true });
     } else {
-      const nextFails = failedAttempts + 1;
-      setFailedAttempts(nextFails);
-      if (nextFails >= 5) {
-        setLockoutUntil(Date.now() + 30000);
-        setFailedAttempts(0);
+      const consumed = rateLimiter.consume(LOGIN_RATE_LIMIT_KEY, {
+        maxAttempts: 5,
+        windowMs: 60_000,
+        lockoutMs: 30_000,
+      });
+      if (consumed.retryAfterSeconds > 0) {
+        setLockoutSeconds(consumed.retryAfterSeconds);
       }
     }
   };
@@ -352,23 +371,26 @@ export const Login: React.FC = () => {
                   }
                 />
 
-                <div className="flex items-center justify-between text-xs sm:text-sm pt-0.5">
-                  <label
-                    className="flex items-center gap-2.5 min-h-[44px] cursor-pointer text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100 transition select-none"
-                    onMouseDown={(e) => e.preventDefault()}
-                  >
+                <div className="flex items-center justify-between text-xs sm:text-sm pt-0.5 gap-2">
+                  <label className="flex items-center gap-2.5 min-h-[44px] cursor-pointer text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100 transition select-none">
                     <input
                       type="checkbox"
-                      checked={showPassword}
-                      onChange={(e) => setShowPassword(e.target.checked)}
+                      checked={rememberMe}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setRememberMe(checked);
+                        if (!checked) {
+                          clearRememberedLogin();
+                        }
+                      }}
                       className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-[#16466f] focus:ring-[#16466f] cursor-pointer"
                     />
-                    <span>Show password</span>
+                    <span>Remember ID &amp; password</span>
                   </label>
                   <button
                     type="button"
                     onClick={() => setShowForgotModal(true)}
-                    className="min-h-[44px] px-1 text-[#16466f] dark:text-blue-400 font-bold hover:underline bg-transparent border-0 cursor-pointer"
+                    className="min-h-[44px] px-1 text-[#16466f] dark:text-blue-400 font-bold hover:underline bg-transparent border-0 cursor-pointer whitespace-nowrap"
                   >
                     Forgot password?
                   </button>

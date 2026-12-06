@@ -267,7 +267,7 @@ async function main() {
           <td>${parent}</td>
           <td>${phone}</td>
           <td><span class="mono user-col">${shortCode}</span></td>
-          <td><span class="mono pwd-col">PRADEEPCLASSES</span></td>
+          <td><span class="mono pwd-col">Issued at Admission</span></td>
         </tr>
 `;
       grandIndex++;
@@ -284,7 +284,7 @@ async function main() {
   <div class="info-footer">
     <h4>Instructions for Students & Parents (Handover Guide):</h4>
     <p>1. <strong>Portal URL:</strong> Open <strong>https://app.pradeepclasses.in</strong> on any smartphone, tablet, or laptop browser.</p>
-    <p>2. <strong>Login:</strong> Enter your <strong>Registration Number</strong> (e.g. <code>PC1</code>, <code>PC001</code>, or <code>PC-2025-0001</code>) and default password <strong>PRADEEPCLASSES</strong>.</p>
+    <p>2. <strong>Login:</strong> Enter your <strong>Registration Number</strong> (e.g. <code>PC1</code>, <code>PC001</code>, or <code>PC-2025-0001</code>) and your personal password issued at admission.</p>
     <p>3. <strong>Passport Photo & Security:</strong> Once logged in, upload your student passport photo and securely update your password under <em>Settings & Profile</em>.</p>
     <p>4. <strong>Support:</strong> In case of any login issue, contact the Pradeep Classes Administration Desk at <strong>+91 8126180408</strong>.</p>
   </div>

@@ -295,7 +295,7 @@ export const Academics: React.FC = () => {
     }
   };
 
-  const canManage = role === "super_admin" || role === "owner" || role === "admin" || role === "teacher";
+  const canManage = role === "owner" || role === "admin" || role === "teacher";
 
   return (
     <div className="space-y-6">

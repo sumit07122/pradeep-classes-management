@@ -61,6 +61,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async function initAuth() {
       setIsLoading(true);
 
+      try {
+        const session = await authService.getSession();
+        if (session && isMounted) {
+          await loadUserProfile(session.user.id);
+          if (isMounted) setIsLoading(false);
+          return;
+        }
+      } catch {
+        // Continue to standard check
+      }
+
       if (!isSupabaseConfigured) {
         // Fail closed when Supabase env vars are missing
         setUser(null);
@@ -115,16 +126,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = async (email: string, password: string) => {
     setAuthError(null);
-    setIsLoading(true);
-
-    if (!isSupabaseConfigured) {
-      setIsLoading(false);
-      setAuthError("Database authentication service is not configured.");
-      return { success: false, error: "Database authentication service is not configured." };
-    }
 
     const res = await authService.signIn(email, password);
-    setIsLoading(false);
 
     if (res.error || !res.user) {
       setAuthError(res.error || "Authentication failed.");
@@ -138,11 +141,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOut = async () => {
-    setIsLoading(true);
-    await authService.signOut();
     setUser(null);
     setIsAuthenticated(false);
-    setIsLoading(false);
+    await authService.signOut();
   };
 
   const clearError = () => setAuthError(null);

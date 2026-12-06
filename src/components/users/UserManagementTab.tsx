@@ -128,7 +128,7 @@ export function filterUsers(
     filtered = filtered.filter((u) => u.role === "accountant");
   } else if (rf === "admins") {
     filtered = filtered.filter((u) =>
-      ["admin", "owner", "super_admin"].includes(u.role)
+      ["admin", "owner"].includes(u.role)
     );
   }
 
@@ -417,7 +417,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       );
     }
     if (sortBy === "role") {
-      const rank: Record<string, number> = { super_admin: 0, owner: 1, admin: 2, accountant: 3, teacher: 4, student: 5 };
+      const rank: Record<string, number> = { owner: 1, admin: 2, accountant: 3, teacher: 4, student: 5 };
       return [...list].sort((a, b) => {
         const r = (rank[a.role] ?? 9) - (rank[b.role] ?? 9);
         return r !== 0 ? r : (a.full_name || "").localeCompare(b.full_name || "");
@@ -433,9 +433,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       teachers: users.filter((u) => u.role === "teacher").length,
       students: users.filter((u) => u.role === "student").length,
       finance: users.filter((u) => u.role === "accountant").length,
-      admins: users.filter((u) =>
-        ["admin", "owner", "super_admin"].includes(u.role)
-      ).length,
+      admins: users.filter((u) => ["admin", "owner"].includes(u.role)).length,
     };
   }, [users]);
 
@@ -695,8 +693,6 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         return "violet";
       case "owner":
         return "amber";
-      case "super_admin":
-        return "violet";
       default:
         return "neutral";
     }
@@ -1061,7 +1057,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                             )}
                           </button>
 
-                          {u.role !== "owner" && u.role !== "super_admin" && (
+                          {u.role !== "owner" && (
                             <button
                               type="button"
                               onClick={() => {

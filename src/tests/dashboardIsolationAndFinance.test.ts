@@ -108,7 +108,6 @@ describe("financeHelpers & role workspace isolation", () => {
     assert.equal(resolveWorkspacePath("owner"), "/dashboard");
     assert.equal(resolveWorkspacePath("owner", "/finance"), "/finance");
     assert.equal(resolveWorkspacePath("admin", "/portal"), "/dashboard");
-    assert.equal(resolveWorkspacePath("super_admin"), "/platform");
     assert.equal(resolveWorkspacePath(undefined), "/dashboard");
   });
 });

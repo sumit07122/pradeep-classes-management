@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useTransition } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Receipt,
@@ -18,8 +18,12 @@ import {
   CheckCircle2,
   AlertTriangle,
   History,
+  Sliders,
+  FileSpreadsheet,
+  KeyRound,
+  Sparkles,
 } from "lucide-react";
-import { Button, AlertNotice } from "../components/common";
+import { Button, Badge, AlertNotice } from "../components/common";
 import { DualKpiRow, LauncherSectionCard, BentoSkeleton } from "../components/hub";
 import { FinancialSummaryCards } from "../components/finance/FinancialSummaryCards";
 import { CashFlowChart } from "../components/finance/CashFlowChart";
@@ -51,6 +55,14 @@ import {
 } from "../services/financeService";
 import { feesService } from "../services/feesService";
 import { buildUnifiedLedgerEntries } from "../utils/financeHelpers";
+import { getQueryCache, setQueryCache } from "../utils/queryCache";
+import { useAuth } from "../hooks/useAuth";
+import {
+  getRoleSpecification,
+  getFinanceSettings,
+  saveFinanceSettings,
+  type FinanceDeskSettings,
+} from "../utils/roleCapabilities";
 import type {
   FinancialDashboardSummary,
   InstituteIncome,
@@ -69,8 +81,13 @@ export interface FinanceDashboardProps {
 export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
   initialView = "overview",
 }) => {
+  const { role, user } = useAuth();
   const navigate = useNavigate();
-  const [, startTransition] = useTransition();
+  const hasLoadedOnceRef = useRef(false);
+  const roleSpec = getRoleSpecification(role === "accountant" ? "accountant" : role);
+  const [financePrefs, setFinancePrefs] = useState<FinanceDeskSettings>(() => getFinanceSettings());
+  const [isFinanceSettingsOpen, setIsFinanceSettingsOpen] = useState(false);
+
   const [summary, setSummary] = useState<FinancialDashboardSummary | null>(null);
   const [allIncomes, setAllIncomes] = useState<InstituteIncome[]>([]);
   const [allExpenses, setAllExpenses] = useState<InstituteExpense[]>([]);
@@ -93,16 +110,14 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
   const switchFinanceDesk = (
     target: "overview" | "cash_profit" | "sales_leads" | "stock_ops"
   ) => {
-    startTransition(() => {
-      setDeskView(target);
-      const routeMap = {
-        overview: "/finance",
-        cash_profit: "/finance/cash-profit",
-        sales_leads: "/finance/sales-leads",
-        stock_ops: "/finance/stock-ops",
-      } as const;
-      navigate(routeMap[target]);
-    });
+    setDeskView(target);
+    const routeMap = {
+      overview: "/finance",
+      cash_profit: "/finance/cash-profit",
+      sales_leads: "/finance/sales-leads",
+      stock_ops: "/finance/stock-ops",
+    } as const;
+    navigate(routeMap[target]);
   };
   const [ledgerTab, setLedgerTab] = useState<"all" | "fees" | "incomes" | "expenses">("all");
   const [duesTab, setDuesTab] = useState<"overdue" | "pending">("overdue");
@@ -128,6 +143,15 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
 
   const todayStr = new Date().toLocaleDateString("en-CA");
   const currentMonthStr = todayStr.slice(0, 7);
+
+  const handleSaveFinancePrefs = (e: React.FormEvent) => {
+    e.preventDefault();
+    const saved = saveFinanceSettings(financePrefs);
+    setFinancePrefs(saved);
+    setNotice(
+      `Finance & Billing settings saved (Receipt Prefix: ${saved.receiptPrefix}, UPI: ${saved.instituteUpiId}, Default Mode: ${saved.defaultPaymentMode.toUpperCase()}).`
+    );
+  };
 
   const applyPreset = (preset: PeriodPreset) => {
     setPeriodPreset(preset);
@@ -156,9 +180,28 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
     }
   };
 
-  const loadData = async () => {
+  const loadData = async (forceRefresh = false) => {
+    const cacheKey = `finance:${startDate || "2026-12-02"}:${endDate || "open"}`;
+    if (!forceRefresh) {
+      const cached = getQueryCache<any>(cacheKey);
+      if (cached?.data) {
+        const d = cached.data;
+        setSummary(d.summary);
+        setAllIncomes(d.allIncomes);
+        setAllExpenses(d.allExpenses);
+        setFeePayments(d.feePayments);
+        setFeeRecords(d.feeRecords);
+        setCurrentMonthPayrolls(d.currentMonthPayrolls);
+        hasLoadedOnceRef.current = true;
+        setIsLoading(false);
+        if (cached.isFresh) return;
+      }
+    }
+
     try {
-      setIsLoading(true);
+      if (!hasLoadedOnceRef.current) {
+        setIsLoading(true);
+      }
       setError(null);
       const filters = {
         startDate: startDate || "2026-12-02",
@@ -172,16 +215,26 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
         feesService.getFeeRecords({ status: "all" }),
         getTeacherPayrolls(currentMonthStr).catch(() => []),
       ]);
+      const nextFeeRecords = feeRes.data || [];
       setSummary(dashSummary);
       setAllIncomes(incomes);
       setAllExpenses(expenses);
       setFeePayments(payments);
-      setFeeRecords(feeRes.data || []);
+      setFeeRecords(nextFeeRecords);
       setCurrentMonthPayrolls(payrolls);
+      setQueryCache(cacheKey, {
+        summary: dashSummary,
+        allIncomes: incomes,
+        allExpenses: expenses,
+        feePayments: payments,
+        feeRecords: nextFeeRecords,
+        currentMonthPayrolls: payrolls,
+      });
     } catch (err: any) {
       console.error("Error loading financial dashboard:", err);
       setError(err.message || "Failed to load financial records");
     } finally {
+      hasLoadedOnceRef.current = true;
       setIsLoading(false);
     }
   };
@@ -192,7 +245,7 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
 
   useEffect(() => {
     const onRefresh = () => {
-      loadData();
+      loadData(true);
     };
     window.addEventListener("pc:refresh", onRefresh);
     return () => window.removeEventListener("pc:refresh", onRefresh);
@@ -325,7 +378,10 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
   }, [currentMonthPayrolls]);
 
   const handleOpenReminder = (targets: FeeRecord[]) => {
-    if (targets.length === 0) return;
+    if (targets.length === 0) {
+      setNotice("No unpaid or overdue fee records to remind right now.");
+      return;
+    }
     setWhatsappData({
       isOpen: true,
       targets: targets.map((r) => ({
@@ -340,6 +396,15 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
         record_id: r.id,
       })),
     });
+  };
+
+  const handleQuickCollectFee = () => {
+    const firstPending = feeRecords.find((r) => (Number(r.balance_due) || 0) > 0);
+    if (firstPending) {
+      setCollectTarget(firstPending);
+    } else {
+      setIsCreateInvoiceOpen(true);
+    }
   };
 
   const handleExportStatement = () => {
@@ -383,11 +448,232 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
           <Button
             variant="outline"
             size="sm"
-            onClick={loadData}
+            onClick={() => loadData(true)}
             className="text-xs text-rose-700 border-rose-300 shrink-0"
           >
             Retry
           </Button>
+        </div>
+      )}
+
+      {/* Finance Role Identity & Quick Command Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-0.5">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+              Finance, Accounts &amp; Fee Desk
+            </h1>
+            <Badge variant="success" size="sm">
+              {role === "accountant" ? "FINANCE OFFICER" : roleSpec.shortBadge}
+            </Badge>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {user?.full_name || "Finance Officer"} • Receipt Prefix:{" "}
+            <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
+              {financePrefs.receiptPrefix}
+            </span>{" "}
+            • Counter UPI:{" "}
+            <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
+              {financePrefs.instituteUpiId}
+            </span>
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={handleQuickCollectFee}
+            className="min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 shadow-sm transition active:scale-95"
+          >
+            <IndianRupee size={13} />
+            <span>Collect Fee</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsBatchInvoiceOpen(true)}
+            className="min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-white dark:bg-[#111c2e] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition active:scale-95"
+          >
+            <Sparkles size={13} className="text-indigo-600 dark:text-indigo-400" />
+            <span>Batch Billing</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsFeeStructuresOpen(true)}
+            className="min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-white dark:bg-[#111c2e] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition active:scale-95"
+          >
+            <Layers size={13} className="text-blue-600 dark:text-blue-400" />
+            <span>Fee Plans</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleOpenReminder(defaulterRecords.allUnpaid)}
+            className="min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-white dark:bg-[#111c2e] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition active:scale-95"
+          >
+            <MessageSquare size={13} className="text-emerald-600 dark:text-emerald-400" />
+            <span>Due Reminders ({defaulterRecords.pendingCount})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsFinanceSettingsOpen((v) => !v)}
+            className={`min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 transition active:scale-95 ${
+              isFinanceSettingsOpen
+                ? "bg-[#16466f] text-white border border-[#16466f]"
+                : "bg-white dark:bg-[#111c2e] border border-slate-200 dark:border-slate-700 text-[#16466f] dark:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800"
+            }`}
+          >
+            <Sliders size={13} />
+            <span>Finance Settings</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Collapsible Finance Desk Settings & Billing Policy Panel */}
+      {isFinanceSettingsOpen && (
+        <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Sliders size={16} className="text-emerald-600 dark:text-emerald-400" />
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+                  Finance Officer Settings, Billing Rules &amp; Counter Configuration
+                </h2>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Configure receipt numbering, counter UPI handle, opening cash drawer float, late fee rules, and course fee templates.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsFeeStructuresOpen(true)}
+                className="px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/50 text-xs font-bold text-[#16466f] dark:text-blue-300 hover:bg-blue-100/70 inline-flex items-center gap-1.5"
+              >
+                <Layers size={13} />
+                <span>Course Fee Templates</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportStatement}
+                className="px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/50 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70 inline-flex items-center gap-1.5"
+              >
+                <FileSpreadsheet size={13} />
+                <span>Export P&amp;L CSV</span>
+              </button>
+              <Link
+                to="/settings"
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+              >
+                <KeyRound size={13} />
+                <span>Profile &amp; Password</span>
+              </Link>
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveFinancePrefs} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                  Official Receipt Prefix
+                </label>
+                <input
+                  type="text"
+                  value={financePrefs.receiptPrefix}
+                  onChange={(e) =>
+                    setFinancePrefs((p) => ({ ...p, receiptPrefix: e.target.value }))
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                  Default Payment Mode
+                </label>
+                <select
+                  value={financePrefs.defaultPaymentMode}
+                  onChange={(e) =>
+                    setFinancePrefs((p) => ({
+                      ...p,
+                      defaultPaymentMode: e.target.value as "cash" | "upi" | "bank_transfer",
+                    }))
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
+                >
+                  <option value="upi">UPI QR / Instant</option>
+                  <option value="cash">Physical Cash Counter</option>
+                  <option value="bank_transfer">NEFT / IMPS Bank</option>
+                </select>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                  Official Campus UPI ID
+                </label>
+                <input
+                  type="text"
+                  value={financePrefs.instituteUpiId}
+                  onChange={(e) =>
+                    setFinancePrefs((p) => ({ ...p, instituteUpiId: e.target.value }))
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                  Opening Cash Float (₹)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={financePrefs.cashDrawerOpeningBalance}
+                  onChange={(e) =>
+                    setFinancePrefs((p) => ({
+                      ...p,
+                      cashDrawerOpeningBalance: Number(e.target.value) || 0,
+                    }))
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                  Overdue Late Fine (₹/Day)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={financePrefs.lateFeePerDay}
+                  onChange={(e) =>
+                    setFinancePrefs((p) => ({
+                      ...p,
+                      lateFeePerDay: Number(e.target.value) || 0,
+                    }))
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs font-bold text-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={financePrefs.autoReceiptWhatsApp}
+                  onChange={(e) =>
+                    setFinancePrefs((p) => ({ ...p, autoReceiptWhatsApp: e.target.checked }))
+                  }
+                  className="rounded border-slate-300 text-[#16466f]"
+                />
+                <span>Auto-prompt WhatsApp digital receipt dispatch after collecting fees</span>
+              </label>
+
+              <Button type="submit" variant="primary" size="sm" icon={<CheckCircle2 size={14} />}>
+                Save Finance Settings
+              </Button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -420,24 +706,17 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
               dueLabel: "Pending",
               dueValue: `₹${(summary?.outstanding_dues ?? 0).toLocaleString("en-IN")}`,
               ctaLabel: "Collect",
-              onCtaClick: () => {
-                const firstPending = feeRecords.find((r) => (Number(r.balance_due) || 0) > 0);
-                if (firstPending) {
-                  setCollectTarget(firstPending);
-                } else {
-                  setIsCreateInvoiceOpen(true);
-                }
-              },
+              onCtaClick: handleQuickCollectFee,
             }}
           />
         </div>
 
         <div className="xl:col-span-4">
           <LauncherSectionCard
-            title="Quick Actions"
+            title="Fee Billing & Vouchers"
             icon={CreditCard}
-            actionLabel="Fee Ledger"
-            onActionClick={() => navigate("/fees")}
+            actionLabel="Batch Billing"
+            onActionClick={() => setIsBatchInvoiceOpen(true)}
             items={[
               {
                 id: "issue-invoice",
@@ -477,10 +756,10 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
 
         <div className="xl:col-span-4">
           <LauncherSectionCard
-            title="Ledgers & Operations"
+            title="Ledgers, Plans & Payroll"
             icon={BarChart3}
-            actionLabel="Payroll"
-            onActionClick={() => navigate("/finance/payroll")}
+            actionLabel="Fee Plans"
+            onActionClick={() => setIsFeeStructuresOpen(true)}
             items={[
               {
                 id: "cash-profit",
@@ -512,6 +791,7 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
                 icon: Briefcase,
                 iconBgClass: "bg-teal-50",
                 iconColorClass: "text-teal-700",
+                badgeCount: payrollSnapshot.pendingCount,
                 onClick: () => navigate("/finance/payroll"),
               },
             ]}

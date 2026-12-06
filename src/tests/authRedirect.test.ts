@@ -190,7 +190,6 @@ export async function runAuthRedirectTests() {
   {
     assertEqual(getAuthorizedWorkspacePath("student"), "/portal", "Student must return to /portal");
     assertEqual(getAuthorizedWorkspacePath("accountant"), "/finance", "Accountant must return to /finance");
-    assertEqual(getAuthorizedWorkspacePath("super_admin"), "/platform", "Super admin must return to /platform");
     assertEqual(getAuthorizedWorkspacePath("owner"), "/dashboard", "Owner must return to /dashboard");
     assertEqual(getAuthorizedWorkspacePath("admin"), "/dashboard", "Admin must return to /dashboard");
     assertEqual(getAuthorizedWorkspacePath("teacher"), "/dashboard", "Teacher must return to /dashboard");
@@ -208,10 +207,10 @@ export async function runAuthRedirectTests() {
       "Message must match exact required template"
     );
 
-    const singleRoleMsg = formatUnauthorizedMessage("teacher", ["super_admin"]);
+    const singleRoleMsg = formatUnauthorizedMessage("teacher", ["owner"]);
     assertEqual(
       singleRoleMsg,
-      "Access Restricted: You are currently signed in as 'teacher'. That section requires super_admin clearance.",
+      "Access Restricted: You are currently signed in as 'teacher'. That section requires owner clearance.",
       "Message must work with single required role"
     );
     console.log("✓ Unauthorized alert message matches exact format");

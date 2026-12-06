@@ -1,6 +1,8 @@
-import React, { useState, useEffect, useTransition } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { openExternalUrl } from "../utils/domHelpers";
+import { sanitizeSafeUrl } from "../utils/sanitize";
+import { getQueryCache, setQueryCache } from "../utils/queryCache";
 import {
   ClipboardCheck,
   IndianRupee,
@@ -27,6 +29,9 @@ import {
   BookOpen,
   Receipt,
   CreditCard,
+  Sliders,
+  KeyRound,
+  Camera,
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { StatCard, Badge, Button, AlertNotice, Modal } from "../components/common";
@@ -50,6 +55,12 @@ import { settingsService } from "../services/settingsService";
 import { PrintableReceiptModal } from "../components/fees";
 import { supabase } from "../lib/supabase";
 import { buildPortalFeeInstructions } from "../utils/portalHubHelpers";
+import {
+  getRoleSpecification,
+  getStudentSettings,
+  saveStudentSettings,
+  type StudentPortalSettings,
+} from "../utils/roleCapabilities";
 import type { StudentAttendanceStats, FeeRecord, Announcement } from "../types";
 import type { StudentExamResult } from "../types/academics";
 import type { StudyMaterial, Homework, StudentDoubt, HomeworkSubmission } from "../types/materials";
@@ -82,12 +93,25 @@ export interface PortalProps {
 export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [, startTransition] = useTransition();
+  const hasLoadedOnceRef = useRef(false);
+  const roleSpec = getRoleSpecification("student");
+  const [studentPrefs, setStudentPrefs] = useState<StudentPortalSettings>(() => getStudentSettings());
+  const [isStudentSettingsOpen, setIsStudentSettingsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<PortalTabId>(initialTab);
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  const handleSaveStudentPrefs = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveStudentSettings(studentPrefs);
+    setPortalNotice({
+      type: "success",
+      message: "Student & Parent portal preferences saved.",
+    });
+    setIsStudentSettingsOpen(false);
+  };
 
   const [studentInfo, setStudentInfo] = useState<{
     id: string;
@@ -159,23 +183,21 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
   const [loading, setLoading] = useState(true);
 
   const openTab = (tab: PortalTabId) => {
-    startTransition(() => {
-      setActiveTab(tab);
-      const pathMap: Record<PortalTabId, string> = {
-        overview: "/portal",
-        homework: "/portal/homework",
-        attendance: "/portal/attendance",
-        exams: "/portal/exams",
-        fees: "/portal/fees",
-        materials: "/portal/materials",
-        timetable: "/portal/timetable",
-        gamification: "/portal/badges",
-        certificates: "/portal/certificates",
-        documents: "/portal/documents",
-        doubts: "/portal/doubts",
-      };
-      navigate(pathMap[tab]);
-    });
+    setActiveTab(tab);
+    const pathMap: Record<PortalTabId, string> = {
+      overview: "/portal",
+      homework: "/portal/homework",
+      attendance: "/portal/attendance",
+      exams: "/portal/exams",
+      fees: "/portal/fees",
+      materials: "/portal/materials",
+      timetable: "/portal/timetable",
+      gamification: "/portal/badges",
+      certificates: "/portal/certificates",
+      documents: "/portal/documents",
+      doubts: "/portal/doubts",
+    };
+    navigate(pathMap[tab]);
   };
 
   useEffect(() => {
@@ -184,19 +206,48 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
 
   useEffect(() => {
     const onRefresh = () => {
-      loadPortalData();
+      loadPortalData(true);
     };
     window.addEventListener("pc:refresh", onRefresh);
     return () => window.removeEventListener("pc:refresh", onRefresh);
   }, [user]);
 
-  const loadPortalData = async () => {
+  const loadPortalData = async (forceRefresh = false) => {
     if (!supabase || !user) {
       setLoading(false);
       return;
     }
 
-    setLoading(true);
+    const cacheKey = `portal:${user.id}`;
+    if (!forceRefresh) {
+      const cached = getQueryCache<any>(cacheKey);
+      if (cached?.data) {
+        const d = cached.data;
+        setStudentInfo(d.studentInfo);
+        setAttendanceStats(d.attendanceStats);
+        setRecentLogs(d.recentLogs);
+        setFeeRecords(d.feeRecords);
+        setExamResults(d.examResults);
+        setMaterials(d.materials);
+        setTimetable(d.timetable);
+        setClassSessions(d.classSessions);
+        setAnnouncements(d.announcements);
+        setGamification(d.gamification);
+        setCertificates(d.certificates);
+        setStudentDocs(d.studentDocs);
+        setDoubts(d.doubts);
+        setHomeworkList(d.homeworkList);
+        setSubmissions(d.submissions);
+        if (d.instituteInfo) setInstituteInfo(d.instituteInfo);
+        hasLoadedOnceRef.current = true;
+        setLoading(false);
+        if (cached.isFresh) return;
+      }
+    }
+
+    if (!hasLoadedOnceRef.current) {
+      setLoading(true);
+    }
     try {
       // Find the student profile matching current user
       const { data: studentData } = await supabase
@@ -215,7 +266,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
       }
 
       if (targetStudentId && targetStudent) {
-        setStudentInfo({
+        const nextStudentInfo = {
           id: targetStudentId,
           full_name: targetStudent.full_name,
           admission_no: targetStudent.admission_no,
@@ -225,7 +276,8 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
           photo_url: targetStudent.photo_url || null,
           is_profile_locked: Boolean(targetStudent.is_profile_locked),
           phone: targetStudent.phone,
-        });
+        };
+        setStudentInfo(nextStudentInfo);
 
         // Parallel fetch for attendance, fees, exams, materials, timetable, sessions, announcements, gamification, certificates, documents, doubts, homework
         const [
@@ -288,10 +340,29 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
           subMap[s.homework_id] = s;
         });
         setSubmissions(subMap);
+
+        setQueryCache(cacheKey, {
+          studentInfo: nextStudentInfo,
+          attendanceStats: statsRes,
+          recentLogs: logsRes,
+          feeRecords: feesRes,
+          examResults: examsRes,
+          materials: matRes.data,
+          timetable: timeRes.data,
+          classSessions: sessionsRes.data || [],
+          announcements: annRes.data || [],
+          gamification: gamifyRes,
+          certificates: certRes,
+          studentDocs: docsRes?.data || [],
+          doubts: doubtsRes.data || [],
+          homeworkList: hwRes.data || [],
+          submissions: subMap,
+        });
       }
     } catch (err) {
       console.error("Error loading student portal data:", err);
     } finally {
+      hasLoadedOnceRef.current = true;
       setLoading(false);
     }
   };
@@ -516,22 +587,27 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto [overflow-x:clip]">
-      {/* Dynamic Greeting + Live Status Chips */}
+      {/* Dynamic Greeting + Live Status Chips + Role Badge */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
         <div>
-          <h1 className="text-base sm:text-lg font-extrabold text-slate-900 font-['Manrope']">
-            {timeGreeting}, {displayName.split(" ")[0]}
-          </h1>
-          <p className="text-[11px] text-slate-500">
-            {currentDayName} • {todayClasses.length} {todayClasses.length === 1 ? "class" : "classes"} today
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+              {timeGreeting}, {displayName.split(" ")[0]}
+            </h1>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-50 text-indigo-800 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
+              {roleSpec.shortBadge}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            {currentDayName} • {todayClasses.length} {todayClasses.length === 1 ? "class" : "classes"} today • Adm #{studentInfo.admission_no}
           </p>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
-          {pendingHomeworkCount > 0 && (
+          {studentPrefs.homeworkReminderBanner && pendingHomeworkCount > 0 && (
             <button
               type="button"
               onClick={() => openTab("homework")}
-              className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold hover:bg-amber-100 transition"
+              className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 text-[11px] font-bold hover:bg-amber-100 transition cursor-pointer"
             >
               {pendingHomeworkCount} Homework Due
             </button>
@@ -539,8 +615,8 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
           <span
             className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
               totalFeeDue > 0
-                ? "bg-rose-50 border-rose-200 text-rose-700"
-                : "bg-emerald-50 border-emerald-200 text-emerald-700"
+                ? "bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/60 dark:border-rose-800 dark:text-rose-300"
+                : "bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-300"
             }`}
           >
             {totalFeeDue > 0 ? `Due ₹${totalFeeDue.toLocaleString("en-IN")}` : "Fees Cleared"}
@@ -548,42 +624,228 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
         </div>
       </div>
 
-      {/* Top Profile / Ward Pill Switcher (ready for multi-ward parent switching) */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-        <button
-          type="button"
-          onClick={() => openTab("overview")}
-          className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white border-2 border-emerald-500 shadow-sm shrink-0"
-        >
-          <span className="w-6 h-6 rounded-full overflow-hidden bg-slate-100 flex items-center justify-center text-[10px] font-extrabold text-[#16466f]">
-            {studentInfo.photo_url ? (
-              <img src={studentInfo.photo_url} alt={displayName} className="w-full h-full object-cover" />
-            ) : (
-              displayName
-                .split(" ")
-                .map((p) => p[0])
-                .slice(0, 2)
-                .join("")
-                .toUpperCase()
-            )}
-          </span>
-          <span className="text-[11px] font-extrabold text-slate-800 uppercase tracking-tight">
-            {displayName}
-          </span>
-        </button>
+      {/* Top Profile / Ward Pill Switcher + Quick Student Actions */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          <button
+            type="button"
+            onClick={() => openTab("overview")}
+            className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white dark:bg-slate-900 border-2 border-emerald-500 shadow-sm shrink-0 cursor-pointer"
+          >
+            <span className="w-6 h-6 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-[10px] font-extrabold text-[#16466f] dark:text-blue-300">
+              {studentInfo.photo_url && sanitizeSafeUrl(studentInfo.photo_url) !== "#" ? (
+                <img
+                  src={sanitizeSafeUrl(studentInfo.photo_url)}
+                  alt={displayName}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                displayName
+                  .split(" ")
+                  .map((p) => p[0])
+                  .slice(0, 2)
+                  .join("")
+                  .toUpperCase()
+              )}
+            </span>
+            <span className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-tight">
+              {displayName}
+            </span>
+          </button>
 
-        {gamification.streak && gamification.streak.current_attendance_streak > 0 && (
-          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold shrink-0">
-            <Flame size={13} className="text-amber-500" />
-            {gamification.streak.current_attendance_streak}d Streak
-          </span>
-        )}
+          {gamification.streak && gamification.streak.current_attendance_streak > 0 && (
+            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
+              <Flame size={13} className="text-amber-500" />
+              {gamification.streak.current_attendance_streak}d Streak
+            </span>
+          )}
 
-        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-bold shrink-0">
-          <Sparkles size={13} />
-          {gamification.totalPoints} Pts
-        </span>
+          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 dark:bg-indigo-950/60 dark:border-indigo-800 dark:text-indigo-300 text-[11px] font-bold shrink-0">
+            <Sparkles size={13} />
+            {gamification.totalPoints} Pts
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {!studentInfo.is_profile_locked && (
+            <button
+              type="button"
+              onClick={() => setIsPhotoModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:border-blue-300 transition cursor-pointer"
+            >
+              <Camera size={13} className="text-blue-600 dark:text-blue-400" />
+              <span>ID Photo</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsPayModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition cursor-pointer"
+          >
+            <IndianRupee size={13} />
+            <span>Pay Fee</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openTab("doubts")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:border-blue-300 transition cursor-pointer"
+          >
+            <HelpCircle size={13} className="text-teal-600 dark:text-teal-400" />
+            <span>Ask Doubt</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsStudentSettingsOpen((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+              isStudentSettingsOpen
+                ? "bg-[#102f50] text-white border-[#102f50] dark:bg-blue-600 dark:border-blue-500"
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-300"
+            }`}
+          >
+            <Sliders size={13} />
+            <span>Portal Settings</span>
+          </button>
+        </div>
       </div>
+
+      {/* Collapsible Student & Parent Portal Settings Desk */}
+      {isStudentSettingsOpen && (
+        <form
+          onSubmit={handleSaveStudentPrefs}
+          className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-4 animate-in fade-in duration-150"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#16466f] dark:text-blue-400">
+                {roleSpec.displayTitle} • Personal &amp; Parent Preferences
+              </div>
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+                Student &amp; Parent Portal Settings Desk
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Configure alert banners, parent notification preferences, default portal tab, and ID card photo.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {!studentInfo.is_profile_locked && (
+                <button
+                  type="button"
+                  onClick={() => setIsPhotoModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 transition cursor-pointer"
+                >
+                  <Camera size={13} />
+                  <span>Update ID Card Photo</span>
+                </button>
+              )}
+              <Link
+                to="/settings"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 transition"
+              >
+                <KeyRound size={13} />
+                <span>Change Password</span>
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Default Portal Start View
+              </label>
+              <select
+                value={studentPrefs.defaultPortalLandingTab}
+                onChange={(e) =>
+                  setStudentPrefs({
+                    ...studentPrefs,
+                    defaultPortalLandingTab: e.target.value as StudentPortalSettings["defaultPortalLandingTab"],
+                  })
+                }
+                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-slate-100"
+              >
+                <option value="overview">Portal Overview Hub</option>
+                <option value="homework">Homework &amp; Assignments</option>
+                <option value="attendance">Attendance Calendar</option>
+                <option value="exams">Exams &amp; Report Cards</option>
+                <option value="fees">Fee Dues &amp; Receipts</option>
+              </select>
+            </div>
+
+            <label className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800 flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={studentPrefs.parentWhatsAppAlerts}
+                onChange={(e) =>
+                  setStudentPrefs({ ...studentPrefs, parentWhatsAppAlerts: e.target.checked })
+                }
+                className="mt-0.5 rounded border-slate-300 text-[#16466f]"
+              />
+              <div>
+                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                  Parent Check-In Alerts
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Receive daily attendance &amp; fee confirmation alerts on registered parent phone
+                </div>
+              </div>
+            </label>
+
+            <label className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800 flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={studentPrefs.homeworkReminderBanner}
+                onChange={(e) =>
+                  setStudentPrefs({ ...studentPrefs, homeworkReminderBanner: e.target.checked })
+                }
+                className="mt-0.5 rounded border-slate-300 text-[#16466f]"
+              />
+              <div>
+                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                  Homework Due Banner
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Highlight pending homework badge at the top of the student portal
+                </div>
+              </div>
+            </label>
+
+            <label className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800 flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={studentPrefs.examScorecardAlerts}
+                onChange={(e) =>
+                  setStudentPrefs({ ...studentPrefs, examScorecardAlerts: e.target.checked })
+                }
+                className="mt-0.5 rounded border-slate-300 text-[#16466f]"
+              />
+              <div>
+                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                  Weekly Test Score Alerts
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Show instant scorecard &amp; batch rank alert when new marks are published
+                </div>
+              </div>
+            </label>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setIsStudentSettingsOpen(false)}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              Close
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-1.5 rounded-lg bg-[#102f50] hover:bg-[#16466f] text-white text-xs font-extrabold shadow-sm transition cursor-pointer"
+            >
+              Save Portal Preferences
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Back Bar when drilled into a module */}
       {activeTab !== "overview" && (
@@ -1410,13 +1672,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
                     {new Date(m.created_at).toLocaleDateString()}
                   </span>
                   <a
-                    href={
-                      m.file_url && /^https?:\/\//i.test(m.file_url.trim())
-                        ? m.file_url.trim()
-                        : m.file_url?.trim().startsWith("/")
-                        ? m.file_url.trim()
-                        : "#"
-                    }
+                    href={sanitizeSafeUrl(m.file_url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#16466f] hover:underline"

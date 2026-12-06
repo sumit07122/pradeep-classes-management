@@ -53,7 +53,6 @@ export const Expenses: React.FC = () => {
   const canManage =
     role === "owner" ||
     role === "admin" ||
-    role === "super_admin" ||
     role === "accountant";
 
   const [activeTab, setActiveTab] = useState<"expenses" | "incomes">("expenses");

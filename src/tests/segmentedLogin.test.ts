@@ -4,7 +4,6 @@ describe("Segmented Login Role Redirection", () => {
   const getDestinationForRole = (role: string) => {
     if (role === "student") return "/portal";
     if (role === "accountant" || role === "finance_officer") return "/finance";
-    if (role === "super_admin") return "/platform";
     return "/dashboard";
   };
 
@@ -14,7 +13,6 @@ describe("Segmented Login Role Redirection", () => {
     expect(getDestinationForRole("finance_officer")).toBe("/finance");
     expect(getDestinationForRole("owner")).toBe("/dashboard");
     expect(getDestinationForRole("teacher")).toBe("/dashboard");
-    expect(getDestinationForRole("super_admin")).toBe("/platform");
   });
 
   it("formats role-specific login placeholders and icons", () => {

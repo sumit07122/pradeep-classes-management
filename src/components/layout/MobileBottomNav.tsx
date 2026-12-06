@@ -11,8 +11,6 @@ import {
   IndianRupee,
   Receipt,
   CalendarDays,
-  Settings,
-  ShieldCheck,
   Menu,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -47,13 +45,6 @@ export function getMobileNavItemsForRole(role: UserRole): MobileNavItem[] {
         { id: "fees", label: "Fees", path: "/fees", icon: IndianRupee },
         { id: "expenses", label: "Expenses", path: "/finance/expenses", icon: Receipt },
         { id: "reports", label: "Reports", path: "/reports", icon: FileSpreadsheet },
-      ];
-    case "super_admin":
-      return [
-        { id: "platform", label: "Platform", path: "/platform", icon: ShieldCheck },
-        { id: "overview", label: "Home", path: "/dashboard", icon: Home },
-        { id: "students", label: "Students", path: "/students", icon: Users },
-        { id: "settings", label: "Settings", path: "/settings", icon: Settings },
       ];
     case "owner":
     case "admin":

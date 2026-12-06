@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import {
   MessageSquare,
   Save,
@@ -10,6 +11,8 @@ import {
   Database,
   Activity,
   Building2,
+  Sliders,
+  ChevronRight,
 } from "lucide-react";
 import { Button, Input, Badge, LoadingSpinner, AlertNotice } from "../components/common";
 import { settingsService } from "../services/settingsService";
@@ -19,6 +22,21 @@ import type { WhatsAppSettings } from "../types/settings";
 import { UserManagementTab } from "../components/users/UserManagementTab";
 import { BackupAndRecoveryTab } from "../components/settings/BackupAndRecoveryTab";
 import { OwnerActivityLogTab } from "../components/settings/OwnerActivityLogTab";
+import {
+  getRoleSpecification,
+  getAdminSettings,
+  saveAdminSettings,
+  getFinanceSettings,
+  saveFinanceSettings,
+  getTeacherSettings,
+  saveTeacherSettings,
+  getStudentSettings,
+  saveStudentSettings,
+  type AdminGovernanceSettings,
+  type FinanceDeskSettings,
+  type TeacherWorkspaceSettings,
+  type StudentPortalSettings,
+} from "../utils/roleCapabilities";
 
 const HARDCODED_INSTITUTE = {
   name: "Pradeep Classes",
@@ -39,12 +57,11 @@ export const Settings: React.FC<SettingsProps> = ({
   initialLoading = true,
   initialTab = "my-profile",
 }) => {
-  const { role, user, isOwner, isAdmin, isSuperAdmin } = useAuth();
+  const { role, user, isOwner, isAdmin } = useAuth();
   const isManagement = Boolean(
     isOwner ||
     isAdmin ||
-    isSuperAdmin ||
-    ["super_admin", "owner", "admin"].includes(role || "")
+    ["owner", "admin"].includes(role || "")
   );
 
   const [activeTab, setActiveTab] = useState<
@@ -58,6 +75,12 @@ export const Settings: React.FC<SettingsProps> = ({
   const [whatsappSettings, setWhatsappSettings] = useState<WhatsAppSettings | null>(null);
   const [linkedDetails, setLinkedDetails] = useState<any | null>(null);
 
+  const roleSpec = getRoleSpecification(role);
+  const [adminPrefs, setAdminPrefs] = useState<AdminGovernanceSettings>(() => getAdminSettings());
+  const [financePrefs, setFinancePrefs] = useState<FinanceDeskSettings>(() => getFinanceSettings());
+  const [teacherPrefs, setTeacherPrefs] = useState<TeacherWorkspaceSettings>(() => getTeacherSettings());
+  const [studentPrefs, setStudentPrefs] = useState<StudentPortalSettings>(() => getStudentSettings());
+
   // Security / Password State
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -67,6 +90,21 @@ export const Settings: React.FC<SettingsProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+
+  const handleSaveRolePreferences = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isManagement) {
+      saveAdminSettings(adminPrefs);
+      saveFinanceSettings(financePrefs);
+    } else if (role === "accountant") {
+      saveFinanceSettings(financePrefs);
+    } else if (role === "teacher") {
+      saveTeacherSettings(teacherPrefs);
+    } else if (role === "student") {
+      saveStudentSettings(studentPrefs);
+    }
+    setSuccessNotice(`${roleSpec.displayTitle} workspace settings saved.`);
+  };
 
   useEffect(() => {
     loadSettings();
@@ -243,7 +281,7 @@ export const Settings: React.FC<SettingsProps> = ({
               <Activity size={16} />
               Activity &amp; Audit Log
             </button>
-            {role === "super_admin" && (
+            {role === "owner" && (
               <button
                 onClick={() => setActiveTab("backup")}
                 className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
@@ -291,9 +329,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 </div>
                 <Badge
                   variant={
-                    role === "super_admin"
-                      ? "violet"
-                      : role === "owner"
+                    role === "owner"
                       ? "amber"
                       : role === "admin"
                       ? "info"
@@ -413,6 +449,295 @@ export const Settings: React.FC<SettingsProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Specified Role Actions & Workspace Settings Desk */}
+          <form
+            onSubmit={handleSaveRolePreferences}
+            className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <Sliders size={18} className="text-[#16466f] dark:text-blue-400 shrink-0" />
+                <div>
+                  <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">
+                    {roleSpec.displayTitle} — Defined Actions &amp; Role Settings
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {roleSpec.scopeSummary}
+                  </p>
+                </div>
+              </div>
+              <Link
+                to={roleSpec.primaryDashboardPath}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-[#16466f] dark:text-blue-300 hover:bg-slate-200 transition"
+              >
+                <span>Open Role Dashboard</span>
+                <ChevronRight size={14} />
+              </Link>
+            </div>
+
+            {/* Quick Links to Role's Specified Actions */}
+            <div>
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+                Specified Dashboard Actions for {roleSpec.shortBadge}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {roleSpec.dashboardActions.map((act) => (
+                  <Link
+                    key={act.id}
+                    to={act.targetPath || roleSpec.primaryDashboardPath}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 hover:border-blue-300 text-xs font-bold text-slate-800 dark:text-slate-100 transition"
+                  >
+                    <span>{act.label}</span>
+                    <span className="text-[10px] text-slate-400 hidden sm:inline">• {act.description}</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            {/* Role-Specific Editable Settings Grid */}
+            {isManagement && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Defaulter Attendance Threshold (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={40}
+                    max={95}
+                    value={adminPrefs.attendanceThresholdPct}
+                    onChange={(e) =>
+                      setAdminPrefs({
+                        ...adminPrefs,
+                        attendanceThresholdPct: Math.max(40, Math.min(95, Number(e.target.value) || 75)),
+                      })
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Admission Number Prefix
+                  </label>
+                  <input
+                    type="text"
+                    value={adminPrefs.admissionPrefix}
+                    onChange={(e) =>
+                      setAdminPrefs({ ...adminPrefs, admissionPrefix: e.target.value.toUpperCase() })
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold font-mono text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Fee Receipt Series Prefix
+                  </label>
+                  <input
+                    type="text"
+                    value={financePrefs.receiptPrefix}
+                    onChange={(e) =>
+                      setFinancePrefs({ ...financePrefs, receiptPrefix: e.target.value.toUpperCase() })
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold font-mono text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Official Campus UPI ID
+                  </label>
+                  <input
+                    type="text"
+                    value={financePrefs.instituteUpiId}
+                    onChange={(e) => setFinancePrefs({ ...financePrefs, instituteUpiId: e.target.value })}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold font-mono text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+            )}
+
+            {role === "accountant" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Receipt Prefix
+                  </label>
+                  <input
+                    type="text"
+                    value={financePrefs.receiptPrefix}
+                    onChange={(e) =>
+                      setFinancePrefs({ ...financePrefs, receiptPrefix: e.target.value.toUpperCase() })
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold font-mono text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Default Payment Mode
+                  </label>
+                  <select
+                    value={financePrefs.defaultPaymentMode}
+                    onChange={(e) =>
+                      setFinancePrefs({
+                        ...financePrefs,
+                        defaultPaymentMode: e.target.value as FinanceDeskSettings["defaultPaymentMode"],
+                      })
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="cash">Cash Counter</option>
+                    <option value="upi">UPI QR / VPA</option>
+                    <option value="bank_transfer">NEFT / IMPS Bank</option>
+                  </select>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Counter Opening Cash Float (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={financePrefs.cashDrawerOpeningBalance}
+                    onChange={(e) =>
+                      setFinancePrefs({
+                        ...financePrefs,
+                        cashDrawerOpeningBalance: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Official Campus UPI ID
+                  </label>
+                  <input
+                    type="text"
+                    value={financePrefs.instituteUpiId}
+                    onChange={(e) => setFinancePrefs({ ...financePrefs, instituteUpiId: e.target.value })}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold font-mono text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+            )}
+
+            {role === "teacher" && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Default Roll-Call Status
+                  </label>
+                  <select
+                    value={teacherPrefs.defaultRollCallStatus}
+                    onChange={(e) =>
+                      setTeacherPrefs({
+                        ...teacherPrefs,
+                        defaultRollCallStatus: e.target.value as "present" | "absent",
+                      })
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="present">Mark All Present by Default</option>
+                    <option value="absent">Mark All Absent by Default</option>
+                  </select>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Homework Due Window (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={teacherPrefs.defaultHomeworkDueDays}
+                    onChange={(e) =>
+                      setTeacherPrefs({
+                        ...teacherPrefs,
+                        defaultHomeworkDueDays: Math.max(1, Number(e.target.value) || 2),
+                      })
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Default Test Max Marks
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={720}
+                    value={teacherPrefs.defaultExamMaxMarks}
+                    onChange={(e) =>
+                      setTeacherPrefs({
+                        ...teacherPrefs,
+                        defaultExamMaxMarks: Math.max(10, Number(e.target.value) || 100),
+                      })
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+            )}
+
+            {role === "student" && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                <div className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Default Portal Start View
+                  </label>
+                  <select
+                    value={studentPrefs.defaultPortalLandingTab}
+                    onChange={(e) =>
+                      setStudentPrefs({
+                        ...studentPrefs,
+                        defaultPortalLandingTab: e.target.value as StudentPortalSettings["defaultPortalLandingTab"],
+                      })
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="overview">Portal Overview Hub</option>
+                    <option value="homework">Homework &amp; Assignments</option>
+                    <option value="attendance">Attendance Calendar</option>
+                    <option value="exams">Exams &amp; Report Cards</option>
+                    <option value="fees">Fee Dues &amp; Receipts</option>
+                  </select>
+                </div>
+                <label className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800 flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={studentPrefs.parentWhatsAppAlerts}
+                    onChange={(e) =>
+                      setStudentPrefs({ ...studentPrefs, parentWhatsAppAlerts: e.target.checked })
+                    }
+                    className="rounded border-slate-300 text-[#16466f]"
+                  />
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    Parent Check-In &amp; Fee Alerts
+                  </span>
+                </label>
+                <label className="bg-slate-50 dark:bg-slate-900/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-800 flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={studentPrefs.homeworkReminderBanner}
+                    onChange={(e) =>
+                      setStudentPrefs({ ...studentPrefs, homeworkReminderBanner: e.target.checked })
+                    }
+                    className="rounded border-slate-300 text-[#16466f]"
+                  />
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    Show Pending Homework Banner
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <div className="flex justify-end pt-1">
+              <Button type="submit" variant="primary" icon={<Save size={15} />}>
+                Save {roleSpec.shortBadge} Preferences
+              </Button>
+            </div>
+          </form>
 
           {/* Security & Password Reset */}
           <form
@@ -584,8 +909,8 @@ export const Settings: React.FC<SettingsProps> = ({
         <OwnerActivityLogTab />
       )}
 
-      {/* TAB 6: Backup, Crisis Recovery & Clean Handover (Super Admin Platform Only) */}
-      {role === "super_admin" && isManagement && activeTab === "backup" && (
+      {/* TAB 6: Backup, Crisis Recovery & Clean Handover (Owner Only) */}
+      {role === "owner" && isManagement && activeTab === "backup" && (
         <BackupAndRecoveryTab />
       )}
     </div>

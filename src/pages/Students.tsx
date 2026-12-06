@@ -332,13 +332,13 @@ export const Students: React.FC = () => {
           <h3>${esc(batch)} (${list.length} Students)</h3>
           <table>
             <thead>
-              <tr><th>#</th><th>Admission ID</th><th>Student Name</th><th>Class</th><th>Default Password</th><th>Mobile</th></tr>
+              <tr><th>#</th><th>Admission ID</th><th>Student Name</th><th>Class</th><th>Portal Status</th><th>Mobile</th></tr>
             </thead>
             <tbody>
               ${list
                 .map(
                   (s, i) =>
-                    `<tr><td>${i + 1}</td><td class="mono">${esc(s.admission_no)}</td><td><b>${esc(s.full_name)}</b></td><td>${esc(s.class_name || "—")}</td><td class="mono">PRADEEPCLASSES</td><td class="mono">${esc(s.phone || s.parent_phone || "—")}</td></tr>`
+                    `<tr><td>${i + 1}</td><td class="mono">${esc(s.admission_no)}</td><td><b>${esc(s.full_name)}</b></td><td>${esc(s.class_name || "—")}</td><td class="mono">${s.profile_id ? "Provisioned" : "Pending Setup"}</td><td class="mono">${esc(s.phone || s.parent_phone || "—")}</td></tr>`
                 )
                 .join("")}
             </tbody>

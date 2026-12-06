@@ -19,8 +19,8 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
   };
 
   return (
-    <div className={`flex flex-col items-center justify-center p-8 text-slate-500 gap-3 ${className}`}>
-      <Loader2 className={`${sizeClasses[size]} animate-spin text-[#16466f]`} />
+    <div className={`flex flex-col items-center justify-center p-8 text-slate-500 dark:text-slate-400 gap-3 ${className}`}>
+      <Loader2 className={`${sizeClasses[size]} animate-spin text-[#16466f] dark:text-blue-400`} />
       {label && <span className="text-xs font-semibold">{label}</span>}
     </div>
   );

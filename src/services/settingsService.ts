@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import type { InstituteSettings, WhatsAppSettings } from "../types/settings";
+import { sanitizePhone, sanitizeSafeUrl, sanitizeText } from "../utils/sanitize";
 
 const DEFAULT_INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
 
@@ -76,18 +77,22 @@ export const settingsService = {
       const payload: Record<string, any> = {
         updated_at: new Date().toISOString(),
       };
-      if (updates.institute_name !== undefined) payload.institute_name = updates.institute_name;
-      if (updates.tagline !== undefined) payload.tagline = updates.tagline;
-      if (updates.phone !== undefined) payload.phone = updates.phone;
-      if (updates.email !== undefined) payload.email = updates.email;
-      if (updates.address !== undefined) payload.address = updates.address;
-      if (updates.city !== undefined) payload.city = updates.city;
-      if (updates.state !== undefined) payload.state = updates.state;
-      if (updates.pincode !== undefined) payload.pincode = updates.pincode;
-      if (updates.website !== undefined) payload.website = updates.website;
+      if (updates.institute_name !== undefined) payload.institute_name = sanitizeText(updates.institute_name, 140);
+      if (updates.tagline !== undefined) payload.tagline = sanitizeText(updates.tagline, 250);
+      if (updates.phone !== undefined) payload.phone = sanitizePhone(updates.phone);
+      if (updates.email !== undefined) payload.email = sanitizeText(updates.email, 140);
+      if (updates.address !== undefined) payload.address = sanitizeText(updates.address, 300);
+      if (updates.city !== undefined) payload.city = sanitizeText(updates.city, 80);
+      if (updates.state !== undefined) payload.state = sanitizeText(updates.state, 80);
+      if (updates.pincode !== undefined) payload.pincode = sanitizeText(updates.pincode, 20);
+      if (updates.website !== undefined) {
+        const safeWeb = sanitizeSafeUrl(updates.website);
+        payload.website = safeWeb === "#" ? "" : safeWeb;
+      }
       if (updates.academic_year !== undefined) {
-        payload.academic_year = updates.academic_year;
-        payload.current_academic_year = updates.academic_year;
+        const cleanYear = sanitizeText(updates.academic_year, 30);
+        payload.academic_year = cleanYear;
+        payload.current_academic_year = cleanYear;
       }
       if (updates.default_pass_percentage !== undefined) {
         payload.default_pass_percentage = updates.default_pass_percentage;
@@ -96,14 +101,14 @@ export const settingsService = {
       if (updates.fee_late_fine_daily !== undefined) {
         payload.fee_late_fine_daily = updates.fee_late_fine_daily;
       }
-      if (updates.currency_symbol !== undefined) payload.currency_symbol = updates.currency_symbol;
-      if (updates.receipt_prefix !== undefined) payload.receipt_prefix = updates.receipt_prefix;
-      if (updates.invoice_prefix !== undefined) payload.invoice_prefix = updates.invoice_prefix;
-      if (updates.terms_and_conditions !== undefined) payload.terms_and_conditions = updates.terms_and_conditions;
-      if (updates.sunday_holiday !== undefined) payload.sunday_holiday = updates.sunday_holiday;
+      if (updates.currency_symbol !== undefined) payload.currency_symbol = sanitizeText(updates.currency_symbol, 8);
+      if (updates.receipt_prefix !== undefined) payload.receipt_prefix = sanitizeText(updates.receipt_prefix, 20);
+      if (updates.invoice_prefix !== undefined) payload.invoice_prefix = sanitizeText(updates.invoice_prefix, 20);
+      if (updates.terms_and_conditions !== undefined) {
+        payload.terms_and_conditions = sanitizeText(updates.terms_and_conditions, 2000);
+      }
+      if (updates.sunday_holiday !== undefined) payload.sunday_holiday = Boolean(updates.sunday_holiday);
       if (updates.timetable_slots !== undefined) payload.timetable_slots = updates.timetable_slots;
-      if (updates.invoice_prefix !== undefined) payload.invoice_prefix = updates.invoice_prefix;
-      if (updates.terms_and_conditions !== undefined) payload.terms_and_conditions = updates.terms_and_conditions;
 
       const { data, error } = await supabase
         .from("institute_settings")

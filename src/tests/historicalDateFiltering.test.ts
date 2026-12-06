@@ -90,7 +90,6 @@ function shouldShowCredentialsAssistance(params: {
   isManagement: boolean;
   isOwner: boolean;
   isAdmin: boolean;
-  isSuperAdmin: boolean;
   email?: string;
   hasChangedPassword: boolean;
 }): boolean {
@@ -99,7 +98,6 @@ function shouldShowCredentialsAssistance(params: {
     params.isManagement ||
     params.isOwner ||
     params.isAdmin ||
-    params.isSuperAdmin ||
     Boolean(params.email?.toLowerCase().includes("admin@"));
 
   return isStudentOrTeacher && !isExcludedRole && !params.hasChangedPassword;
@@ -164,7 +162,6 @@ describe("Settings Page Credentials Notice Guard", () => {
       isManagement: true,
       isOwner: true,
       isAdmin: false,
-      isSuperAdmin: false,
       email: "admin@pradeepclasses.in",
       hasChangedPassword: false,
     });
@@ -177,7 +174,6 @@ describe("Settings Page Credentials Notice Guard", () => {
       isManagement: true,
       isOwner: false,
       isAdmin: true,
-      isSuperAdmin: false,
       email: "admin@pradeepclasses.in",
       hasChangedPassword: false,
     });
@@ -190,7 +186,6 @@ describe("Settings Page Credentials Notice Guard", () => {
       isManagement: false,
       isOwner: false,
       isAdmin: false,
-      isSuperAdmin: false,
       email: "pc001@student.pradeepclasses.in",
       hasChangedPassword: false,
     });
@@ -203,7 +198,6 @@ describe("Settings Page Credentials Notice Guard", () => {
       isManagement: false,
       isOwner: false,
       isAdmin: false,
-      isSuperAdmin: false,
       email: "pc001@student.pradeepclasses.in",
       hasChangedPassword: true,
     });
@@ -216,7 +210,6 @@ describe("Settings Page Credentials Notice Guard", () => {
       isManagement: false,
       isOwner: false,
       isAdmin: false,
-      isSuperAdmin: false,
       email: "avinash.sir@faculty.pradeepclasses.in",
       hasChangedPassword: false,
     });
@@ -229,7 +222,6 @@ describe("Settings Page Credentials Notice Guard", () => {
       isManagement: false,
       isOwner: false,
       isAdmin: false,
-      isSuperAdmin: false,
       email: "avinash.sir@faculty.pradeepclasses.in",
       hasChangedPassword: true,
     });

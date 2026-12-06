@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { getQueryCache, setQueryCache, invalidateQueryCache } from "../utils/queryCache";
 import type { Batch, Student } from "../types";
 
 let mockClient: any = null;
@@ -15,6 +16,13 @@ export const batchesService = {
   async getBatches(): Promise<{ data: Batch[]; error?: string; isDemo: boolean }> {
     if (!isSupabaseConfigured || !supabase) {
       return { data: [], error: "Database service is not configured.", isDemo: false };
+    }
+
+    if (!mockClient) {
+      const cached = getQueryCache<Batch[]>("batches:all");
+      if (cached && cached.isFresh) {
+        return { data: cached.data, isDemo: false };
+      }
     }
 
     try {
@@ -82,6 +90,9 @@ export const batchesService = {
         };
       });
 
+      if (!mockClient) {
+        setQueryCache("batches:all", mapped, 45_000);
+      }
       return { data: mapped, isDemo: false };
     } catch (err: any) {
       return { data: [], error: err?.message || "Failed to fetch batches", isDemo: false };
@@ -117,6 +128,7 @@ export const batchesService = {
         return { data: null, error: error.message };
       }
 
+      invalidateQueryCache("batches:");
       return {
         data: {
           id: data.id,
@@ -174,6 +186,7 @@ export const batchesService = {
         return { data: null, error: error.message };
       }
 
+      invalidateQueryCache("batches:");
       return {
         data: {
           id: data.id,
@@ -212,6 +225,7 @@ export const batchesService = {
         return { success: false, error: error.message };
       }
 
+      invalidateQueryCache("batches:");
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || "Failed to archive batch" };

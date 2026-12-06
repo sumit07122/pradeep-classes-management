@@ -93,7 +93,7 @@ export const Timetable: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSyncingWeek, setIsSyncingWeek] = useState(false);
 
-  const canEdit = role === "super_admin" || role === "owner" || role === "admin";
+  const canEdit = role === "owner" || role === "admin";
 
   useEffect(() => {
     loadData();

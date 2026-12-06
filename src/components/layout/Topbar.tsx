@@ -89,8 +89,6 @@ const TopbarContent: React.FC<TopbarContentProps> = ({
       ? "/portal"
       : userRole === "accountant"
       ? "/finance"
-      : userRole === "super_admin"
-      ? "/platform"
       : "/dashboard";
 
   const isMenuOpen = pathname === "/menu";
@@ -125,8 +123,6 @@ const TopbarContent: React.FC<TopbarContentProps> = ({
   }).format(new Date());
 
   const roleBadgeStyles: Record<UserRole, string> = {
-    super_admin:
-      "bg-purple-100 text-purple-900 border-purple-300 dark:bg-purple-950/60 dark:text-purple-200 dark:border-purple-800 font-extrabold",
     owner:
       "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800",
     admin:

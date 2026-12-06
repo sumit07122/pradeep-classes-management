@@ -65,6 +65,7 @@ BEGIN
   LEFT JOIN public.students s ON s.profile_id = p.id
   LEFT JOIN public.teachers t ON t.profile_id = p.id
   WHERE p.institute_id = v_inst_id
+    AND p.role != 'super_admin'
   ORDER BY p.created_at DESC;
 END;
 $$;

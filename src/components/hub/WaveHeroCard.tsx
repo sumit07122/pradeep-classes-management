@@ -1,4 +1,5 @@
 import React from "react";
+import { sanitizeSafeUrl } from "../../utils/sanitize";
 
 export interface HeroMetaLine {
   label: string;
@@ -73,8 +74,8 @@ export const WaveHeroCard: React.FC<WaveHeroCardProps> = ({
                 title="Update photo"
                 className="w-14 h-14 sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center shadow-sm hover:ring-2 hover:ring-[#16466f] dark:hover:ring-blue-400 active:scale-95 transition"
               >
-                {avatarUrl ? (
-                  <img src={avatarUrl} alt={title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                {avatarUrl && sanitizeSafeUrl(avatarUrl) !== "#" ? (
+                  <img src={sanitizeSafeUrl(avatarUrl)} alt={title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                 ) : (
                   <span className="text-base sm:text-xl font-extrabold text-[#16466f] dark:text-blue-300">
                     {avatarFallback}
@@ -83,8 +84,8 @@ export const WaveHeroCard: React.FC<WaveHeroCardProps> = ({
               </button>
             ) : (
               <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center shadow-sm">
-                {avatarUrl ? (
-                  <img src={avatarUrl} alt={title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                {avatarUrl && sanitizeSafeUrl(avatarUrl) !== "#" ? (
+                  <img src={sanitizeSafeUrl(avatarUrl)} alt={title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                 ) : (
                   <span className="text-base sm:text-xl font-extrabold text-[#16466f] dark:text-blue-300">
                     {avatarFallback}

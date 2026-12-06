@@ -13,6 +13,9 @@ export interface AuthResponse {
   notProvisioned?: boolean;
 }
 
+const profileCache = new Map<string, { result: ProfileResult; expiresAt: number }>();
+const inFlightProfileRequests = new Map<string, Promise<ProfileResult>>();
+
 export const authService = {
   async getSession() {
     if (!isSupabaseConfigured || !supabase) {
@@ -27,51 +30,69 @@ export const authService = {
     if (!isSupabaseConfigured || !supabase) {
       return { profile: null, notProvisioned: true };
     }
-    try {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, full_name, role, phone, created_at")
-        .eq("id", userId)
-        .single();
+    const cached = profileCache.get(userId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.result;
+    }
+    const existingInFlight = inFlightProfileRequests.get(userId);
+    if (existingInFlight) {
+      return existingInFlight;
+    }
 
-      if (error) {
-        // PGRST116 indicates row not found in PostgREST
-        if (error.code === "PGRST116" || error.message?.includes("zero rows")) {
+    const requestPromise = (async (): Promise<ProfileResult> => {
+      try {
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("id, full_name, role, phone, created_at")
+          .eq("id", userId)
+          .single();
+
+        if (error) {
+          // PGRST116 indicates row not found in PostgREST
+          if (error.code === "PGRST116" || error.message?.includes("zero rows")) {
+            return { profile: null, notProvisioned: true };
+          }
+          return { profile: null, error: error.message };
+        }
+
+        if (!data) {
           return { profile: null, notProvisioned: true };
         }
-        return { profile: null, error: error.message };
-      }
 
-      if (!data) {
-        return { profile: null, notProvisioned: true };
-      }
+        // If teacher role, resolve teacher_db_id from teachers table
+        let teacher_db_id: string | undefined = undefined;
+        if (data.role === "teacher") {
+          try {
+            const { data: tRow } = await supabase
+              .from("teachers")
+              .select("id")
+              .eq("profile_id", userId)
+              .maybeSingle();
+            if (tRow?.id) teacher_db_id = tRow.id;
+          } catch {}
+        }
 
-      // If teacher role, resolve teacher_db_id from teachers table
-      let teacher_db_id: string | undefined = undefined;
-      if (data.role === "teacher") {
-        try {
-          const { data: tRow } = await supabase
-            .from("teachers")
-            .select("id")
-            .eq("profile_id", userId)
-            .maybeSingle();
-          if (tRow?.id) teacher_db_id = tRow.id;
-        } catch {}
+        const result: ProfileResult = {
+          profile: {
+            id: data.id,
+            full_name: data.full_name,
+            role: data.role as UserRole,
+            phone: data.phone || undefined,
+            created_at: data.created_at,
+            teacher_db_id,
+          },
+        };
+        profileCache.set(userId, { result, expiresAt: Date.now() + 30_000 });
+        return result;
+      } catch (err: any) {
+        return { profile: null, error: err?.message || "Network error loading user profile." };
+      } finally {
+        inFlightProfileRequests.delete(userId);
       }
+    })();
 
-      return {
-        profile: {
-          id: data.id,
-          full_name: data.full_name,
-          role: data.role as UserRole,
-          phone: data.phone || undefined,
-          created_at: data.created_at,
-          teacher_db_id,
-        },
-      };
-    } catch (err: any) {
-      return { profile: null, error: err?.message || "Network error loading user profile." };
-    }
+    inFlightProfileRequests.set(userId, requestPromise);
+    return requestPromise;
   },
 
   async signIn(email: string, password: string): Promise<AuthResponse> {
@@ -125,6 +146,8 @@ export const authService = {
   },
 
   async signOut(): Promise<void> {
+    profileCache.clear();
+    inFlightProfileRequests.clear();
     if (isSupabaseConfigured && supabase) {
       await supabase.auth.signOut();
     }

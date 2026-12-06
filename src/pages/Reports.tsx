@@ -47,7 +47,7 @@ import type {
 export const Reports: React.FC = () => {
   const { role } = useAuth();
   const isOwnerOrAdmin =
-    role === "super_admin" || role === "owner" || role === "admin";
+    role === "owner" || role === "admin";
 
   const todayStr = new Date().toLocaleDateString("en-CA");
 

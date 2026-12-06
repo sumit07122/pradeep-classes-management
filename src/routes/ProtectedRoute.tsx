@@ -24,7 +24,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f5f7fb]">
+      <div className="min-h-screen flex items-center justify-center bg-[#f5f7fb] dark:bg-[#0b1220] text-slate-800 dark:text-slate-100">
         <LoadingSpinner label="Verifying session and security clearance..." size="lg" />
       </div>
     );

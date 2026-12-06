@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { getQueryCache, setQueryCache } from "../utils/queryCache";
 import type { UserRole } from "../types";
 
 export interface AppNotificationItem {
@@ -32,12 +33,6 @@ export function saveReadNotificationIds(role: string, ids: string[]): void {
 }
 
 export const ROLE_NOTIFICATION_GUIDE: Record<UserRole, string[]> = {
-  super_admin: [
-    "Institute & platform broadcast announcements",
-    "Failed WhatsApp Cloud API dispatches",
-    "Daily faculty Class Diary submissions",
-    "WhatsApp API setup / connection alerts",
-  ],
   owner: [
     "Institute broadcast announcements",
     "Failed WhatsApp dispatches & API status",
@@ -70,6 +65,12 @@ export const notificationService = {
   async fetchForRole(userRole: UserRole, userId?: string): Promise<AppNotificationItem[]> {
     if (!isSupabaseConfigured || !supabase) return [];
 
+    const cacheKey = `notifications:${userRole}:${userId || "anon"}`;
+    const cached = getQueryCache<AppNotificationItem[]>(cacheKey);
+    if (cached && cached.isFresh) {
+      return cached.data;
+    }
+
     const items: AppNotificationItem[] = [];
     const todayName = new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(new Date());
 
@@ -87,7 +88,7 @@ export const notificationService = {
         const visible =
           target === "all" ||
           target === userRole ||
-          (["owner", "admin", "super_admin"].includes(userRole) && target !== "student");
+          (["owner", "admin"].includes(userRole) && target !== "student");
         if (!visible) return;
         items.push({
           id: `ann-${a.id}`,
@@ -101,7 +102,7 @@ export const notificationService = {
       });
 
       // 2. Role-specific live alerts
-      if (userRole === "owner" || userRole === "admin" || userRole === "super_admin") {
+      if (userRole === "owner" || userRole === "admin") {
         const [{ count: failedQueueCount }, { count: todayDiaryCount }, { data: waSettings }] =
           await Promise.all([
             supabase
@@ -340,6 +341,7 @@ export const notificationService = {
       console.error("Error fetching notifications:", err);
     }
 
+    setQueryCache(cacheKey, items, 45_000);
     return items;
   },
 };

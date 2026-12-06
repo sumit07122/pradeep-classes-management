@@ -1,6 +1,14 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+const securityHeaders = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-XSS-Protection": "1; mode=block",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "Cross-Origin-Opener-Policy": "same-origin",
+};
+
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
   esbuild:
@@ -27,5 +35,11 @@ export default defineConfig(({ mode }) => ({
     host: "0.0.0.0",
     port: 3000,
     allowedHosts: true,
+    headers: securityHeaders,
+  },
+  preview: {
+    host: "0.0.0.0",
+    port: 3000,
+    headers: securityHeaders,
   },
 }));

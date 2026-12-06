@@ -163,8 +163,6 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
       ? "/portal"
       : role === "accountant"
       ? "/finance"
-      : role === "super_admin"
-      ? "/platform"
       : "/dashboard";
 
   const normalizedBatches = useMemo(

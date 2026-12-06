@@ -190,10 +190,6 @@ export function resolveWorkspacePath(
       : "/finance";
   }
 
-  if (role === "super_admin") {
-    return safeFrom && !safeFrom.startsWith("/portal") ? safeFrom : "/platform";
-  }
-
   if (role === "teacher") {
     return safeFrom && TEACHER_ALLOWED_PREFIXES.some((p) => safeFrom.startsWith(p))
       ? safeFrom
@@ -201,7 +197,7 @@ export function resolveWorkspacePath(
   }
 
   // owner | admin
-  if (safeFrom && !safeFrom.startsWith("/portal") && !safeFrom.startsWith("/platform") && !safeFrom.startsWith("/migration")) {
+  if (safeFrom && !safeFrom.startsWith("/portal") && !safeFrom.startsWith("/migration")) {
     return safeFrom;
   }
   return "/dashboard";

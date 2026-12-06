@@ -3,6 +3,7 @@ import { useInRouterContext, useNavigate } from "react-router-dom";
 import { Search, Users, Phone, ArrowRight, Sparkles } from "lucide-react";
 import { Modal } from "../common";
 import { supabase, isSupabaseConfigured } from "../../lib/supabase";
+import { getQueryCache, setQueryCache } from "../../utils/queryCache";
 import type { UserRole } from "../../types";
 
 export interface GlobalQuickSearchModalProps {
@@ -21,6 +22,8 @@ interface QuickStudentResult {
   batch_name?: string | null;
 }
 
+const QUICK_SEARCH_CACHE_KEY = "quickSearch:activeStudents";
+
 interface GlobalQuickSearchModalInnerProps extends GlobalQuickSearchModalProps {
   navigateTo: (path: string) => void;
 }
@@ -32,15 +35,22 @@ const GlobalQuickSearchModalInner: React.FC<GlobalQuickSearchModalInnerProps> = 
   navigateTo,
 }) => {
   const [query, setQuery] = useState("");
-  const [students, setStudents] = useState<QuickStudentResult[]>([]);
+  const [students, setStudents] = useState<QuickStudentResult[]>(
+    () => getQueryCache<QuickStudentResult[]>(QUICK_SEARCH_CACHE_KEY)?.data ?? []
+  );
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const client = supabase;
     if (!isOpen || !isSupabaseConfigured || !client) return;
+    const cached = getQueryCache<QuickStudentResult[]>(QUICK_SEARCH_CACHE_KEY);
+    if (cached) {
+      setStudents(cached.data);
+      if (cached.isFresh) return;
+    }
     let active = true;
     const load = async () => {
-      setLoading(true);
+      if (!cached) setLoading(true);
       try {
         const { data } = await client
           .from("students")
@@ -49,17 +59,17 @@ const GlobalQuickSearchModalInner: React.FC<GlobalQuickSearchModalInnerProps> = 
           .order("full_name", { ascending: true })
           .limit(200);
         if (!active) return;
-        setStudents(
-          (data || []).map((s: any) => ({
-            id: s.id,
-            full_name: s.full_name,
-            admission_no: s.admission_no,
-            phone: s.phone,
-            parent_phone: s.parent_phone,
-            class_name: s.class_name,
-            batch_name: s.batches?.name || null,
-          }))
-        );
+        const mapped: QuickStudentResult[] = (data || []).map((s: any) => ({
+          id: s.id,
+          full_name: s.full_name,
+          admission_no: s.admission_no,
+          phone: s.phone,
+          parent_phone: s.parent_phone,
+          class_name: s.class_name,
+          batch_name: s.batches?.name || null,
+        }));
+        setStudents(mapped);
+        setQueryCache(QUICK_SEARCH_CACHE_KEY, mapped);
       } finally {
         if (active) setLoading(false);
       }
@@ -132,7 +142,7 @@ const GlobalQuickSearchModalInner: React.FC<GlobalQuickSearchModalInnerProps> = 
           >
             <Users size={11} /> {userRole === "accountant" ? "Fee Ledger" : userRole === "teacher" ? "Roll Call" : "Students"}
           </button>
-          {(userRole === "owner" || userRole === "admin" || userRole === "super_admin") && (
+          {(userRole === "owner" || userRole === "admin") && (
             <button
               type="button"
               onClick={() => handleGoTo("/enquiries")}

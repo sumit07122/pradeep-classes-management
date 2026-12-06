@@ -7,7 +7,27 @@ import {
   DualKpiRow,
   RemarkStrip,
   LauncherSectionCard,
+  BentoSkeleton,
 } from "../components/hub";
+import { getQueryCache, setQueryCache, invalidateQueryCache } from "../utils/queryCache";
+import {
+  ROLE_SPECIFICATIONS,
+  getRoleSpecification,
+  getAdminSettings,
+  saveAdminSettings,
+  getFinanceSettings,
+  saveFinanceSettings,
+  getTeacherSettings,
+  saveTeacherSettings,
+  getStudentSettings,
+  saveStudentSettings,
+} from "../utils/roleCapabilities";
+import {
+  getRememberedLogin,
+  saveRememberedLogin,
+  clearRememberedLogin,
+} from "../utils/rememberedCredentials";
+import { filterUsers } from "../components/users/UserManagementTab";
 
 function assert(cond: boolean, msg: string) {
   if (!cond) throw new Error(`Assertion failed: ${msg}`);
@@ -25,6 +45,7 @@ const zeroRingHtml = renderToStaticMarkup(
 );
 assert(!zeroRingHtml.includes("NaN"), "Zero-value MiniDonutRing must not contain NaN");
 assert(zeroRingHtml.includes("Dec"), "MiniDonutRing must render centerLabel");
+assert(zeroRingHtml.includes("dark:text-slate-100"), "MiniDonutRing must include dark mode center label class");
 
 // 2. MiniDonutRing handles positive segments cleanly
 const activeRingHtml = renderToStaticMarkup(
@@ -119,4 +140,47 @@ const launcherHtml = renderToStaticMarkup(
 assert(launcherHtml.includes("grid-cols-4"), "LauncherSectionCard must use 4-column grid");
 assert(launcherHtml.includes("View More"), "LauncherSectionCard must render actionLabel");
 
-console.log("All App-Hub component tests passed");
+// 7. BentoSkeleton includes dedicated dark mode surfaces
+const skeletonHtml = renderToStaticMarkup(React.createElement(BentoSkeleton));
+assert(skeletonHtml.includes("dark:bg-[#111c2e]"), "BentoSkeleton must include dark mode card surface");
+assert(skeletonHtml.includes("dark:bg-slate-800"), "BentoSkeleton must include dark mode skeleton shimmer bars");
+
+// 8. queryCache stores, reads, and invalidates entries synchronously
+setQueryCache("dashboard:today", { count: 42 });
+const hit = getQueryCache<{ count: number }>("dashboard:today");
+assert(Boolean(hit && hit.isFresh && hit.data.count === 42), "queryCache must return fresh cached entry");
+invalidateQueryCache("dashboard:");
+assert(getQueryCache("dashboard:today") === null, "invalidateQueryCache must remove matching prefix");
+
+// 9. Role specifications cover all 5 campus roles with defined actions and default settings
+const allRoles = ["owner", "admin", "accountant", "teacher", "student"] as const;
+for (const r of allRoles) {
+  const spec = getRoleSpecification(r);
+  assert(spec.role === r, `getRoleSpecification(${r}) must return role=${r}`);
+  assert(Boolean(spec.displayTitle && spec.shortBadge && spec.primaryDashboardPath), `Role ${r} must define title, badge, and primaryDashboardPath`);
+  assert(spec.dashboardActions.length >= 6, `Role ${r} must define at least 6 dashboard actions`);
+}
+assert(ROLE_SPECIFICATIONS.accountant.primaryDashboardPath === "/finance", "Accountant primaryDashboardPath must be /finance");
+assert(ROLE_SPECIFICATIONS.student.primaryDashboardPath === "/portal", "Student primaryDashboardPath must be /portal");
+
+const adminDef = getAdminSettings();
+assert(adminDef.attendanceThresholdPct === 75, "Default admin attendance threshold must be 75%");
+const finDef = getFinanceSettings();
+assert(finDef.receiptPrefix === "PC-REC-2026-", "Default finance receipt prefix must be PC-REC-2026-");
+const teacherDef = getTeacherSettings();
+assert(teacherDef.defaultRollCallStatus === "present", "Default teacher roll call status must be present");
+const studentDef = getStudentSettings();
+assert(studentDef.defaultPortalLandingTab === "overview", "Default student start tab must be overview");
+assert(typeof saveAdminSettings === "function" && typeof saveFinanceSettings === "function" && typeof saveTeacherSettings === "function" && typeof saveStudentSettings === "function", "All role settings save helpers must be functions");
+
+// 10. Remembered credentials helpers & user role filtering
+assert(typeof getRememberedLogin === "function" && typeof saveRememberedLogin === "function" && typeof clearRememberedLogin === "function", "Remembered credentials helpers must be functions");
+
+const sampleUsers = [
+  { id: "1", full_name: "Pradeep Owner", email: "owner@pradeepclasses.in", role: "owner" as const, is_active: true, created_at: "" },
+  { id: "2", full_name: "Campus Admin", email: "admin@pradeepclasses.in", role: "admin" as const, is_active: true, created_at: "" },
+];
+const visibleToOwner = filterUsers(sampleUsers, "all", "");
+assert(visibleToOwner.length === 2, "filterUsers must return all institute users");
+
+console.log("All App-Hub component, queryCache, roleCapabilities, and rememberedCredentials tests passed");

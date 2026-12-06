@@ -79,8 +79,8 @@ export const ClassDiary: React.FC = () => {
 
   const [notice, setNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const isStaff = ["super_admin", "owner", "admin", "teacher"].includes(role);
-  const canDelete = ["super_admin", "owner", "admin"].includes(role);
+  const isStaff = ["owner", "admin", "teacher"].includes(role);
+  const canDelete = ["owner", "admin"].includes(role);
 
   useEffect(() => {
     loadBatchesAndData();

@@ -32,39 +32,40 @@ export async function listInstituteUsers(): Promise<{ data: InstituteUser[]; err
       return { data: [], error: error.message };
     }
 
-    const list: InstituteUser[] = (data || []).map((row: any) => {
-      const linkedStudent = row.linked_student_id
-        ? {
-            id: row.linked_student_id,
-            full_name: row.linked_student_name || "",
-            admission_no: row.linked_admission_no || undefined,
-          }
-        : null;
+    const list: InstituteUser[] = (data || [])
+      .map((row: any) => {
+        const linkedStudent = row.linked_student_id
+          ? {
+              id: row.linked_student_id,
+              full_name: row.linked_student_name || "",
+              admission_no: row.linked_admission_no || undefined,
+            }
+          : null;
 
-      const linkedTeacher = row.linked_teacher_id
-        ? {
-            id: row.linked_teacher_id,
-            full_name: row.linked_teacher_name || "",
-          }
-        : null;
+        const linkedTeacher = row.linked_teacher_id
+          ? {
+              id: row.linked_teacher_id,
+              full_name: row.linked_teacher_name || "",
+            }
+          : null;
 
-      return {
-        id: row.id,
-        email: row.email || "",
-        full_name: row.full_name || "",
-        role: row.role as UserRole,
-        phone: row.phone || null,
-        is_active: Boolean(row.is_active),
-        created_at: row.created_at,
-        linked_student: linkedStudent,
-        linked_teacher: linkedTeacher,
-        linked_student_id: row.linked_student_id || null,
-        linked_student_name: row.linked_student_name || null,
-        linked_admission_no: row.linked_admission_no || null,
-        linked_teacher_id: row.linked_teacher_id || null,
-        linked_teacher_name: row.linked_teacher_name || null,
-      };
-    });
+        return {
+          id: row.id,
+          email: row.email || "",
+          full_name: row.full_name || "",
+          role: row.role as UserRole,
+          phone: row.phone || null,
+          is_active: Boolean(row.is_active),
+          created_at: row.created_at,
+          linked_student: linkedStudent,
+          linked_teacher: linkedTeacher,
+          linked_student_id: row.linked_student_id || null,
+          linked_student_name: row.linked_student_name || null,
+          linked_admission_no: row.linked_admission_no || null,
+          linked_teacher_id: row.linked_teacher_id || null,
+          linked_teacher_name: row.linked_teacher_name || null,
+        };
+      });
 
     return { data: list };
   } catch (err: any) {

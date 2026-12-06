@@ -5,6 +5,32 @@ import { ProtectedRoute } from "./ProtectedRoute";
 import { AppShell } from "../components/layout/AppShell";
 import { LoadingSpinner } from "../components/common/LoadingSpinner";
 
+// Eagerly loaded Public, Auth & Core ERP Modules for 0ms instant click navigation
+import { PublicHome } from "../pages/PublicHome";
+import { Login } from "../pages/Login";
+import { Unauthorized } from "../pages/Unauthorized";
+import { ConfigError } from "../pages/ConfigError";
+import { NotFound } from "../pages/NotFound";
+import { Dashboard } from "../pages/Dashboard";
+import { Students } from "../pages/Students";
+import { Enquiries } from "../pages/Enquiries";
+import { Teachers } from "../pages/Teachers";
+import { Batches } from "../pages/Batches";
+import { Attendance } from "../pages/Attendance";
+import { Fees } from "../pages/Fees";
+import { Academics } from "../pages/Academics";
+import { Timetable } from "../pages/Timetable";
+import { HomeworkMaterials } from "../pages/HomeworkMaterials";
+import { Announcements } from "../pages/Announcements";
+import { Reports } from "../pages/Reports";
+import { Settings } from "../pages/Settings";
+import { Portal } from "../pages/Portal";
+import { FinanceDashboard } from "../pages/FinanceDashboard";
+import { Expenses } from "../pages/Expenses";
+import { TeacherPayroll } from "../pages/TeacherPayroll";
+import { ClassDiary } from "../pages/ClassDiary";
+import { MenuPage } from "../pages/MenuPage";
+
 const lazyPage = <T extends Record<string, any>>(
   loader: () => Promise<T>,
   exportName: keyof T
@@ -13,38 +39,10 @@ const lazyPage = <T extends Record<string, any>>(
     loader().then((mod) => ({ default: mod[exportName] as React.ComponentType<any> }))
   );
 
-// Public Website & Auth Pages (Code-split)
-const PublicHome = lazyPage(() => import("../pages/PublicHome"), "PublicHome");
-const Login = lazyPage(() => import("../pages/Login"), "Login");
-const Unauthorized = lazyPage(() => import("../pages/Unauthorized"), "Unauthorized");
-const ConfigError = lazyPage(() => import("../pages/ConfigError"), "ConfigError");
-const NotFound = lazyPage(() => import("../pages/NotFound"), "NotFound");
-
-// Protected ERP Pages (Code-split per route for fast initial load)
-const Dashboard = lazyPage(() => import("../pages/Dashboard"), "Dashboard");
-const Students = lazyPage(() => import("../pages/Students"), "Students");
-const Enquiries = lazyPage(() => import("../pages/Enquiries"), "Enquiries");
-const Teachers = lazyPage(() => import("../pages/Teachers"), "Teachers");
-const Batches = lazyPage(() => import("../pages/Batches"), "Batches");
-const Attendance = lazyPage(() => import("../pages/Attendance"), "Attendance");
-const Fees = lazyPage(() => import("../pages/Fees"), "Fees");
-const Academics = lazyPage(() => import("../pages/Academics"), "Academics");
-const Timetable = lazyPage(() => import("../pages/Timetable"), "Timetable");
-const HomeworkMaterials = lazyPage(() => import("../pages/HomeworkMaterials"), "HomeworkMaterials");
-const Announcements = lazyPage(() => import("../pages/Announcements"), "Announcements");
-const Reports = lazyPage(() => import("../pages/Reports"), "Reports");
-const Settings = lazyPage(() => import("../pages/Settings"), "Settings");
-const Portal = lazyPage(() => import("../pages/Portal"), "Portal");
-const FinanceDashboard = lazyPage(() => import("../pages/FinanceDashboard"), "FinanceDashboard");
-const Expenses = lazyPage(() => import("../pages/Expenses"), "Expenses");
-const TeacherPayroll = lazyPage(() => import("../pages/TeacherPayroll"), "TeacherPayroll");
-const ClassDiary = lazyPage(() => import("../pages/ClassDiary"), "ClassDiary");
-const PlatformAdmin = lazyPage(() => import("../pages/PlatformAdmin"), "PlatformAdmin");
 const DataMigration = lazyPage(() => import("../pages/DataMigration"), "DataMigration");
-const MenuPage = lazyPage(() => import("../pages/MenuPage"), "MenuPage");
 
 const RouteFallback: React.FC = () => (
-  <div className="min-h-[60vh] flex items-center justify-center p-6">
+  <div className="min-h-[60vh] flex items-center justify-center p-6 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
     <LoadingSpinner label="Loading module..." size="lg" />
   </div>
 );
@@ -57,8 +55,6 @@ export const AppRoutes: React.FC = () => {
       ? "/portal"
       : role === "accountant"
       ? "/finance"
-      : role === "super_admin"
-      ? "/platform"
       : "/dashboard";
 
   const wrapWithShell = (title: string, component: React.ReactNode) => (
@@ -75,7 +71,7 @@ export const AppRoutes: React.FC = () => {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#f5f7fb]">
+        <div className="min-h-screen flex items-center justify-center bg-[#f5f7fb] dark:bg-[#0b1220] text-slate-800 dark:text-slate-100">
           <LoadingSpinner label="Loading Pradeep Classes..." size="lg" />
         </div>
       }
@@ -101,16 +97,6 @@ export const AppRoutes: React.FC = () => {
         <Route path="/unauthorized" element={<Unauthorized />} />
         <Route path="/config-error" element={<ConfigError />} />
 
-        {/* Super Admin Platform Console */}
-        <Route
-          path="/platform"
-          element={
-            <ProtectedRoute allowedRoles={["super_admin"]}>
-              {wrapWithShell("Platform Master Console", <PlatformAdmin />)}
-            </ProtectedRoute>
-          }
-        />
-
         {/* Overview / Dashboard */}
         <Route
           path="/dashboard"
@@ -120,7 +106,7 @@ export const AppRoutes: React.FC = () => {
             ) : role === "accountant" ? (
               <Navigate to="/finance" replace />
             ) : (
-              <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
+              <ProtectedRoute allowedRoles={["owner", "admin", "teacher"]}>
                 {wrapWithShell("Overview", <Dashboard />)}
               </ProtectedRoute>
             )
@@ -131,7 +117,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/students"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin"]}>
               {wrapWithShell("Students", <Students />)}
             </ProtectedRoute>
           }
@@ -141,7 +127,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/enquiries"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin"]}>
               {wrapWithShell("Admission Enquiries", <Enquiries />)}
             </ProtectedRoute>
           }
@@ -151,7 +137,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/teachers"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin"]}>
               {wrapWithShell("Teachers", <Teachers />)}
             </ProtectedRoute>
           }
@@ -161,7 +147,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/batches"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "teacher"]}>
               {wrapWithShell("Batches", <Batches />)}
             </ProtectedRoute>
           }
@@ -171,7 +157,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/attendance"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "teacher"]}>
               {wrapWithShell("Attendance", <Attendance />)}
             </ProtectedRoute>
           }
@@ -181,7 +167,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/fees"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
               {wrapWithShell("Fee Management", <Fees />)}
             </ProtectedRoute>
           }
@@ -191,7 +177,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/finance"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
               {wrapWithShell("Finance Overview & P&L", <FinanceDashboard initialView="overview" />)}
             </ProtectedRoute>
           }
@@ -199,7 +185,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/finance/cash-profit"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
               {wrapWithShell("Cash & Profit Desk", <FinanceDashboard initialView="cash_profit" />)}
             </ProtectedRoute>
           }
@@ -207,7 +193,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/finance/sales-leads"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
               {wrapWithShell("Sales & Leads CRM", <FinanceDashboard initialView="sales_leads" />)}
             </ProtectedRoute>
           }
@@ -215,7 +201,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/finance/stock-ops"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
               {wrapWithShell("Stock & Campus Operations", <FinanceDashboard initialView="stock_ops" />)}
             </ProtectedRoute>
           }
@@ -223,7 +209,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/finance/expenses"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
               {wrapWithShell("Expense Ledger", <Expenses />)}
             </ProtectedRoute>
           }
@@ -231,7 +217,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/finance/payroll"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
               {wrapWithShell("Teacher Payroll", <TeacherPayroll />)}
             </ProtectedRoute>
           }
@@ -241,7 +227,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/academics"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "teacher"]}>
               {wrapWithShell("Exams & Marks", <Academics />)}
             </ProtectedRoute>
           }
@@ -251,7 +237,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/diary"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
               {wrapWithShell("Class Diary & Syllabus", <ClassDiary />)}
             </ProtectedRoute>
           }
@@ -261,7 +247,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/timetable"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
               {wrapWithShell("Timetable", <Timetable />)}
             </ProtectedRoute>
           }
@@ -271,7 +257,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/materials"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
               {wrapWithShell("Study Materials & Notes", <HomeworkMaterials initialTab="materials" />)}
             </ProtectedRoute>
           }
@@ -279,7 +265,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/materials/homework"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
               {wrapWithShell("Homework & Assignments", <HomeworkMaterials initialTab="homework" />)}
             </ProtectedRoute>
           }
@@ -287,7 +273,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/materials/doubts"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
               {wrapWithShell("Student Doubt Desk", <HomeworkMaterials initialTab="doubts" />)}
             </ProtectedRoute>
           }
@@ -297,7 +283,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/announcements"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "teacher", "student"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
               {wrapWithShell("Announcements", <Announcements />)}
             </ProtectedRoute>
           }
@@ -307,17 +293,17 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/reports"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
               {wrapWithShell("Export & Reports Hub", <Reports />)}
             </ProtectedRoute>
           }
         />
 
-        {/* Data Migration Center (Platform Developer Only) */}
+        {/* Data Migration Center (Owner Only) */}
         <Route
           path="/migration"
           element={
-            <ProtectedRoute allowedRoles={["super_admin"]}>
+            <ProtectedRoute allowedRoles={["owner"]}>
               {wrapWithShell("Data Migration Center", <DataMigration />)}
             </ProtectedRoute>
           }
@@ -327,7 +313,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/settings"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant", "teacher", "student"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "accountant", "teacher", "student"]}>
               {wrapWithShell("My Profile & Security", <Settings initialTab="my-profile" />)}
             </ProtectedRoute>
           }
@@ -335,7 +321,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/settings/users"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin"]}>
               {wrapWithShell("User Accounts & Logins", <Settings initialTab="users" />)}
             </ProtectedRoute>
           }
@@ -343,7 +329,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/settings/whatsapp"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin"]}>
               {wrapWithShell("WhatsApp Cloud API", <Settings initialTab="whatsapp" />)}
             </ProtectedRoute>
           }
@@ -351,7 +337,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/settings/activity"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin"]}>
               {wrapWithShell("Owner Activity & Audit Log", <Settings initialTab="activity" />)}
             </ProtectedRoute>
           }
@@ -359,7 +345,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/settings/backup"
           element={
-            <ProtectedRoute allowedRoles={["super_admin"]}>
+            <ProtectedRoute allowedRoles={["owner"]}>
               {wrapWithShell("Backup & Crisis Recovery", <Settings initialTab="backup" />)}
             </ProtectedRoute>
           }
@@ -369,7 +355,7 @@ export const AppRoutes: React.FC = () => {
         <Route
           path="/menu"
           element={
-            <ProtectedRoute allowedRoles={["super_admin", "owner", "admin", "accountant", "teacher", "student"]}>
+            <ProtectedRoute allowedRoles={["owner", "admin", "accountant", "teacher", "student"]}>
               {wrapWithShell("All Modules", <MenuPage />)}
             </ProtectedRoute>
           }

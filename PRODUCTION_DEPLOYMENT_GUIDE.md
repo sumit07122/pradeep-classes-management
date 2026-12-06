@@ -3,7 +3,7 @@
 **Target Subdomain:** `app.pradeepclasses.in`  
 **Public Website (Untouched):** `pradeepclasses.in`  
 **Hosting Provider:** Vercel Global Edge Network  
-**Database Provider:** Supabase PostgreSQL (`gajibrwnccddnrbnhwmh`, Sydney `ap-southeast-2`)  
+**Database Provider:** Supabase PostgreSQL (Production Instance)  
 
 ---
 
@@ -28,21 +28,19 @@ In your Vercel Project Settings > **Environment Variables**, configure the follo
 
 ```bash
 # Supabase Project Connection (Production)
-VITE_SUPABASE_URL=https://gajibrwnccddnrbnhwmh.supabase.co
-VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdhamlicnduY2NkZG5yYm5od21oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUxNzQzMjUsImV4cCI6MjExMDc1MDMyNX0.bRIRMF6UZB6VbYaa9yZNO74-0RXMW_4vWnfLCotrrrw
-
-# Role Switcher Guard (MUST BE FALSE IN PRODUCTION)
-VITE_ENABLE_DEV_ROLE_SWITCH=false
+VITE_SUPABASE_URL=https://<your-project-ref>.supabase.co
+VITE_SUPABASE_ANON_KEY=<your-supabase-anon-key>
+VITE_APP_URL=https://app.pradeepclasses.in
 ```
 
 > [!CAUTION]
-> Ensure `VITE_ENABLE_DEV_ROLE_SWITCH=false` in production. This completely disables the client-side role switcher bar and enforces strict database-evaluated JWT authentication.
+> Keep `SUPABASE_SERVICE_ROLE_KEY`, `WHATSAPP_VERIFY_TOKEN`, and `WHATSAPP_APP_SECRET` exclusively in server-side Edge Function secrets—never prefix private secrets with `VITE_`.
 
 ---
 
 ## 3. Database Migration Status
 
-All 9 migrations have been verified and applied to remote production database `gajibrwnccddnrbnhwmh`:
+All migrations have been verified and applied to the remote production database:
 
 1. `0001_initial_schema.sql`: Core tables, profiles, batches, students.
 2. `0002_role_permissions.sql`: Core RBAC triggers and policies.

@@ -18,7 +18,6 @@ import {
   Briefcase,
   X,
   LogOut,
-  ShieldCheck,
   UserPlus,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -43,106 +42,100 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   {
-    label: "Platform Admin",
-    path: "/platform",
-    icon: ShieldCheck,
-    roles: ["super_admin"],
-  },
-  {
     label: "Overview",
     path: "/dashboard",
     icon: LayoutDashboard,
-    roles: ["super_admin", "owner", "admin", "teacher"],
+    roles: ["owner", "admin", "teacher"],
   },
   {
     label: "Students",
     path: "/students",
     icon: Users,
-    roles: ["super_admin", "owner", "admin"],
+    roles: ["owner", "admin"],
   },
   {
     label: "Admission Enquiries",
     path: "/enquiries",
     icon: UserPlus,
-    roles: ["super_admin", "owner", "admin"],
+    roles: ["owner", "admin"],
   },
   {
     label: "Teachers",
     path: "/teachers",
     icon: GraduationCap,
-    roles: ["super_admin", "owner", "admin"],
+    roles: ["owner", "admin"],
   },
   {
     label: "Batches",
     path: "/batches",
     icon: BookOpen,
-    roles: ["super_admin", "owner", "admin", "teacher"],
+    roles: ["owner", "admin", "teacher"],
   },
   {
     label: "Attendance",
     path: "/attendance",
     icon: ClipboardCheck,
-    roles: ["super_admin", "owner", "admin", "teacher"],
+    roles: ["owner", "admin", "teacher"],
   },
   {
     label: "Finance Executive Desk",
     path: "/finance",
     icon: TrendingUp,
-    roles: ["super_admin", "owner", "admin", "accountant"],
+    roles: ["owner", "admin", "accountant"],
   },
   {
     label: "Fee Records & Collections",
     path: "/fees",
     icon: IndianRupee,
-    roles: ["super_admin", "owner", "admin", "accountant"],
+    roles: ["owner", "admin", "accountant"],
   },
   {
     label: "Expense Ledger",
     path: "/finance/expenses",
     icon: Receipt,
-    roles: ["super_admin", "owner", "admin", "accountant"],
+    roles: ["owner", "admin", "accountant"],
   },
   {
     label: "Teacher Payroll",
     path: "/finance/payroll",
     icon: Briefcase,
-    roles: ["super_admin", "owner", "admin", "accountant"],
+    roles: ["owner", "admin", "accountant"],
   },
   {
     label: "Exams & Marks",
     path: "/academics",
     icon: CalendarDays,
-    roles: ["super_admin", "owner", "admin", "teacher"],
+    roles: ["owner", "admin", "teacher"],
   },
   {
     label: "Class Diary & Syllabus",
     path: "/diary",
     icon: BookOpen,
-    roles: ["super_admin", "owner", "admin", "teacher", "student"],
+    roles: ["owner", "admin", "teacher", "student"],
   },
   {
     label: "Timetable",
     path: "/timetable",
     icon: Clock,
-    roles: ["super_admin", "owner", "admin", "teacher", "student"],
+    roles: ["owner", "admin", "teacher", "student"],
   },
   {
     label: "Study Materials",
     path: "/materials",
     icon: FolderDown,
-    roles: ["super_admin", "owner", "admin", "teacher", "student"],
+    roles: ["owner", "admin", "teacher", "student"],
   },
   {
     label: "Announcements",
     path: "/announcements",
     icon: Bell,
-    roles: ["super_admin", "owner", "admin", "teacher", "student"],
+    roles: ["owner", "admin", "teacher", "student"],
   },
   {
     label: "Reports",
     path: "/reports",
     icon: FileSpreadsheet,
-    roles: ["super_admin", "owner", "admin", "accountant"],
+    roles: ["owner", "admin", "accountant"],
   },
   {
     label: "Student Portal",
@@ -154,7 +147,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Settings & Profile",
     path: "/settings",
     icon: Settings,
-    roles: ["super_admin", "owner", "admin", "accountant", "teacher", "student"],
+    roles: ["owner", "admin", "accountant", "teacher", "student"],
   },
 ];
 
@@ -185,9 +178,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 ? "/portal"
                 : userRole === "accountant"
                   ? "/finance"
-                  : userRole === "super_admin"
-                    ? "/platform"
-                    : "/dashboard"
+                  : "/dashboard"
             }
             className="brand hover:opacity-95 transition cursor-pointer flex-1"
           >

@@ -40,7 +40,8 @@ export const MiniDonutRing: React.FC<MiniDonutRingProps> = ({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#e2e8f0"
+          stroke="var(--ring-track, #e2e8f0)"
+          className="stroke-slate-200 dark:stroke-slate-800"
           strokeWidth={strokeWidth}
         />
         {total > 0 &&
@@ -67,7 +68,7 @@ export const MiniDonutRing: React.FC<MiniDonutRingProps> = ({
           })}
       </svg>
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-        <span className="text-xs font-extrabold text-slate-800 tracking-tight">
+        <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">
           {centerLabel}
         </span>
       </div>
