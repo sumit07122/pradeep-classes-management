@@ -66,15 +66,20 @@ Deno.serve(async (req: Request) => {
       const rawBody = await req.text();
       const appSecret = (Deno.env.get("WHATSAPP_APP_SECRET") || "").trim();
 
-      if (appSecret) {
-        const sigHeader = req.headers.get("x-hub-signature-256");
-        const isValid = await verifyMetaSignature(rawBody, sigHeader, appSecret);
-        if (!isValid) {
-          return new Response(JSON.stringify({ error: "Invalid webhook signature" }), {
-            status: 401,
-            headers: { "Content-Type": "application/json" },
-          });
-        }
+      if (!appSecret) {
+        return new Response(JSON.stringify({ error: "Webhook app secret not configured" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      const sigHeader = req.headers.get("x-hub-signature-256");
+      const isValid = await verifyMetaSignature(rawBody, sigHeader, appSecret);
+      if (!isValid) {
+        return new Response(JSON.stringify({ error: "Invalid webhook signature" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
       }
 
       const body = JSON.parse(rawBody);

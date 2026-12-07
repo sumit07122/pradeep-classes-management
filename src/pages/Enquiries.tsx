@@ -8,8 +8,10 @@ import {
   UserPlus,
   Clock,
   Plus,
+  UserCheck,
 } from "lucide-react";
 import { AlertNotice, Badge, Button, LoadingSpinner, Modal } from "../components/common";
+import { AdmissionModal } from "../components/students/AdmissionModal";
 import {
   enquiryService,
   type AdmissionEnquiry,
@@ -43,6 +45,7 @@ export const Enquiries: React.FC = () => {
   const [manualSource, setManualSource] = useState("Walk-in / Campus Visit");
   const [manualNotes, setManualNotes] = useState("");
   const [isSavingManual, setIsSavingManual] = useState(false);
+  const [convertingLead, setConvertingLead] = useState<AdmissionEnquiry | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -278,6 +281,17 @@ export const Enquiries: React.FC = () => {
                       </select>
 
                       <div className="flex items-center gap-1.5">
+                        {item.status !== "enrolled" && (
+                          <button
+                            type="button"
+                            onClick={() => setConvertingLead(item)}
+                            className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1"
+                            title="Convert lead into enrolled student"
+                          >
+                            <UserCheck size={13} />
+                            Admit
+                          </button>
+                        )}
                         <a
                           href={`tel:${digits}`}
                           className="p-2 rounded-lg border border-slate-200 text-[#16466f] hover:bg-slate-100"
@@ -385,6 +399,17 @@ export const Enquiries: React.FC = () => {
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          {item.status !== "enrolled" && (
+                            <button
+                              type="button"
+                              onClick={() => setConvertingLead(item)}
+                              className="px-2 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                              title="Convert Lead to Student Admission"
+                            >
+                              <UserCheck size={12} />
+                              Admit
+                            </button>
+                          )}
                           <a
                             href={`tel:${digits}`}
                             className="p-1.5 rounded-md border border-slate-200 text-[#16466f] hover:bg-slate-100"
@@ -551,6 +576,37 @@ export const Enquiries: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {/* 1-Click Convert Lead -> Admit Student */}
+      <AdmissionModal
+        isOpen={!!convertingLead}
+        onClose={() => setConvertingLead(null)}
+        initialValues={
+          convertingLead
+            ? {
+                studentName: convertingLead.student_name,
+                parentName: convertingLead.parent_name || "",
+                phone: convertingLead.phone,
+                className: convertingLead.class_level || undefined,
+                notes: convertingLead.message || undefined,
+              }
+            : null
+        }
+        onSuccess={async (student) => {
+          if (convertingLead) {
+            await enquiryService.updateEnquiry(convertingLead.id, { status: "enrolled" });
+            setEnquiries((prev) =>
+              prev.map((e) =>
+                e.id === convertingLead.id ? { ...e, status: "enrolled" } : e
+              )
+            );
+            setNotice(
+              `Converted lead to enrolled student: ${student.full_name} (${student.admission_no}).`
+            );
+          }
+          setConvertingLead(null);
+        }}
+      />
     </div>
   );
 };

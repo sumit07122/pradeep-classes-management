@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { Input, Button, AlertNotice, Modal, ThemeToggle } from "../components/common";
+import { PWAInstallPrompt } from "../components/common/PWAInstallPrompt";
 import {
   User,
   Lock,
@@ -139,15 +140,25 @@ export const Login: React.FC = () => {
 
       {/* Top Navigation Bar */}
       <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 flex items-center justify-between gap-2">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 min-h-[44px] px-1 text-xs sm:text-sm font-bold text-[#102f50] hover:text-[#16466f] dark:text-slate-200 dark:hover:text-blue-300 transition"
-        >
-          <ArrowLeft size={16} />
-          <span>Back to Website</span>
-        </Link>
+        <div className="flex items-center gap-2 sm:gap-3">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 min-h-[44px] px-1 text-xs sm:text-sm font-bold text-[#102f50] hover:text-[#16466f] dark:text-slate-200 dark:hover:text-blue-300 transition"
+          >
+            <ArrowLeft size={16} />
+            <span>Portal Home</span>
+          </Link>
+          <span className="text-slate-300 dark:text-slate-700">|</span>
+          <a
+            href="https://pradeepclasses.in"
+            className="inline-flex items-center gap-1 min-h-[44px] px-1 text-xs font-semibold text-slate-600 hover:text-[#102f50] dark:text-slate-400 dark:hover:text-slate-200 transition"
+          >
+            <span>pradeepclasses.in</span>
+          </a>
+        </div>
 
         <div className="flex items-center gap-2.5">
+          <PWAInstallPrompt />
           <a
             href="tel:+918126180408"
             className="inline-flex items-center gap-1.5 min-h-[40px] px-3 sm:px-0 rounded-xl bg-white dark:bg-slate-800/80 sm:bg-transparent sm:dark:bg-transparent border border-slate-200 dark:border-slate-700 sm:border-0 text-xs font-semibold text-slate-700 hover:text-[#102f50] dark:text-slate-300 dark:hover:text-slate-100 transition"

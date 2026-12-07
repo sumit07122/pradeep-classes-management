@@ -1,15 +1,12 @@
-import React, { Suspense, useContext, useEffect, useState } from "react";
+import React, { Suspense, useContext, useState } from "react";
 import { Outlet, useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import { Eye, RotateCcw } from "lucide-react";
-import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { MobileBottomNav } from "./MobileBottomNav";
 import { SeoHead } from "../common/SeoHead";
 import { BentoSkeleton } from "../hub/BentoSkeleton";
 import { AuthContext } from "../../context/AuthContext";
 import type { UserRole } from "../../types";
-
-const SIDEBAR_STORAGE_KEY = "pc_sidebar_collapsed_v1";
 
 export function resolveRouteTitle(pathname: string): string {
   if (pathname.startsWith("/dashboard")) return "Overview";
@@ -79,32 +76,7 @@ const AppShellInner: React.FC<
   const onSignOut = propSignOut ?? auth?.signOut ?? (() => {});
   const pageTitle = propPageTitle ?? resolveRouteTitle(pathname);
   const impersonation = auth?.impersonation ?? null;
-
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isExitingImpersonation, setIsExitingImpersonation] = useState(false);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
-    try {
-      return typeof window !== "undefined" && window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-
-  useEffect(() => {
-    setIsMobileSidebarOpen(false);
-  }, [pathname]);
-
-  const handleToggleCollapse = () => {
-    setIsSidebarCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  };
 
   const handleExitImpersonation = async () => {
     if (!auth?.exitImpersonation || isExitingImpersonation) return;
@@ -126,25 +98,8 @@ const AppShellInner: React.FC<
         robots="noindex, nofollow"
       />
 
-      <Sidebar
-        isOpen={isMobileSidebarOpen}
-        onClose={() => setIsMobileSidebarOpen(false)}
-        isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={handleToggleCollapse}
-        userRole={userRole}
-        userName={userName}
-        onSignOut={onSignOut}
-      />
-
-      <main
-        className={`main-area ${
-          isSidebarCollapsed ? "sidebar-collapsed" : ""
-        } min-w-0 max-w-full [overflow-x:clip] flex flex-col min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]`}
-      >
+      <main className="main-area min-w-0 max-w-full [overflow-x:clip] flex flex-col min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
         <Topbar
-          onOpenMobileNav={() => setIsMobileSidebarOpen(true)}
-          onToggleSidebar={handleToggleCollapse}
-          isSidebarCollapsed={isSidebarCollapsed}
           pageTitle={pageTitle}
           userRole={userRole}
           userName={userName}

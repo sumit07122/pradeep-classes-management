@@ -8,9 +8,6 @@ import {
   Settings,
   RefreshCw,
   Search,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Menu,
 } from "lucide-react";
 import type { UserRole } from "../../types";
 import { NotificationDrawer } from "./NotificationDrawer";
@@ -23,9 +20,6 @@ import {
 } from "../../services/notificationService";
 
 export interface TopbarProps {
-  onOpenMobileNav?: () => void;
-  onToggleSidebar?: () => void;
-  isSidebarCollapsed?: boolean;
   pageTitle: string;
   userRole: UserRole;
   userName?: string;
@@ -69,9 +63,6 @@ interface TopbarContentProps extends TopbarProps {
 }
 
 const TopbarContent: React.FC<TopbarContentProps> = ({
-  onOpenMobileNav,
-  onToggleSidebar,
-  isSidebarCollapsed = false,
   pageTitle,
   userRole,
   userName = "Administrator",
@@ -154,30 +145,6 @@ const TopbarContent: React.FC<TopbarContentProps> = ({
   return (
     <header className="topbar sticky top-0 z-20 backdrop-blur-md">
       <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 pr-2">
-        {onOpenMobileNav && (
-          <button
-            type="button"
-            onClick={onOpenMobileNav}
-            className="md:hidden w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center shrink-0"
-            aria-label="Open navigation drawer"
-            title="Open navigation menu"
-          >
-            <Menu size={17} />
-          </button>
-        )}
-
-        {onToggleSidebar && (
-          <button
-            type="button"
-            onClick={onToggleSidebar}
-            className="sidebar-toggle-btn hidden md:inline-flex shrink-0"
-            aria-label={isSidebarCollapsed ? "Show sidebar navigation" : "Hide sidebar navigation"}
-            title={isSidebarCollapsed ? "Show sidebar navigation" : "Hide sidebar navigation"}
-          >
-            {isSidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-          </button>
-        )}
-
         <SafeNavLink
           to={homePath}
           inRouter={inRouter}
@@ -191,11 +158,11 @@ const TopbarContent: React.FC<TopbarContentProps> = ({
           />
         </SafeNavLink>
 
-        {/* Desktop/Tablet All-Modules toggle */}
+        {/* All-Modules Directory (/menu) toggle */}
         <SafeNavLink
           to={isMenuOpen ? homePath : "/menu"}
           inRouter={inRouter}
-          className={`hidden md:flex w-8 h-8 rounded-lg border items-center justify-center transition shrink-0 ${
+          className={`flex w-9 h-9 rounded-lg border items-center justify-center transition shrink-0 ${
             isMenuOpen
               ? "bg-[#16466f] border-[#16466f] text-white shadow-sm"
               : "bg-slate-50 border-slate-200 text-[#1b436c] hover:bg-blue-50 hover:border-blue-200 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:border-slate-600"

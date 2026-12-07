@@ -12,6 +12,7 @@ const ALLOWED_ORIGIN_PATTERNS = [
   /^https:\/\/[a-z0-9-]+\.pradeepclasses\.in$/i,
   /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-east1\.run\.app$/i,
   /^https:\/\/[a-z0-9-]+\.vercel\.app$/i,
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i,
 ];
 
 const VALID_TARGET_ROLES = new Set(["admin", "accountant", "teacher", "student"]);

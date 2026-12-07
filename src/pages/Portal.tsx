@@ -34,6 +34,7 @@ import { announcementsService } from "../services/announcementsService";
 import { settingsService } from "../services/settingsService";
 import { PrintableReceiptModal } from "../components/fees";
 import { supabase } from "../lib/supabase";
+import { getFinanceSettings } from "../utils/roleCapabilities";
 import { buildPortalFeeInstructions } from "../utils/portalHubHelpers";
 import {
   getRoleSpecification,
@@ -608,6 +609,11 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
     ? "TRACKED"
     : "NOT MARKED";
   const latestPaidReceipt = feeRecords.find((r) => r.paid_amount > 0) || null;
+  const financePrefs = getFinanceSettings();
+  const upiId = financePrefs.instituteUpiId || "pradeepclasses@upi";
+  const upiDeepLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
+    instituteInfo.name || "Pradeep Classes"
+  )}&am=${Math.max(1, totalFeeDue)}&cu=INR&tn=${encodeURIComponent(`Fee ${admissionNo}`)}`;
   const hourNow = new Date().getHours();
   const timeGreeting =
     hourNow < 12 ? "Good Morning" : hourNow < 17 ? "Good Afternoon" : "Good Evening";
@@ -1118,6 +1124,39 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
                 </div>
               </div>
             </div>
+
+            {feeInstruction.hasDue && (
+              <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <div className="font-extrabold text-[#102f50] dark:text-blue-200">
+                    Direct Institute UPI ID
+                  </div>
+                  <div className="font-mono font-bold text-blue-700 dark:text-blue-300 mt-0.5">
+                    {upiId}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+                        navigator.clipboard.writeText(upiId).catch(() => {});
+                        setPortalNotice({ type: "success", message: `Copied UPI ID: ${upiId}` });
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-700 bg-white dark:bg-slate-800 text-blue-700 dark:text-blue-300 font-bold hover:bg-blue-50 transition"
+                  >
+                    Copy UPI
+                  </button>
+                  <a
+                    href={upiDeepLink}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold transition"
+                  >
+                    Pay ₹{totalFeeDue.toLocaleString("en-IN")} via UPI
+                  </a>
+                </div>
+              </div>
+            )}
 
             <div className="flex justify-end gap-2 pt-2">
               <Button

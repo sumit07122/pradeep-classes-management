@@ -12,7 +12,6 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
     isInstalled,
     isStandalone,
     triggerInstall,
-    markAsInstalled,
   } = usePWAInstall();
 
   const [isInstalling, setIsInstalling] = useState(false);
@@ -28,13 +27,7 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
       const accepted = await triggerInstall();
       if (accepted) {
         setJustInstalled(true);
-        return;
       }
-      // If browser deferred prompt already fired or completed, mark ready
-      markAsInstalled();
-      setJustInstalled(true);
-    } catch {
-      markAsInstalled();
     } finally {
       setIsInstalling(false);
     }

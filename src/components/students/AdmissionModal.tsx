@@ -15,10 +15,19 @@ import { generateSecurePassword } from "../users/UserManagementTab";
 import { CredentialsModal, type CredentialsInfo } from "../users/CredentialsModal";
 import type { Student } from "../../types";
 
+export interface AdmissionInitialValues {
+  studentName?: string;
+  parentName?: string;
+  phone?: string;
+  className?: string;
+  notes?: string;
+}
+
 interface AdmissionModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (student: Student, options?: { credentialsProvisioned?: boolean }) => void;
+  initialValues?: AdmissionInitialValues | null;
 }
 
 const CLASSES = [
@@ -44,6 +53,7 @@ export const AdmissionModal: React.FC<AdmissionModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  initialValues,
 }) => {
   const [batches, setBatches] = useState<LiveBatchOption[]>([]);
   const [loadingBatches, setLoadingBatches] = useState(false);
@@ -83,8 +93,25 @@ export const AdmissionModal: React.FC<AdmissionModalProps> = ({
     if (isOpen) {
       loadBatches();
       setTempPassword(generateSecurePassword(10));
+      if (initialValues) {
+        if (initialValues.studentName) setFullName(initialValues.studentName);
+        if (initialValues.parentName) setParentName(initialValues.parentName);
+        if (initialValues.phone) {
+          setPhone(initialValues.phone);
+          setParentPhone(initialValues.phone);
+        }
+        if (initialValues.className) {
+          const matchedClass = CLASSES.find(
+            (c) =>
+              c.toLowerCase() === initialValues.className?.trim().toLowerCase() ||
+              initialValues.className?.toLowerCase().includes(c.toLowerCase())
+          );
+          if (matchedClass) setClassName(matchedClass);
+        }
+        if (initialValues.notes) setNotes(initialValues.notes);
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, initialValues]);
 
   const loadBatches = async () => {
     setLoadingBatches(true);
