@@ -61,7 +61,7 @@ export const StudentEditModal: React.FC<StudentEditModalProps> = ({
   const [parentRelation, setParentRelation] = useState("Father");
   const [parentEmail, setParentEmail] = useState("");
   const [emergencyContact, setEmergencyContact] = useState("");
-  const [status, setStatus] = useState<StudentStatus>("Active");
+  const [status, setStatus] = useState<StudentStatus>("active");
   const [notes, setNotes] = useState("");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -73,7 +73,7 @@ export const StudentEditModal: React.FC<StudentEditModalProps> = ({
       setPhone(student.phone || "");
       setEmail(student.email || "");
       setDateOfBirth(student.date_of_birth || "");
-      setGender(student.gender || "male");
+      setGender(((student.gender || "male").toLowerCase() as "male" | "female" | "other") || "male");
       setAddress(student.address || "");
       setCity(student.city || "Mathura");
       setClassName(normalizeOrdinalClass(student.class_name));
@@ -82,7 +82,8 @@ export const StudentEditModal: React.FC<StudentEditModalProps> = ({
       setParentRelation(student.parent_relation || "Father");
       setParentEmail(student.parent_email || "");
       setEmergencyContact(student.emergency_contact || "");
-      setStatus(student.status);
+      const normalizedStatus = (student.status || "active").toLowerCase().replace(/\s+/g, "_");
+      setStatus((normalizedStatus === "inactive" ? "archived" : normalizedStatus) as StudentStatus);
       setNotes(student.notes || "");
       setError(null);
     }
@@ -189,12 +190,14 @@ export const StudentEditModal: React.FC<StudentEditModalProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1">Status</label>
               <select
                 value={status}
-                onChange={(e) => setStatus(e.target.value as any)}
+                onChange={(e) => setStatus(e.target.value as StudentStatus)}
                 className="w-full h-10 px-3 rounded-lg border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-[#16466f]"
               >
-                <option value="Active">Active</option>
-                <option value="On hold">On hold</option>
-                <option value="Inactive">Inactive</option>
+                <option value="active">Active</option>
+                <option value="on_hold">On Hold</option>
+                <option value="alumni">Alumni / Passed Out</option>
+                <option value="dropped_out">Dropped Out</option>
+                <option value="archived">Archived / Inactive</option>
               </select>
             </div>
           </div>

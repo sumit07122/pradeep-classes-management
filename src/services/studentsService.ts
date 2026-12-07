@@ -1,6 +1,21 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import type { Student, StudentFilterParams, StudentBatchHistory, StudentStatus } from "../types";
 
+const VALID_DB_STUDENT_STATUSES = new Set([
+  "active",
+  "on_hold",
+  "alumni",
+  "rusticated",
+  "dropped_out",
+  "archived",
+]);
+
+function normalizeDbStudentStatus(status?: string): string {
+  const raw = (status || "active").trim().toLowerCase().replace(/\s+/g, "_");
+  if (raw === "inactive") return "archived";
+  return VALID_DB_STUDENT_STATUSES.has(raw) ? raw : "active";
+}
+
 let mockClient: any = null;
 
 export function setSupabaseClient(client: any) {
@@ -255,7 +270,7 @@ export const studentsService = {
           email: data.email,
           parent_name: data.parent_name,
           parent_phone: data.parent_phone,
-          status: "Active",
+          status: (data.status || "active") as StudentStatus,
           is_demo: false,
           created_at: data.created_at,
         },
@@ -280,7 +295,7 @@ export const studentsService = {
       if (updates.phone !== undefined) payload.phone = updates.phone.trim();
       if (updates.email !== undefined) payload.email = updates.email?.trim() || null;
       if (updates.date_of_birth !== undefined) payload.date_of_birth = updates.date_of_birth || null;
-      if (updates.gender !== undefined) payload.gender = updates.gender || null;
+      if (updates.gender !== undefined) payload.gender = updates.gender ? updates.gender.trim().toLowerCase() : null;
       if (updates.address !== undefined) payload.address = updates.address?.trim() || null;
       if (updates.city !== undefined) payload.city = updates.city?.trim() || "Mathura";
       if (updates.emergency_contact !== undefined) payload.emergency_contact = updates.emergency_contact?.trim() || null;
@@ -290,12 +305,7 @@ export const studentsService = {
       if (updates.parent_email !== undefined) payload.parent_email = updates.parent_email?.trim() || null;
       if (updates.notes !== undefined) payload.notes = updates.notes?.trim() || null;
       if (updates.status !== undefined) {
-        payload.status =
-          updates.status === "Active"
-            ? "active"
-            : updates.status === "On hold"
-            ? "on_hold"
-            : "inactive";
+        payload.status = normalizeDbStudentStatus(updates.status);
       }
 
       const { data, error } = await supabase
@@ -318,12 +328,7 @@ export const studentsService = {
           batch_name: data.batch_name,
           batch_id: data.batch_id,
           phone: data.phone || "",
-          status:
-            data.status === "active"
-              ? "Active"
-              : data.status === "on_hold"
-              ? "On hold"
-              : "Inactive",
+          status: (data.status || "active") as StudentStatus,
           is_demo: false,
           created_at: data.created_at,
         },
@@ -341,7 +346,7 @@ export const studentsService = {
     try {
       const { error } = await supabase
         .from("students")
-        .update({ status: "inactive" })
+        .update({ status: "archived" })
         .eq("id", id);
 
       if (error) {
