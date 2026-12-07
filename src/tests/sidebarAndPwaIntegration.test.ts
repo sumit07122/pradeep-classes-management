@@ -45,21 +45,22 @@ describe("Persistent SaaS Sidebar, Topbar & AppShell Integration", () => {
     expect(collapsedSidebarMarkup).toContain("sidebar-collapsed");
   });
 
-  it("renders sidebar toggle button on Topbar for all operational roles", () => {
+  it("renders All Modules / Menu launcher button on Topbar for all operational roles", () => {
     for (const role of ["student", "teacher", "admin", "owner", "accountant"] as const) {
       const topbarMarkup = renderToStaticMarkup(
-        React.createElement(Topbar, {
-          onOpenMobileNav: () => {},
-          onToggleSidebar: () => {},
-          isSidebarCollapsed: false,
-          pageTitle: "Test Page",
-          userRole: role,
-          onSignOut: () => {},
-        })
+        React.createElement(
+          MemoryRouter,
+          null,
+          React.createElement(Topbar, {
+            pageTitle: "Test Page",
+            userRole: role,
+            onSignOut: () => {},
+          })
+        )
       );
 
-      expect(topbarMarkup).toContain("sidebar-toggle-btn");
-      expect(topbarMarkup).toContain("Hide sidebar navigation");
+      expect(topbarMarkup).toContain('href="/menu"');
+      expect(topbarMarkup).toContain("All Modules Menu");
     }
   });
 

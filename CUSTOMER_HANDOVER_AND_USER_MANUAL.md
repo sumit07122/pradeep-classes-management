@@ -32,7 +32,7 @@ All campus users sign in through a single unified login page (`/login`). The sys
 
 | Campus Role | Login Username / ID Format | Default Landing Workspace | How Credentials Are Managed |
 | :--- | :--- | :--- | :--- |
-| **Institute Owner / Director** | `owner@pradeepclasses.in` (or `admin@pradeepclasses.in`) | Executive Overview Hub (`/dashboard`) | Managed in **Settings → My Profile & Security** |
+| **Institute Owner / Director** | `admin` (or `admin@pradeepclasses.in`) | Executive Overview Hub (`/dashboard`) | Managed in **Settings → My Profile & Security** |
 | **Campus Administrator** | Assigned Admin Email / Username | Campus Admin Dashboard (`/dashboard`) | Provisioned by Owner in **Settings → User Accounts & Logins** |
 | **Finance & Accounts Officer** | `finance@pradeepclasses.in` (or `finance`) | Finance & P&L Command Center (`/finance`) | Provisioned by Owner in **Settings → User Accounts & Logins** |
 | **Subject Faculty / Teacher** | Teacher Name or Handle (e.g. `Avinash Sir` or `avinash.sir@faculty.pradeepclasses.in`) | Faculty Workspace (`/dashboard`) | Auto-linked in **Settings → User Accounts & Logins** |
@@ -57,7 +57,7 @@ All campus users sign in through a single unified login page (`/login`). The sys
 
 ### B. Student Admissions & Walk-In Enquiries (`/enquiries` & `/students`)
 1. **Walk-In / Website Enquiries (`/enquiries`):**
-   - Log new walk-in or phone leads, schedule demo classes, record follow-up notes, and convert leads into enrolled students in one click.
+   - Log new walk-in or phone leads, schedule demo classes, record follow-up notes, and click **Admit** on any lead to open the pre-filled Admission form and mark the enquiry as enrolled in one step.
 2. **Admitting a Student (`/students`):**
    - Click **Admit Student**.
    - Enter student name, class/course, assigned batch, guardian name, and parent WhatsApp mobile number.
@@ -129,7 +129,7 @@ All campus users sign in through a single unified login page (`/login`). The sys
 1. Sign in using the student's **Admission Number** (e.g. `PC-2026-0001`).
 2. **Quick Top Actions:**
    - **ID Photo:** Upload or update the student's official ID card photo (until locked by administration after ID printing).
-   - **Pay Fee:** View current fee balance and official campus UPI / counter payment instructions.
+   - **Pay Fee:** View current fee balance, copy the official institute UPI ID (`pradeepclasses@upi` or configured handle), and tap **Pay via UPI** to open any installed UPI app directly with the balance pre-filled.
    - **Ask Doubt:** Submit a question directly to subject faculty.
    - **Portal Settings:** Configure **Default Portal Start View**, **Parent Attendance Check-In Alerts**, **Pending Homework Banner**, and **Weekly Test Score Alerts**.
 3. **Dedicated Student Modules:**
@@ -151,7 +151,7 @@ Use this checklist when handing over the platform to the Pradeep Classes adminis
 - [ ] **Step 3 — Configure Finance Counter Settings:** On `/finance`, open **Finance Settings** and confirm the Receipt Prefix (`PC-REC-2026-`), Official Campus UPI ID, and opening cash drawer float.
 - [ ] **Step 4 — Verify Batches & Class Timetables:** Open `/batches` and `/timetable` to confirm all active batches, classroom capacities, and weekly lecture slots.
 - [ ] **Step 5 — Provision Staff Logins:** Open **Settings → User Accounts & Logins** (`/settings/users`), create accounts for the Finance Officer and Faculty members, and dispatch their credentials via WhatsApp.
-- [ ] **Step 6 — Install Mobile App (PWA):** On mobile or desktop browser, open the home page (`/`) and tap **Install App** so staff and students have the 1-tap Pradeep Classes icon on their home screen.
+- [ ] **Step 6 — Install Mobile App (PWA):** On mobile or desktop browser, open `pradeepclasses.in` or `app.pradeepclasses.in/login` and tap **Install App** so staff and students have the 1-tap Pradeep Classes icon on their home screen.
 
 ---
 

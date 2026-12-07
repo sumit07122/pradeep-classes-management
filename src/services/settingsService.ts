@@ -1,6 +1,12 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import type { InstituteSettings, WhatsAppSettings } from "../types/settings";
 import { sanitizePhone, sanitizeSafeUrl, sanitizeText } from "../utils/sanitize";
+import {
+  getAdminSettings,
+  getFinanceSettings,
+  saveAdminSettings,
+  saveFinanceSettings,
+} from "../utils/roleCapabilities";
 
 const DEFAULT_INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
 
@@ -300,6 +306,61 @@ export const settingsService = {
       return { data: formatted };
     } catch (err: any) {
       return { data: null, error: err.message };
+    }
+  },
+
+  /**
+   * Hydrate institute-wide governance and finance preferences (UPI ID, receipt prefix, thresholds)
+   * from Supabase into localStorage so all devices share up-to-date institute rules.
+   */
+  async hydrateWorkspacePreferences(): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) return;
+    try {
+      const { data, error } = await supabase
+        .from("institute_settings")
+        .select("workspace_preferences")
+        .maybeSingle();
+
+      if (error || !data?.workspace_preferences || typeof data.workspace_preferences !== "object") {
+        return;
+      }
+
+      const prefs = data.workspace_preferences as Record<string, any>;
+      if (prefs.admin && typeof prefs.admin === "object") {
+        saveAdminSettings(prefs.admin);
+      }
+      if (prefs.finance && typeof prefs.finance === "object") {
+        saveFinanceSettings(prefs.finance);
+      }
+    } catch {
+      // Non-blocking best-effort hydration
+    }
+  },
+
+  /**
+   * Persist institute-wide governance and finance preferences to Supabase institute_settings.
+   */
+  async syncWorkspacePreferences(): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) return;
+    try {
+      const payload = {
+        workspace_preferences: {
+          admin: getAdminSettings(),
+          finance: getFinanceSettings(),
+        },
+        updated_at: new Date().toISOString(),
+      };
+
+      const { data: existing } = await supabase
+        .from("institute_settings")
+        .select("id")
+        .maybeSingle();
+
+      if (existing?.id) {
+        await supabase.from("institute_settings").update(payload).eq("id", existing.id);
+      }
+    } catch {
+      // Non-blocking sync (e.g. non-admin users keep localStorage only)
     }
   },
 };

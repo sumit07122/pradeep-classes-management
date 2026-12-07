@@ -61,6 +61,7 @@ import {
   saveFinanceSettings,
   type FinanceDeskSettings,
 } from "../utils/roleCapabilities";
+import { settingsService } from "../services/settingsService";
 import type {
   FinancialDashboardSummary,
   InstituteIncome,
@@ -146,6 +147,7 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
     e.preventDefault();
     const saved = saveFinanceSettings(financePrefs);
     setFinancePrefs(saved);
+    void settingsService.syncWorkspacePreferences();
     setNotice(
       `Finance & Billing settings saved (Receipt Prefix: ${saved.receiptPrefix}, UPI: ${saved.instituteUpiId}, Default Mode: ${saved.defaultPaymentMode.toUpperCase()}).`
     );

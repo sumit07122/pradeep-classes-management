@@ -42,6 +42,7 @@ import { useAuth } from "../hooks/useAuth";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { feesService } from "../services/feesService";
 import { attendanceService } from "../services/attendanceService";
+import { settingsService } from "../services/settingsService";
 import { getQueryCache, setQueryCache, invalidateQueryCache } from "../utils/queryCache";
 import {
   getRoleSpecification,
@@ -198,6 +199,7 @@ export const Dashboard: React.FC = () => {
     e.preventDefault();
     const saved = saveAdminSettings(adminPrefs);
     setAdminPrefs(saved);
+    void settingsService.syncWorkspacePreferences();
     invalidateQueryCache("dashboard:");
     setNotice({
       type: "success",

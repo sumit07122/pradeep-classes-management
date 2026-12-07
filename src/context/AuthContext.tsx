@@ -1,6 +1,7 @@
 import React, { createContext, useEffect, useState, useMemo, useCallback } from "react";
 import { isSupabaseConfigured } from "../lib/env";
 import { authService } from "../services/authService";
+import { settingsService } from "../services/settingsService";
 import type { UserProfile, UserRole } from "../types";
 
 export interface ImpersonationState {
@@ -79,6 +80,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setRole(res.profile.role);
     setIsAuthenticated(true);
     setAuthError(null);
+    void settingsService.hydrateWorkspacePreferences();
   }, []);
 
   useEffect(() => {

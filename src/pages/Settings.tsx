@@ -96,6 +96,7 @@ export const Settings: React.FC<SettingsProps> = ({
     if (isManagement) {
       saveAdminSettings(adminPrefs);
       saveFinanceSettings(financePrefs);
+      void settingsService.syncWorkspacePreferences();
     } else if (role === "accountant") {
       saveFinanceSettings(financePrefs);
     } else if (role === "teacher") {
