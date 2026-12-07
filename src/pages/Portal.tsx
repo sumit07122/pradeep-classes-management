@@ -1135,7 +1135,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
                     {upiId}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -1153,6 +1153,18 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold transition"
                   >
                     Pay ₹{totalFeeDue.toLocaleString("en-IN")} via UPI
+                  </a>
+                  <a
+                    href={`https://wa.me/918126180408?text=${encodeURIComponent(
+                      `Hello Pradeep Classes, I have paid ₹${totalFeeDue.toLocaleString(
+                        "en-IN"
+                      )} via UPI (${upiId}) for ${displayName} (${admissionNo}). Please verify & issue my receipt.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold hover:bg-emerald-100 transition"
+                  >
+                    Send Proof on WhatsApp
                   </a>
                 </div>
               </div>
