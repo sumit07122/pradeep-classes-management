@@ -18,6 +18,11 @@ export default defineConfig({
       "src/tests/financePortalAccess.test.ts",
       "src/tests/registerRosterMapping.test.ts",
       "src/tests/userManagementUi.test.ts",
+      "src/tests/coursesAndClassrooms.test.ts",
+      "src/tests/customFeeConcessions.test.ts",
+      "src/tests/multiTeacherAllocation.test.ts",
+      "src/tests/teacherAttendance.test.ts",
+      "src/tests/timetableWeeklySync.test.ts",
     ],
   },
 });
