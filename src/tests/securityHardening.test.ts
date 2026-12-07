@@ -166,4 +166,25 @@ describe("Security Hardening & Phase 1 Patch Verification", () => {
     expect(fnSource.includes("audit_logs")).toBe(true);
     expect(fnSource.includes("super_admin")).toBe(false);
   });
+
+  it("Migration 0038 resolves role aliases strictly from active DB profiles and auth-login forbids wildcard CORS", () => {
+    const migSource = fs.readFileSync(
+      path.resolve(process.cwd(), "supabase/migrations/0038_fix_login_identifier_role_fallback.sql"),
+      "utf8"
+    );
+    expect(migSource.includes("GRANT EXECUTE ON FUNCTION public.resolve_login_identifier(text) TO service_role")).toBe(
+      true
+    );
+    expect(migSource.includes("REVOKE ALL ON FUNCTION public.resolve_login_identifier(text) FROM PUBLIC, anon, authenticated")).toBe(
+      true
+    );
+    expect(migSource.includes("p.role::text IN ('admin', 'owner')")).toBe(true);
+
+    const authLoginSource = fs.readFileSync(
+      path.resolve(process.cwd(), "supabase/functions/auth-login/index.ts"),
+      "utf8"
+    );
+    expect(authLoginSource.includes('"Access-Control-Allow-Origin": "*"')).toBe(false);
+    expect(authLoginSource.includes("isTrustedOrigin")).toBe(true);
+  });
 });

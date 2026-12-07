@@ -162,7 +162,7 @@ export const authService = {
 
       if (fnError) {
         const ctxStatus = (fnError as any)?.context?.status;
-        if (ctxStatus === 404) {
+        if (ctxStatus === undefined || ctxStatus === 404 || ctxStatus === 502 || ctxStatus === 503) {
           edgeFailedDueToDeployment = true;
         } else {
           let errBody: any = null;
@@ -249,7 +249,9 @@ export const authService = {
 
     return {
       user: null,
-      error: "Authentication service unavailable or credentials invalid.",
+      error: edgeFailedDueToDeployment
+        ? "Username sign-in requires the auth-login Edge Function in Supabase. Sign in using your full official email address, or deploy auth-login."
+        : "Invalid login credentials.",
     };
   },
 

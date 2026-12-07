@@ -5,16 +5,31 @@ const DEFAULT_ALLOWED_ORIGINS = new Set([
   "https://app.pradeepclasses.in",
   "https://pradeepclasses.in",
   "http://localhost:3000",
+  "http://127.0.0.1:3000",
 ]);
 
-function buildCorsHeaders(req: Request): Record<string, string> {
-  const configuredOrigin = (Deno.env.get("ALLOWED_ORIGIN") || "").trim();
-  const reqOrigin = (req.headers.get("origin") || "").trim();
-  let allowOrigin = configuredOrigin || "https://app.pradeepclasses.in";
+const ALLOWED_ORIGIN_PATTERNS = [
+  /^https:\/\/[a-z0-9-]+\.pradeepclasses\.in$/i,
+  /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-east1\.run\.app$/i,
+  /^https:\/\/[a-z0-9-]+\.vercel\.app$/i,
+];
 
-  if (reqOrigin && (reqOrigin === configuredOrigin || DEFAULT_ALLOWED_ORIGINS.has(reqOrigin))) {
-    allowOrigin = reqOrigin;
-  }
+function isTrustedOrigin(origin: string, configuredOrigins: string[]): boolean {
+  if (!origin) return false;
+  if (configuredOrigins.includes(origin)) return true;
+  if (DEFAULT_ALLOWED_ORIGINS.has(origin)) return true;
+  return ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin));
+}
+
+function buildCorsHeaders(req: Request): Record<string, string> {
+  const configuredOrigins = (Deno.env.get("ALLOWED_ORIGIN") || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const reqOrigin = (req.headers.get("origin") || "").trim();
+  const allowOrigin = isTrustedOrigin(reqOrigin, configuredOrigins)
+    ? reqOrigin
+    : configuredOrigins[0] || "https://app.pradeepclasses.in";
 
   return {
     "Access-Control-Allow-Origin": allowOrigin,
