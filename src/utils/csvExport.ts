@@ -1,5 +1,6 @@
 import type { Student } from "../types";
 import { sanitizeCsvCell } from "./sanitize";
+import { getLocalIsoDate } from "./dateHelpers";
 
 export function exportStudentsToCSV(students: Student[], filename?: string): boolean {
   if (!students || students.length === 0) {
@@ -51,7 +52,7 @@ export function exportStudentsToCSV(students: Student[], filename?: string): boo
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  const today = new Date().toISOString().split("T")[0];
+  const today = getLocalIsoDate();
   link.setAttribute("href", url);
   link.setAttribute("download", filename || `pradeep-classes-students-${today}.csv`);
   document.body.appendChild(link);

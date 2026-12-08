@@ -111,7 +111,6 @@ export const Fees: React.FC = () => {
       const [recordsRes, summaryRes, studentsRes] = await Promise.all([
         feesService.getFeeRecords({
           status: statusFilter,
-          query: searchTerm,
           startDate: startDate || undefined,
           endDate: endDate || undefined,
         }),
@@ -472,7 +471,7 @@ export const Fees: React.FC = () => {
             </table>
           </div>
         </div>
-      ) : records.length === 0 && !searchTerm && statusFilter === "all" ? (
+      ) : records.length === 0 && !searchTerm && statusFilter === "all" && !startDate && !endDate ? (
         <EmptyState
           title="No Fee Records Yet"
           description="Start issuing tuition fee invoices to enrolled students to track collections and generate receipts."

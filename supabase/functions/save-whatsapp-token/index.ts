@@ -129,11 +129,21 @@ Deno.serve(async (req: Request) => {
     const clearToken = Boolean(body?.clear);
 
     if (clearToken) {
-      await supabase.from("whatsapp_secrets").delete().eq("institute_id", profile.institute_id);
-      await supabase
+      const { error: delErr } = await supabase
+        .from("whatsapp_secrets")
+        .delete()
+        .eq("institute_id", profile.institute_id);
+      const { error: updErr } = await supabase
         .from("whatsapp_settings")
         .update({ has_api_token: false, token_last4: null, updated_at: new Date().toISOString() })
         .eq("institute_id", profile.institute_id);
+
+      if (delErr || updErr) {
+        return new Response(
+          JSON.stringify({ error: "Failed to clear WhatsApp token configuration" }),
+          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
 
       return new Response(
         JSON.stringify({ success: true, has_api_token: false, token_last4: null }),
@@ -169,7 +179,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    await supabase
+    const { error: settingsUpdateErr } = await supabase
       .from("whatsapp_settings")
       .update({
         has_api_token: true,
@@ -177,6 +187,13 @@ Deno.serve(async (req: Request) => {
         updated_at: new Date().toISOString(),
       })
       .eq("institute_id", profile.institute_id);
+
+    if (settingsUpdateErr) {
+      return new Response(JSON.stringify({ error: "Failed to sync WhatsApp settings metadata" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     return new Response(
       JSON.stringify({ success: true, has_api_token: true, token_last4: last4 }),

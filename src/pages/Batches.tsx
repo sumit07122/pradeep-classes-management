@@ -43,19 +43,25 @@ export const Batches: React.FC = () => {
   const [deletingBatch, setDeletingBatch] = useState<Batch | null>(null);
   const [assigningFacultyBatch, setAssigningFacultyBatch] = useState<Batch | null>(null);
   const [rosterBatch, setRosterBatch] = useState<Batch | null>(null);
+  const [archivingBatchId, setArchivingBatchId] = useState<string | null>(null);
 
   const loadBatches = async () => {
     setLoading(true);
-    const [res, coursesRes] = await Promise.all([
-      batchesService.getBatches(),
-      batchesService.getCourses(),
-    ]);
-    if (res.error) {
-      setNotice({ message: res.error, type: "error" });
+    try {
+      const [res, coursesRes] = await Promise.all([
+        batchesService.getBatches(),
+        batchesService.getCourses(),
+      ]);
+      if (res.error) {
+        setNotice({ message: res.error, type: "error" });
+      }
+      setBatches(res.data);
+      setCourses(coursesRes.data);
+    } catch (err: any) {
+      setNotice({ message: err?.message || "Failed to load batches.", type: "error" });
+    } finally {
+      setLoading(false);
     }
-    setBatches(res.data);
-    setCourses(coursesRes.data);
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -108,16 +114,22 @@ export const Batches: React.FC = () => {
   };
 
   const handleArchiveBatch = async (batch: Batch) => {
+    if (archivingBatchId === batch.id) return;
     if (!confirm(`Are you sure you want to archive batch "${batch.name}"? Active students will need to be reallocated.`)) {
       return;
     }
 
-    const res = await batchesService.archiveBatch(batch.id);
-    if (!res.success) {
-      setNotice({ message: res.error || "Failed to archive batch.", type: "error" });
-    } else {
-      setNotice({ message: `Batch "${batch.name}" archived.`, type: "success" });
-      await loadBatches();
+    setArchivingBatchId(batch.id);
+    try {
+      const res = await batchesService.archiveBatch(batch.id);
+      if (!res.success) {
+        setNotice({ message: res.error || "Failed to archive batch.", type: "error" });
+      } else {
+        setNotice({ message: `Batch "${batch.name}" archived.`, type: "success" });
+        await loadBatches();
+      }
+    } finally {
+      setArchivingBatchId(null);
     }
   };
 

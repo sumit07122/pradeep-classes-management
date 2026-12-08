@@ -141,14 +141,36 @@ export const DataMigration: React.FC = () => {
         setErrorNotice(`Missing required columns: ${missing.join(", ")}. Please use the official template.`);
       }
 
+      const parseCsvLine = (line: string): string[] => {
+        const result: string[] = [];
+        let current = "";
+        let inQuotes = false;
+        for (let c = 0; c < line.length; c++) {
+          const ch = line[c];
+          if (ch === '"') {
+            if (inQuotes && line[c + 1] === '"') {
+              current += '"';
+              c++;
+            } else {
+              inQuotes = !inQuotes;
+            }
+          } else if (ch === "," && !inQuotes) {
+            result.push(current.trim());
+            current = "";
+          } else {
+            current += ch;
+          }
+        }
+        result.push(current.trim());
+        return result;
+      };
+
       const rows: any[] = [];
       for (let i = 1; i < lines.length; i++) {
-        // Handle comma splitting with quoted strings
-        const matches = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || lines[i].split(",");
+        const matches = parseCsvLine(lines[i]);
         const rowObj: Record<string, string> = {};
         rawHeaders.forEach((h, idx) => {
-          const val = matches[idx] ? matches[idx].replace(/^"|"$/g, "").trim() : "";
-          rowObj[h] = val;
+          rowObj[h] = matches[idx] ?? "";
         });
         rows.push(rowObj);
       }

@@ -207,7 +207,6 @@ Deno.serve(async (req: Request) => {
       .select("*")
       .eq("institute_id", instituteId)
       .eq("status", "pending")
-      .lt("attempts", 3)
       .limit(20);
 
     if (queueError) {
@@ -311,10 +310,11 @@ Deno.serve(async (req: Request) => {
         }
       } catch (err: any) {
         const newAttempts = (item.attempts || 0) + 1;
+        const maxAttempts = item.max_attempts || 3;
         await supabase
           .from("whatsapp_message_queue")
           .update({
-            status: newAttempts >= 3 ? "failed" : "pending",
+            status: newAttempts >= maxAttempts ? "failed" : "pending",
             attempts: newAttempts,
             error_message: String(err?.message || "Network error").slice(0, 300),
           })

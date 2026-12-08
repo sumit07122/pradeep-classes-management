@@ -24,12 +24,13 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (config) {
+    if (config && isOpen) {
       setCalculationType(config.calculation_type);
       setBaseAmount(config.base_amount.toString());
       setPerLectureRate(config.per_lecture_rate.toString());
+      setError(null);
     }
-  }, [config]);
+  }, [config, isOpen]);
 
   if (!isOpen || !config) return null;
 

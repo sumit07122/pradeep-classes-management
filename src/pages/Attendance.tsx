@@ -391,6 +391,7 @@ export const Attendance: React.FC = () => {
               </label>
               <input
                 type="date"
+                max={getTodayDateString()}
                 value={sessionDate}
                 onChange={(e) => setSessionDate(e.target.value)}
                 className="h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-800 bg-white font-mono outline-none focus:border-[#16466f]"

@@ -27,9 +27,13 @@ export const PaymentHistoryModal: React.FC<PaymentHistoryModalProps> = ({
 
   useEffect(() => {
     if (record && isOpen) {
+      setReversingPaymentId(null);
+      setReversalReason("");
+      setErrorNotice(null);
+      setSuccessNotice(null);
       loadHistory();
     }
-  }, [record, isOpen]);
+  }, [record?.id, isOpen]);
 
   const loadHistory = async () => {
     if (!record) return;

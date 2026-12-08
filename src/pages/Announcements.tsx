@@ -269,7 +269,7 @@ export const Announcements: React.FC = () => {
     setWhatsappForm({
       recipient_phone: "",
       recipient_name: "",
-      event_type: "manual_broadcast",
+      event_type: "announcement",
       message_body: "",
     });
     setIsWhatsAppModalOpen(true);
@@ -345,7 +345,7 @@ export const Announcements: React.FC = () => {
       setWhatsappForm({
         recipient_phone: "",
         recipient_name: "",
-        event_type: "manual_broadcast",
+        event_type: "announcement",
         message_body: "",
       });
       loadData();
@@ -982,7 +982,10 @@ export const Announcements: React.FC = () => {
               <Select
                 label="Select Specific Batch"
                 required
-                options={batches.map((b) => ({ value: b.id, label: b.name }))}
+                options={[
+                  { value: "", label: "-- Select Target Batch --" },
+                  ...batches.map((b) => ({ value: b.id, label: b.name })),
+                ]}
                 value={form.batch_id}
                 onChange={(e) => setForm({ ...form, batch_id: e.target.value })}
               />

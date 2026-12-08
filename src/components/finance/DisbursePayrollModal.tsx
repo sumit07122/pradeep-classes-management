@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { X, CheckCircle2, AlertCircle } from "lucide-react";
 import { Button } from "../common";
 import { disbursePayroll } from "../../services/financeService";
@@ -22,6 +22,15 @@ export const DisbursePayrollModal: React.FC<DisbursePayrollModalProps> = ({
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setPaymentMethod("bank_transfer");
+      setTransactionRef("");
+      setNotes("");
+      setError(null);
+    }
+  }, [isOpen, payroll?.id]);
 
   if (!isOpen || !payroll) return null;
 

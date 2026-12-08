@@ -1,5 +1,6 @@
 import React from 'react';
 import { Printer, CheckCircle } from 'lucide-react';
+import { getLocalIsoDate } from '../../utils/dateHelpers';
 import { Modal, Button } from '../common';
 
 interface PrintableReceiptModalProps {
@@ -33,7 +34,7 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
     window.print();
   };
 
-  const formattedDate = receipt.payment_date || new Date().toISOString().split('T')[0];
+  const formattedDate = receipt.payment_date || getLocalIsoDate();
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Official Tuition Fee Receipt">

@@ -594,15 +594,21 @@ export const Enquiries: React.FC = () => {
         }
         onSuccess={async (student) => {
           if (convertingLead) {
-            await enquiryService.updateEnquiry(convertingLead.id, { status: "enrolled" });
-            setEnquiries((prev) =>
-              prev.map((e) =>
-                e.id === convertingLead.id ? { ...e, status: "enrolled" } : e
-              )
-            );
-            setNotice(
-              `Converted lead to enrolled student: ${student.full_name} (${student.admission_no}).`
-            );
+            const updRes = await enquiryService.updateEnquiry(convertingLead.id, { status: "enrolled" });
+            if (!updRes.success) {
+              setNotice(
+                `Student ${student.full_name} admitted, but failed to update enquiry status: ${updRes.error || "Unknown error"}`
+              );
+            } else {
+              setEnquiries((prev) =>
+                prev.map((e) =>
+                  e.id === convertingLead.id ? { ...e, status: "enrolled" } : e
+                )
+              );
+              setNotice(
+                `Converted lead to enrolled student: ${student.full_name} (${student.admission_no}).`
+              );
+            }
           }
           setConvertingLead(null);
         }}

@@ -39,6 +39,12 @@ export const HistoricalFeeModal: React.FC<HistoricalFeeModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setSelectedStudentId("");
+      setSearchQuery("");
+      setCustomPeriod("");
+      setAmount("");
+      setNotes("");
+      setError(null);
       loadStudents();
       // Generate a suggested historical receipt prefix
       setReceiptNo(`HIST-${Date.now().toString().slice(-6)}`);

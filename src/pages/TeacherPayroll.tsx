@@ -15,9 +15,10 @@ import { DisbursePayrollModal } from "../components/finance/DisbursePayrollModal
 import { SalarySlipModal } from "../components/finance/SalarySlipModal";
 import { getTeacherSalaryConfigs, getTeacherPayrolls, generateMonthlyPayroll, deleteTeacherPayroll } from "../services/financeService";
 import type { TeacherSalaryConfig, TeacherPayroll as TeacherPayrollRecord } from "../types/finance";
+import { getLocalMonthString } from "../utils/dateHelpers";
 
 export const TeacherPayroll: React.FC = () => {
-  const currentMonthStr = new Date().toISOString().substring(0, 7); // 'YYYY-MM'
+  const currentMonthStr = getLocalMonthString(); // 'YYYY-MM'
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthStr);
   const [activeTab, setActiveTab] = useState<"payroll" | "configs">("payroll");
 

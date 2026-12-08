@@ -61,6 +61,7 @@ export const BatchModal: React.FC<BatchModalProps> = ({
       setStatus(initialData.status || "active");
     } else {
       setName("");
+      setCourseName(courses[0] || "");
       setAcademicYear("2026-2027");
       setMaxCapacity(40);
       setTiming("04:00 PM - 06:00 PM");

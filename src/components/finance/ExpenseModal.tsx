@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { getLocalIsoDate } from "../../utils/dateHelpers";
 import { X, UploadCloud, AlertCircle } from "lucide-react";
 import { Button } from "../common";
 import { createExpense, updateExpense } from "../../services/financeService";
@@ -19,9 +20,7 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
 }) => {
   const [category, setCategory] = useState<ExpenseCategory>("rent");
   const [amount, setAmount] = useState<string>("");
-  const [expenseDate, setExpenseDate] = useState<string>(
-    new Date().toISOString().split("T")[0]
-  );
+  const [expenseDate, setExpenseDate] = useState<string>(getLocalIsoDate());
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("upi");
   const [vendorName, setVendorName] = useState<string>("");
   const [description, setDescription] = useState<string>("");
@@ -41,7 +40,7 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
     } else {
       setCategory("rent");
       setAmount("");
-      setExpenseDate(new Date().toISOString().split("T")[0]);
+      setExpenseDate(getLocalIsoDate());
       setPaymentMethod("upi");
       setVendorName("");
       setDescription("");

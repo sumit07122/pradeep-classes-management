@@ -553,8 +553,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       } else if (createRole === "student" && !selectedStudentId) {
         setCreateModalError("Please select a student record to link or enter a registration number.");
         return;
-      } else if (createRole === "admin" || createRole === "owner") {
-        setCreateModalError("Username or email is required for administrator accounts.");
+      } else if (createRole === "admin" || createRole === "owner" || createRole === "accountant") {
+        setCreateModalError("Username or email is required for staff/admin accounts.");
         return;
       }
     }
@@ -1316,6 +1316,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                 setCreateRole(newRole);
                 setSelectedStudentId("");
                 setSelectedTeacherId("");
+                setCreateFullName("");
+                setCreatePhone("");
+                setCreateEmail("");
+                setCreateModalError(null);
               }}
               className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-[#16466f]"
             >

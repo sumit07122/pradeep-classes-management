@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { getLocalIsoDate } from "../../utils/dateHelpers";
 import { X, AlertCircle } from "lucide-react";
 import { Button } from "../common";
 import { createIncome, updateIncome } from "../../services/financeService";
@@ -19,9 +20,7 @@ export const IncomeModal: React.FC<IncomeModalProps> = ({
 }) => {
   const [sourceType, setSourceType] = useState<IncomeSourceType>("admission_fee");
   const [amount, setAmount] = useState<string>("");
-  const [incomeDate, setIncomeDate] = useState<string>(
-    new Date().toISOString().split("T")[0]
-  );
+  const [incomeDate, setIncomeDate] = useState<string>(getLocalIsoDate());
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("upi");
   const [transactionRef, setTransactionRef] = useState<string>("");
   const [description, setDescription] = useState<string>("");
@@ -39,7 +38,7 @@ export const IncomeModal: React.FC<IncomeModalProps> = ({
     } else {
       setSourceType("admission_fee");
       setAmount("");
-      setIncomeDate(new Date().toISOString().split("T")[0]);
+      setIncomeDate(getLocalIsoDate());
       setPaymentMethod("upi");
       setTransactionRef("");
       setDescription("");
