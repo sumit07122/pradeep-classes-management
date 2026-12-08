@@ -293,8 +293,13 @@ export const Students: React.FC = () => {
       message: `Student ${updated.full_name} updated successfully.`,
       type: "success",
     });
+    setAllStudents((prev) =>
+      prev.map((s) => (s.id === updated.id ? { ...s, ...updated } : s))
+    );
     if (selectedStudentForDrawer?.id === updated.id) {
-      setSelectedStudentForDrawer(updated);
+      setSelectedStudentForDrawer((prev) =>
+        prev ? { ...prev, ...updated } : updated
+      );
     }
     loadStudents();
   };

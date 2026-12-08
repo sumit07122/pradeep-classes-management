@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { invalidateQueryCache } from "../utils/queryCache";
 import type { Student, StudentFilterParams, StudentBatchHistory, StudentStatus } from "../types";
 
 const VALID_DB_STUDENT_STATUSES = new Set([
@@ -24,6 +25,39 @@ export function setSupabaseClient(client: any) {
 
 function getClient(): any {
   return mockClient || supabase;
+}
+
+function mapStudentRow(row: any): Student {
+  return {
+    id: row.id,
+    admission_no: row.admission_no,
+    full_name: row.full_name,
+    class_name: row.class_name,
+    batch_name: row.batch_name || "Unassigned",
+    batch_id: row.batch_id,
+    profile_id: row.profile_id,
+    phone: row.phone || "",
+    email: row.email,
+    date_of_birth: row.date_of_birth,
+    gender: row.gender,
+    address: row.address,
+    city: row.city || "Mathura",
+    emergency_contact: row.emergency_contact,
+    parent_name: row.parent_name,
+    parent_phone: row.parent_phone,
+    parent_relation: row.parent_relation,
+    parent_email: row.parent_email,
+    notes: row.notes,
+    photo_url: row.photo_url,
+    status: (row.status || "active") as StudentStatus,
+    status_reason: row.status_reason || undefined,
+    status_changed_at: row.status_changed_at || undefined,
+    exit_date: row.exit_date || undefined,
+    joined_on: row.joined_on,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    is_demo: false,
+  };
 }
 
 export interface LiveBatchOption {
@@ -319,19 +353,17 @@ export const studentsService = {
         return { data: null, error: error.message };
       }
 
+      if (data.profile_id && (updates.full_name !== undefined || updates.phone !== undefined)) {
+        const profileUpdate: Record<string, any> = {};
+        if (updates.full_name !== undefined) profileUpdate.full_name = data.full_name;
+        if (updates.phone !== undefined) profileUpdate.phone = data.phone || null;
+        await supabase.from("profiles").update(profileUpdate).eq("id", data.profile_id);
+      }
+
+      invalidateQueryCache();
+
       return {
-        data: {
-          id: data.id,
-          admission_no: data.admission_no,
-          full_name: data.full_name,
-          class_name: data.class_name,
-          batch_name: data.batch_name,
-          batch_id: data.batch_id,
-          phone: data.phone || "",
-          status: (data.status || "active") as StudentStatus,
-          is_demo: false,
-          created_at: data.created_at,
-        },
+        data: mapStudentRow(data),
       };
     } catch (err: any) {
       return { data: null, error: err?.message || "Failed to update student" };
@@ -353,6 +385,7 @@ export const studentsService = {
         return { success: false, error: error.message };
       }
 
+      invalidateQueryCache();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || "Failed to archive student" };
@@ -499,6 +532,7 @@ export const studentsService = {
         return { success: false, error: error.message };
       }
 
+      invalidateQueryCache();
       return { success: true };
     } catch (err: any) {
       return {
