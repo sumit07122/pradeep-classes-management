@@ -93,6 +93,7 @@ export const AdmissionModal: React.FC<AdmissionModalProps> = ({
     if (isOpen) {
       loadBatches();
       setTempPassword(generateSecurePassword(10));
+      setError(null);
       if (initialValues) {
         if (initialValues.studentName) setFullName(initialValues.studentName);
         if (initialValues.parentName) setParentName(initialValues.parentName);
@@ -109,6 +110,8 @@ export const AdmissionModal: React.FC<AdmissionModalProps> = ({
           if (matchedClass) setClassName(matchedClass);
         }
         if (initialValues.notes) setNotes(initialValues.notes);
+      } else {
+        resetForm();
       }
     }
   }, [isOpen, initialValues]);

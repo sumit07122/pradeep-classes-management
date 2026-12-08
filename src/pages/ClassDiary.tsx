@@ -28,6 +28,7 @@ import {
 import { diaryService } from "../services/diaryService";
 import { batchesService } from "../services/batchesService";
 import { useAuth } from "../hooks/useAuth";
+import { getLocalIsoDate } from "../utils/dateHelpers";
 import { supabase } from "../lib/supabase";
 import type { ClassSession, CreateClassDiaryDTO, SyllabusChapter } from "../types/diary";
 import type { Batch } from "../types";
@@ -52,7 +53,7 @@ export const ClassDiary: React.FC = () => {
 
   const [formBatchId, setFormBatchId] = useState("");
   const [formSubject, setFormSubject] = useState("Physics");
-  const [formDate, setFormDate] = useState(new Date().toISOString().split("T")[0]);
+  const [formDate, setFormDate] = useState(getLocalIsoDate());
   const [formStartTime, setFormStartTime] = useState("09:00");
   const [formEndTime, setFormEndTime] = useState("10:30");
   const [formDuration, setFormDuration] = useState(90);
@@ -197,7 +198,7 @@ export const ClassDiary: React.FC = () => {
         (selectedBatchId !== "all" ? selectedBatchId : batches[0]?.id || "")
     );
     setFormSubject(prefill?.subject || (selectedSubject !== "all" ? selectedSubject : "Mathematics"));
-    setFormDate(new Date().toISOString().split("T")[0]);
+    setFormDate(getLocalIsoDate());
     setFormStartTime("09:00");
     setFormEndTime("10:30");
     setFormDuration(90);

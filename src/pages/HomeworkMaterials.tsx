@@ -65,7 +65,7 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
     title: "",
     subject: "Physics",
     description: "",
-    due_date: new Date(Date.now() + 86400000 * 3).toISOString().split("T")[0],
+    due_date: getLocalIsoDate(new Date(Date.now() + 86400000 * 3)),
     max_marks: 20,
   });
 

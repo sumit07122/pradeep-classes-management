@@ -101,9 +101,13 @@ export const Reports: React.FC = () => {
       ] = await Promise.all([
         studentsService.getStudents(),
         batchesService.getBatches(),
-        feesService.getFeeRecords({ status: "all" }),
+        feesService.getFeeRecords({
+          status: "all",
+          startDate: filters.startDate,
+          endDate: filters.endDate,
+        }),
         feesService.getFeeSummary(),
-        academicsService.getExams(),
+        academicsService.getExams(selectedBatchId !== "all" ? selectedBatchId : undefined),
         getFinancialDashboard(filters.startDate, filters.endDate).catch(() => null),
         getIncomes(filters).catch(() => []),
         getExpenses(filters).catch(() => []),

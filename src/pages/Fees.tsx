@@ -53,6 +53,7 @@ export const Fees: React.FC = () => {
   const [isBatchInvoiceOpen, setIsBatchInvoiceOpen] = useState(false);
   const [isHistoricalFeeOpen, setIsHistoricalFeeOpen] = useState(false);
   const [collectRecord, setCollectRecord] = useState<FeeRecord | null>(null);
+  const [unfilteredRecords, setUnfilteredRecords] = useState<FeeRecord[]>([]);
   const [historyRecord, setHistoryRecord] = useState<FeeRecord | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<any | null>(null);
   const [whatsappModalData, setWhatsappModalData] = useState<{
@@ -108,17 +109,20 @@ export const Fees: React.FC = () => {
   const loadFeesData = async () => {
     setLoading(true);
     try {
-      const [recordsRes, summaryRes, studentsRes] = await Promise.all([
+      const hasLedgerFilter = statusFilter !== "all" || Boolean(startDate) || Boolean(endDate);
+      const [recordsRes, unfilteredRes, summaryRes, studentsRes] = await Promise.all([
         feesService.getFeeRecords({
           status: statusFilter,
           startDate: startDate || undefined,
           endDate: endDate || undefined,
         }),
+        hasLedgerFilter ? feesService.getFeeRecords({ status: "all" }) : Promise.resolve(null),
         feesService.getFeeSummary(),
         studentsService.getStudents({ status: "Active" }),
       ]);
 
       setRecords(recordsRes.data);
+      setUnfilteredRecords(unfilteredRes ? unfilteredRes.data : recordsRes.data);
       setSummary(summaryRes);
       setAllStudents(studentsRes.data || []);
     } catch (err: any) {
@@ -136,7 +140,7 @@ export const Fees: React.FC = () => {
   // Per-student fee aggregation for Student Custom Fee Plans tab
   const studentFeeRows = useMemo(() => {
     const map: Record<string, { billed: number; paid: number; due: number; latestRecord: FeeRecord | null }> = {};
-    records.forEach((r) => {
+    unfilteredRecords.forEach((r) => {
       if (!map[r.student_id]) {
         map[r.student_id] = { billed: 0, paid: 0, due: 0, latestRecord: r };
       }

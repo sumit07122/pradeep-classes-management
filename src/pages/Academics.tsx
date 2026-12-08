@@ -16,6 +16,7 @@ import { batchesService } from "../services/batchesService";
 import { studentsService } from "../services/studentsService";
 import { whatsappAutomationService } from "../services/whatsappAutomationService";
 import { useAuth } from "../hooks/useAuth";
+import { getLocalIsoDate } from "../utils/dateHelpers";
 import type { Exam, ExamMark } from "../types/academics";
 import type { Batch, Student } from "../types";
 
@@ -51,7 +52,7 @@ export const Academics: React.FC = () => {
     title: "",
     batch_id: "",
     subject: "",
-    exam_date: new Date().toISOString().split("T")[0],
+    exam_date: getLocalIsoDate(),
     total_marks: 100,
     passing_marks: 40,
   });
@@ -113,7 +114,7 @@ export const Academics: React.FC = () => {
         title: "",
         batch_id: batches[0]?.id || "",
         subject: "",
-        exam_date: new Date().toISOString().split("T")[0],
+        exam_date: getLocalIsoDate(),
         total_marks: 100,
         passing_marks: 40,
       });

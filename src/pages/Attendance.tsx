@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   ClipboardCheck,
@@ -125,19 +125,26 @@ export const Attendance: React.FC = () => {
     }
   }, [selectedBatchId, sessionDate]);
 
+  const rollCallReqIdRef = useRef(0);
+
   const loadRollCall = async (batchId: string, date: string) => {
+    const reqId = ++rollCallReqIdRef.current;
     setLoadingRollCall(true);
     setHasUnsavedChanges(false);
     try {
       const data = await attendanceService.getBatchRollCall(batchId, date);
+      if (reqId !== rollCallReqIdRef.current) return;
       setSession(data.session);
       setStudents(data.students);
       setSummary(data.summary);
     } catch (err: any) {
+      if (reqId !== rollCallReqIdRef.current) return;
       console.error("Error loading roll call:", err);
       setNotice({ type: "error", message: err.message || "Failed to load batch roll call." });
     } finally {
-      setLoadingRollCall(false);
+      if (reqId === rollCallReqIdRef.current) {
+        setLoadingRollCall(false);
+      }
     }
   };
 
