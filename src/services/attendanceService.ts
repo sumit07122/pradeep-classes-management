@@ -408,11 +408,12 @@ export const attendanceService = {
         remarks: r.remarks || null,
       }));
 
-      try {
-        await supabase
-          .from('teacher_attendance_records')
-          .upsert(payload, { onConflict: 'teacher_id,attendance_date' });
-      } catch {}
+      const { error: upsertErr } = await supabase
+        .from('teacher_attendance_records')
+        .upsert(payload, { onConflict: 'teacher_id,attendance_date' });
+      if (upsertErr) {
+        return { success: false, error: upsertErr.message };
+      }
 
       const localMap: Record<string, any> = {};
       records.forEach((r) => {

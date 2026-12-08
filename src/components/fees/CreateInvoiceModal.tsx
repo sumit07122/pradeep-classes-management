@@ -52,6 +52,11 @@ export const CreateInvoiceModal: React.FC<CreateInvoiceModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setEnableConcession(false);
+      setConcessionAmount(0);
+      setConcessionReason('');
+      setNotes('');
+      setSelectedPackageId('');
       loadData();
     }
   }, [isOpen]);
@@ -121,7 +126,7 @@ export const CreateInvoiceModal: React.FC<CreateInvoiceModalProps> = ({
       setError('Please select an enrolled student.');
       return;
     }
-    if (netPayable <= 0 && amount <= 0) {
+    if (amount <= 0 || netPayable <= 0) {
       setError('Invoice amount must be greater than zero.');
       return;
     }

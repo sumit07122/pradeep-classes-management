@@ -12,6 +12,7 @@ import {
   Send,
 } from "lucide-react";
 import { Button, Input, Select, Badge, LoadingSpinner, AlertNotice, Modal } from "../components/common";
+import { getLocalIsoDate } from "../utils/dateHelpers";
 import { materialsService } from "../services/materialsService";
 import { sanitizeSafeUrl } from "../utils/sanitize";
 import { batchesService } from "../services/batchesService";
@@ -364,7 +365,7 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
             </div>
           ) : (
             homeworkList.map((hw) => {
-              const isOverdue = new Date(hw.due_date) < new Date();
+              const isOverdue = Boolean(hw.due_date && hw.due_date < getLocalIsoDate());
               return (
                 <div
                   key={hw.id}

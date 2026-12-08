@@ -44,13 +44,40 @@ export interface AuthContextType {
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const IMPERSONATION_STORAGE_KEY = "pc_impersonation_state";
+
+function readStoredImpersonation(): ImpersonationState | null {
+  try {
+    if (typeof window === "undefined") return null;
+    const raw = window.sessionStorage.getItem(IMPERSONATION_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as ImpersonationState) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredImpersonation(state: ImpersonationState | null): void {
+  try {
+    if (typeof window === "undefined") return;
+    if (state) {
+      window.sessionStorage.setItem(IMPERSONATION_STORAGE_KEY, JSON.stringify(state));
+    } else {
+      window.sessionStorage.removeItem(IMPERSONATION_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [role, setRole] = useState<UserRole>("student");
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [impersonation, setImpersonation] = useState<ImpersonationState | null>(null);
+  const [impersonation, setImpersonation] = useState<ImpersonationState | null>(() =>
+    readStoredImpersonation()
+  );
 
   // Fail-closed profile loader
   const loadUserProfile = useCallback(async (userId: string) => {
@@ -174,13 +201,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: false, error: res.error || "Failed to switch account." };
       }
 
-      setImpersonation({
+      const nextImpersonation: ImpersonationState = {
         adminName,
         adminRole,
         targetName: res.user.full_name,
         targetRole: res.user.role,
         originalSession: res.originalSession,
-      });
+      };
+      writeStoredImpersonation(nextImpersonation);
+      setImpersonation(nextImpersonation);
       setUser(res.user);
       setRole(res.user.role);
       setIsAuthenticated(true);
@@ -198,6 +227,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const res = await authService.restoreSession(impersonation.originalSession);
     if (res.error || !res.user) {
+      writeStoredImpersonation(null);
       setImpersonation(null);
       setUser(null);
       setIsAuthenticated(false);
@@ -205,6 +235,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: res.error || "Admin session expired." };
     }
 
+    writeStoredImpersonation(null);
     setImpersonation(null);
     setUser(res.user);
     setRole(res.user.role);
@@ -214,6 +245,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [impersonation]);
 
   const signOut = useCallback(async () => {
+    writeStoredImpersonation(null);
     setImpersonation(null);
     setUser(null);
     setIsAuthenticated(false);

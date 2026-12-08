@@ -626,7 +626,7 @@ export const Teachers: React.FC<TeachersProps> = ({ initialShowModal = false }) 
                   <p className="text-[11px] text-amber-700 flex items-center gap-1.5 pt-1">
                     <Sparkles size={13} className="text-amber-500 shrink-0" />
                     <span>
-                      Faculty members log in directly using their Name (e.g. "{fullName.trim() || "Teacher Name"}"). Default password is PRADEEPCLASSES.
+                      Faculty members log in directly using their Name (e.g. "{fullName.trim() || "Teacher Name"}"). Share the temporary password shown above after creating the account.
                     </span>
                   </p>
                 </div>

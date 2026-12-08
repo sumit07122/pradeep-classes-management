@@ -197,6 +197,7 @@ export const StudentEditModal: React.FC<StudentEditModalProps> = ({
                 <option value="on_hold">On Hold</option>
                 <option value="alumni">Alumni / Passed Out</option>
                 <option value="dropped_out">Dropped Out</option>
+                <option value="rusticated">Rusticated</option>
                 <option value="archived">Archived / Inactive</option>
               </select>
             </div>

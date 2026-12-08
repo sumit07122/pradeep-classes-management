@@ -16,6 +16,7 @@ export const Button: React.FC<ButtonProps> = ({
   icon,
   className = "",
   disabled,
+  type = "button",
   ...props
 }) => {
   const baseClasses =
@@ -42,6 +43,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   return (
     <button
+      type={type}
       className={`${baseClasses} ${sizeClasses[size]} ${variantClasses[variant]} ${className}`}
       disabled={disabled || isLoading}
       {...props}

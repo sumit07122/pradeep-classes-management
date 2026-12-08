@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { invalidateQueryCache } from "../utils/queryCache";
+import { getLocalIsoDate } from "../utils/dateHelpers";
 import type { Student, StudentFilterParams, StudentBatchHistory, StudentStatus } from "../types";
 
 const VALID_DB_STUDENT_STATUSES = new Set([
@@ -520,16 +521,25 @@ export const studentsService = {
         status_changed_at: new Date().toISOString(),
         exit_date:
           exitDate ||
-          (isExitStatus ? new Date().toISOString().split("T")[0] : null),
+          (isExitStatus ? getLocalIsoDate() : null),
       };
 
-      const { error } = await client
+      const { data: updatedStudent, error } = await client
         .from("students")
         .update(payload)
-        .eq("id", id);
+        .eq("id", id)
+        .select("profile_id")
+        .maybeSingle();
 
       if (error) {
         return { success: false, error: error.message };
+      }
+
+      if (updatedStudent?.profile_id) {
+        await client
+          .from("profiles")
+          .update({ is_active: normalizedStatus === "active" || normalizedStatus === "on_hold" })
+          .eq("id", updatedStudent.profile_id);
       }
 
       invalidateQueryCache();

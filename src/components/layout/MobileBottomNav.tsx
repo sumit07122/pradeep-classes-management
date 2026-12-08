@@ -271,9 +271,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ userRole }) =>
         <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
           {items.map((item) => {
             const Icon = item.icon;
+            const exactOnlyPaths = new Set(["/", "/portal", "/finance", "/dashboard", "/menu"]);
             const isActive =
               location.pathname === item.path ||
-              (item.path !== "/" && location.pathname.startsWith(item.path));
+              (!exactOnlyPaths.has(item.path) && location.pathname.startsWith(item.path));
             return (
               <Link
                 key={item.id}

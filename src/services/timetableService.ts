@@ -255,7 +255,7 @@ export const timetableService = {
             );
 
             if (!clash.hasClash) {
-              await this.createTimetableEntry({
+              const createdRes = await this.createTimetableEntry({
                 batch_id: src.batch_id,
                 subject: src.subject,
                 day_of_week: targetDay as any,
@@ -265,7 +265,9 @@ export const timetableService = {
                 room_number: src.room_number,
                 is_active: true,
               });
-              created++;
+              if (!createdRes.error) {
+                created++;
+              }
             }
           }
         }
@@ -357,7 +359,7 @@ export const timetableService = {
           );
 
           if (!already) {
-            await this.createTimetableEntry({
+            const insRes = await this.createTimetableEntry({
               batch_id: b.id,
               subject: matchedConfig.subject,
               day_of_week: day as any,
@@ -366,7 +368,9 @@ export const timetableService = {
               room_number: matchedConfig.room,
               is_active: true,
             });
-            inserted++;
+            if (!insRes.error) {
+              inserted++;
+            }
           }
         }
       }

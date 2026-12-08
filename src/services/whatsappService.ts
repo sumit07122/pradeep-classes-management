@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { getLocalIsoDate } from "../utils/dateHelpers";
 import type { WhatsAppSettings, WhatsAppMessageQueueItem } from "../types";
 import { settingsService } from "./settingsService";
 
@@ -252,13 +253,13 @@ export const whatsappService = {
   ): Promise<boolean> {
     if (!isSupabaseConfigured || !supabase) return false;
     try {
-      const today = new Date().toISOString().split("T")[0];
+      const today = getLocalIsoDate();
       let query = supabase
         .from("whatsapp_message_queue")
         .select("id")
         .eq("student_id", studentId)
         .eq("event_type", eventType)
-        .gte("created_at", `${today}T00:00:00Z`);
+        .gte("created_at", `${today}T00:00:00+05:30`);
 
       if (referenceId) {
         query = query.eq("reference_id", referenceId);

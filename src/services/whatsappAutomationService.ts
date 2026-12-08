@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { whatsappService } from "./whatsappService";
+import { getLocalIsoDate, getLocalMonthString } from "../utils/dateHelpers";
 
 export interface AutomationExecutionResult {
   automationName: string;
@@ -139,7 +140,7 @@ export const whatsappAutomationService = {
     }
 
     try {
-      const today = dateParam || new Date().toISOString().split("T")[0];
+      const today = dateParam || getLocalIsoDate();
 
       // 1. Fetch all attendance sessions from today
       const { data: sessions, error: sessErr } = await supabase
@@ -320,10 +321,10 @@ export const whatsappAutomationService = {
       const { data: records, error } = await supabase
         .from("fee_records")
         .select(`
-          id, student_id, total_amount, paid_amount, due_date, fee_title,
+          id, student_id, amount, discount_amount, paid_amount, due_date, title,
           students (id, full_name, admission_no, phone, parent_phone, parent_name)
         `)
-        .eq("status", "pending")
+        .in("status", ["pending", "partial", "overdue"])
         .order("created_at", { ascending: false });
 
       if (error) throw error;
@@ -340,7 +341,8 @@ export const whatsappAutomationService = {
       const studentBalanceMap = new Map<string, { student: any; totalDue: number; feeTitles: string[] }>();
       records.forEach((r: any) => {
         if (!r.students) return;
-        const pendingAmount = Number(r.total_amount) - Number(r.paid_amount);
+        const netTotal = Math.max(0, Number(r.amount || 0) - Number(r.discount_amount || 0));
+        const pendingAmount = netTotal - Number(r.paid_amount || 0);
         if (pendingAmount <= 0) return;
 
         const current = studentBalanceMap.get(r.student_id) || {
@@ -349,8 +351,8 @@ export const whatsappAutomationService = {
           feeTitles: [],
         };
         current.totalDue += pendingAmount;
-        if (r.fee_title && !current.feeTitles.includes(r.fee_title)) {
-          current.feeTitles.push(r.fee_title);
+        if (r.title && !current.feeTitles.includes(r.title)) {
+          current.feeTitles.push(r.title);
         }
         studentBalanceMap.set(r.student_id, current);
       });
@@ -360,7 +362,7 @@ export const whatsappAutomationService = {
       const queueStatus = "pending";
 
       const rows: any[] = [];
-      const thisMonth = new Date().toISOString().slice(0, 7); // e.g. 2026-11
+      const thisMonth = getLocalMonthString(); // e.g. 2026-11
 
       for (const [studentId, item] of studentBalanceMap.entries()) {
         const rawPhone = item.student.parent_phone || item.student.phone || "0000000000";
@@ -433,7 +435,7 @@ export const whatsappAutomationService = {
       // 1. Fetch exam metadata
       const { data: exam, error: examErr } = await supabase
         .from("exams")
-        .select("id, title, subject, max_marks, exam_date, batches (name)")
+        .select("id, title, subject, total_marks, exam_date, batches (name)")
         .eq("id", examId)
         .single();
 
@@ -478,7 +480,7 @@ export const whatsappAutomationService = {
           body = `Dear Parent, ${m.students.full_name} was marked absent for ${exam.title} (${exam.subject}) assessment held on ${exam.exam_date} for ${batchName}. Please contact faculty for re-assessment. Pradeep Classes.`;
         } else {
           const score = Number(m.marks_obtained);
-          const max = Number(exam.max_marks);
+          const max = Number(exam.total_marks);
           const pct = max > 0 ? ((score / max) * 100).toFixed(1) : "0";
           body = `Dear Parent, ${m.students.full_name}'s scorecard for ${exam.title} (${exam.subject}) is evaluated: Score: ${score}/${max} (${pct}%). ${m.remarks ? "Faculty Remarks: " + m.remarks : ""} Pradeep Classes Academic Assessment Desk.`;
         }
@@ -494,7 +496,7 @@ export const whatsappAutomationService = {
           parameters: {
             exam_title: exam.title,
             subject: exam.subject,
-            max_marks: exam.max_marks,
+            max_marks: exam.total_marks,
             marks_obtained: m.marks_obtained,
             is_absent: m.is_absent,
           },
@@ -547,29 +549,32 @@ export const whatsappAutomationService = {
     }
 
     try {
-      const targetDate = params?.date || new Date().toISOString().split("T")[0];
+      const targetDate = params?.date || getLocalIsoDate();
 
-      // 1. Fetch class sessions for today
-      let sessionQuery = supabase
-        .from("class_sessions")
+      // 1. Fetch class diaries for today
+      let diaryQuery = supabase
+        .from("class_diaries")
         .select(`
-          id, batch_id, subject, topics_covered, session_date,
+          id, batch_id, topics_covered, class_sessions!inner(session_date, subject),
           batches (id, name)
         `)
-        .eq("session_date", targetDate);
+        .eq("class_sessions.session_date", targetDate);
 
       if (params?.batchId) {
-        sessionQuery = sessionQuery.eq("batch_id", params.batchId);
+        diaryQuery = diaryQuery.eq("batch_id", params.batchId);
       }
 
-      const { data: sessions, error: sErr } = await sessionQuery;
+      const { data: sessions, error: sErr } = await diaryQuery;
       if (sErr) throw sErr;
 
-      // 2. Fetch homework assigned today
+      // 2. Fetch homework assigned on targetDate (via created_at range)
+      const dayStart = `${targetDate}T00:00:00`;
+      const dayEnd = `${targetDate}T23:59:59.999`;
       let hwQuery = supabase
         .from("homework")
         .select("id, batch_id, title, description, due_date")
-        .eq("assigned_date", targetDate);
+        .gte("created_at", dayStart)
+        .lte("created_at", dayEnd);
 
       if (params?.batchId) {
         hwQuery = hwQuery.eq("batch_id", params.batchId);
@@ -597,7 +602,7 @@ export const whatsappAutomationService = {
         const bId = s.batch_id;
         const bName = s.batches?.name || "Academic Batch";
         const cur: BatchSummaryItem = batchSummaries.get(bId) || { batchName: bName, topics: [], homeworks: [] };
-        if (s.topics_covered) cur.topics.push(`${s.subject || "Topic"}: ${s.topics_covered}`);
+        if (s.topics_covered) cur.topics.push(`${s.class_sessions?.subject || "Topic"}: ${s.topics_covered}`);
         batchSummaries.set(bId, cur);
       });
 
@@ -621,7 +626,7 @@ export const whatsappAutomationService = {
           .from("students")
           .select("id, full_name, phone, parent_phone, parent_name")
           .eq("batch_id", batchId)
-          .eq("status", "enrolled");
+          .eq("status", "active");
 
         if (!batchStudents || batchStudents.length === 0) continue;
         totalRecipients += batchStudents.length;

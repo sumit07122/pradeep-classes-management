@@ -290,6 +290,7 @@ export const batchesService = {
         .from("teacher_batches")
         .insert(payload);
       if (error) return { success: false, error: error.message };
+      invalidateQueryCache("batches:");
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err.message };
@@ -307,6 +308,7 @@ export const batchesService = {
         .eq("batch_id", batchId)
         .eq("teacher_id", teacherId);
       if (error) return { success: false, error: error.message };
+      invalidateQueryCache("batches:");
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err.message };
@@ -346,6 +348,7 @@ export const batchesService = {
         }
       }
 
+      invalidateQueryCache("batches:");
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || "Failed to assign teachers" };
@@ -378,6 +381,7 @@ export const batchesService = {
         };
       }
 
+      invalidateQueryCache("batches:");
       return {
         success: true,
         message: data?.message || "Batch deleted successfully",

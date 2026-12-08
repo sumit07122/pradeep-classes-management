@@ -50,7 +50,7 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
               Pradeep Classes
             </h2>
             <p className="text-xs text-slate-600 font-medium">
-              101, Vidya Complex, Near Station Road, Mumbai — 400001
+              Narsi Vihar, Transport Nagar, Sonkh Road, Mathura, Uttar Pradesh — 281001
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
               Official Faculty Remuneration Voucher

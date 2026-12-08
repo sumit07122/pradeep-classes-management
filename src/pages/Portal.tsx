@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { openExternalUrl } from "../utils/domHelpers";
 import { sanitizeSafeUrl } from "../utils/sanitize";
-import { getQueryCache, setQueryCache } from "../utils/queryCache";
+import { getQueryCache, setQueryCache, invalidateQueryCache } from "../utils/queryCache";
 import {
   IndianRupee,
   Flame,
@@ -318,17 +318,16 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
       setDoubts(doubtsRes.data || []);
       setHomeworkList(hwRes.data || []);
 
-      settingsService
-        .getInstituteSettings()
-        .then((sRes) => {
-          if (sRes.data) {
-            setInstituteInfo({
-              name: sRes.data.institute_name || "Pradeep Classes",
-              phone: sRes.data.phone || "+91 81261 80408",
-            });
+      const sRes = await settingsService.getInstituteSettings().catch(() => null);
+      const nextInstituteInfo = sRes?.data
+        ? {
+            name: sRes.data.institute_name || "Pradeep Classes",
+            phone: sRes.data.phone || "+91 81261 80408",
           }
-        })
-        .catch(() => {});
+        : instituteInfo;
+      if (sRes?.data) {
+        setInstituteInfo(nextInstituteInfo);
+      }
 
       const subMap: Record<string, HomeworkSubmission> = {};
       (subsRes.data || []).forEach((s) => {
@@ -338,6 +337,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
 
       setQueryCache(cacheKey, {
         studentInfo: nextStudentInfo,
+        instituteInfo: nextInstituteInfo,
         attendanceStats: statsRes,
         recentLogs: logsRes,
         feeRecords: feesRes,
@@ -411,6 +411,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
         .eq("student_id", studentInfo.id)
         .order("created_at", { ascending: false });
       setStudentDocs(updatedDocs || []);
+      if (user?.id) invalidateQueryCache(`portal:${user.id}`);
     } catch (err: any) {
       setPortalNotice({ type: "error", message: err.message || "Failed to upload document" });
     } finally {
@@ -462,6 +463,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
 
       const dRes = await materialsService.getStudentDoubts(studentInfo.id);
       setDoubts(dRes.data || []);
+      if (user?.id) invalidateQueryCache(`portal:${user.id}`);
     } catch (err: any) {
       setPortalNotice({ type: "error", message: err.message || "Failed to submit doubt" });
     } finally {
@@ -494,6 +496,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
         subMap[s.homework_id] = s;
       });
       setSubmissions(subMap);
+      if (user?.id) invalidateQueryCache(`portal:${user.id}`);
     } catch (err: any) {
       setPortalNotice({ type: "error", message: err.message || "Failed to submit homework" });
     } finally {

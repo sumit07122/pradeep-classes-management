@@ -1,4 +1,6 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { invalidateQueryCache } from "../utils/queryCache";
+import { getLocalIsoDate } from "../utils/dateHelpers";
 import type { Teacher, TeacherSalaryConfigData, TeacherStatus } from "../types";
 
 const INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
@@ -197,9 +199,19 @@ export const teachersService = {
         }
       }
 
+      if (data.profile_id && (updates.full_name !== undefined || updates.phone !== undefined)) {
+        const profilePayload: Record<string, any> = {};
+        if (updates.full_name !== undefined) profilePayload.full_name = data.full_name;
+        if (updates.phone !== undefined) profilePayload.phone = data.phone || null;
+        await supabase.from("profiles").update(profilePayload).eq("id", data.profile_id);
+      }
+
+      invalidateQueryCache();
+
       return {
         data: {
           id: data.id,
+          profile_id: data.profile_id,
           full_name: data.full_name,
           subject: data.subject,
           phone: data.phone || "",
@@ -268,18 +280,28 @@ export const teachersService = {
         is_active: status === "active",
         relieving_date:
           relievingDate ||
-          (status === "relieved" ? new Date().toISOString().split("T")[0] : null),
+          (status === "relieved" ? getLocalIsoDate() : null),
       };
 
-      const { error } = await client
+      const { data: updatedTeacher, error } = await client
         .from("teachers")
         .update(payload)
-        .eq("id", id);
+        .eq("id", id)
+        .select("profile_id")
+        .maybeSingle();
 
       if (error) {
         return { success: false, error: error.message };
       }
 
+      if (updatedTeacher?.profile_id) {
+        await client
+          .from("profiles")
+          .update({ is_active: status === "active" })
+          .eq("id", updatedTeacher.profile_id);
+      }
+
+      invalidateQueryCache();
       return { success: true };
     } catch (err: any) {
       return {
@@ -298,15 +320,25 @@ export const teachersService = {
     }
 
     try {
-      const { error } = await supabase
+      const { data: updatedTeacher, error } = await supabase
         .from("teachers")
         .update({ is_active: !currentStatus })
-        .eq("id", id);
+        .eq("id", id)
+        .select("profile_id")
+        .maybeSingle();
 
       if (error) {
         return { success: false, error: error.message };
       }
 
+      if (updatedTeacher?.profile_id) {
+        await supabase
+          .from("profiles")
+          .update({ is_active: !currentStatus })
+          .eq("id", updatedTeacher.profile_id);
+      }
+
+      invalidateQueryCache();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err.message };

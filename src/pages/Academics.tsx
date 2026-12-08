@@ -686,7 +686,7 @@ export const Academics: React.FC = () => {
                           {state.is_absent ? (
                             <Badge variant="red" size="sm">ABS</Badge>
                           ) : (
-                            <Badge variant={pct >= activeExam.passing_marks ? "green" : "red"} size="sm">
+                            <Badge variant={state.marks_obtained >= activeExam.passing_marks ? "green" : "red"} size="sm">
                               {autoGrade}
                             </Badge>
                           )}

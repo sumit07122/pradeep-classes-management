@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { getLocalIsoDate } from "../utils/dateHelpers";
 import { whatsappAutomationService } from "./whatsappAutomationService";
 import { computeNetFeeTotals } from "../utils/financeHelpers";
 import type {
@@ -165,7 +166,7 @@ export const feesService = {
       let totalCollected = 0;
       let overdueCount = 0;
       const pendingStudentIds = new Set<string>();
-      const today = new Date().toISOString().split("T")[0];
+      const today = getLocalIsoDate();
 
       data.forEach((r: any) => {
         const { netAmount, paidAmount } = computeNetFeeTotals(r);
@@ -462,7 +463,7 @@ export const feesService = {
       if (!error && data) {
         const recordId = typeof data === "string" ? data : data?.id;
         if (recordId && (payload.concession_amount || payload.concession_reason || payload.syllabus_package_id)) {
-          await supabase
+          const { error: concErr } = await supabase
             .from("fee_records")
             .update({
               concession_amount: payload.concession_amount || 0,
@@ -471,6 +472,7 @@ export const feesService = {
               discount_amount: payload.concession_amount || 0,
             })
             .eq("id", recordId);
+          if (concErr) throw concErr;
         }
         return data;
       }
@@ -618,6 +620,8 @@ export const feesService = {
           notes,
           fee_structure_id,
           institute_id,
+          is_historical,
+          historical_period,
           created_at,
           updated_at
         `)

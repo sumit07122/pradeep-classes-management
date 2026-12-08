@@ -54,10 +54,14 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
 
   useEffect(() => {
     if (student && isOpen) {
+      setActiveTab("profile");
+      setDocNotice(null);
+      setUploadTitle("");
+      setUploadFile(null);
       loadHistory();
       loadDocuments();
     }
-  }, [student, isOpen]);
+  }, [student?.id, isOpen]);
 
   const loadHistory = async () => {
     if (!student) return;
@@ -180,9 +184,9 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
                   <h2 className="text-xl font-bold text-slate-800">{student.full_name}</h2>
                   <Badge
                     variant={
-                      student.status === "Active"
+                      (student.status || "active").toLowerCase().replace(/\s+/g, "_") === "active"
                         ? "success"
-                        : student.status === "On hold"
+                        : (student.status || "").toLowerCase().replace(/\s+/g, "_") === "on_hold"
                         ? "warning"
                         : "neutral"
                     }
@@ -230,7 +234,7 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
               </Button>
             </div>
 
-            {student.status === "Active" && (
+            {(student.status || "active").toLowerCase().replace(/\s+/g, "_") === "active" && (
               <Button
                 variant="ghost"
                 size="sm"

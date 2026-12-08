@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { getLocalIsoDate } from "../utils/dateHelpers";
 import type {
   ClassSession,
   CreateClassDiaryDTO,
@@ -92,7 +93,7 @@ export const diaryService = {
           .from("teachers")
           .select("id")
           .limit(1)
-          .single();
+          .maybeSingle();
         teacherId = anyTeacher?.id;
       }
 
@@ -328,7 +329,7 @@ export const diaryService = {
             batch_id: batchId,
             topic_id: topicId,
             status,
-            completed_on: status === "completed" ? new Date().toISOString().split("T")[0] : null,
+            completed_on: status === "completed" ? getLocalIsoDate() : null,
             teacher_remarks: remarks || null,
             updated_at: new Date().toISOString(),
           },
