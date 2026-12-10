@@ -1,6 +1,9 @@
 // src/services/financeService.ts
 // Financial ledger, expense tracking, and teacher payroll service
 import { getSupabase } from "../lib/supabase";
+import { sanitizeCsvCell } from "../utils/sanitize";
+import { getLocalIsoDate } from "../utils/dateHelpers";
+import { invalidateFinanceCache } from "../utils/queryCache";
 import type {
   FinancialDashboardSummary,
   InstituteIncome,
@@ -32,7 +35,7 @@ export async function getFinancialDashboard(
   startDate?: string,
   endDate?: string
 ): Promise<FinancialDashboardSummary> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const { data, error } = await supabase.rpc(
     "get_institute_financial_dashboard",
     {
@@ -66,7 +69,7 @@ export async function getFinancialDashboard(
  * Fetch direct institute incomes (books, registration fees, other income)
  */
 export async function getIncomes(filters?: { startDate?: string; endDate?: string }): Promise<InstituteIncome[]> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   let query = supabase
     .from("institute_incomes")
     .select("*")
@@ -95,7 +98,7 @@ export async function getIncomes(filters?: { startDate?: string; endDate?: strin
 export async function createIncome(
   payload: CreateIncomePayload
 ): Promise<InstituteIncome> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -116,6 +119,7 @@ export async function createIncome(
     console.error("Error creating institute income:", error);
     throw error;
   }
+  invalidateFinanceCache();
   return data as InstituteIncome;
 }
 
@@ -123,7 +127,7 @@ export async function createIncome(
  * Reverse an income transaction with audit reason
  */
 export async function reverseIncome(id: string, reason: string): Promise<void> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const { error } = await supabase
     .from("institute_incomes")
     .update({
@@ -137,6 +141,7 @@ export async function reverseIncome(id: string, reason: string): Promise<void> {
     console.error("Error reversing income:", error);
     throw error;
   }
+  invalidateFinanceCache();
 }
 
 /**
@@ -146,7 +151,7 @@ export async function updateIncome(
   id: string,
   payload: Partial<CreateIncomePayload>
 ): Promise<InstituteIncome> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const { data, error } = await supabase
     .from("institute_incomes")
     .update({
@@ -161,6 +166,7 @@ export async function updateIncome(
     console.error("Error updating institute income:", error);
     throw error;
   }
+  invalidateFinanceCache();
   return data as InstituteIncome;
 }
 
@@ -168,7 +174,7 @@ export async function updateIncome(
  * Delete a direct institute income record
  */
 export async function deleteIncome(id: string): Promise<void> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const { error } = await supabase
     .from("institute_incomes")
     .delete()
@@ -178,13 +184,14 @@ export async function deleteIncome(id: string): Promise<void> {
     console.error("Error deleting institute income:", error);
     throw error;
   }
+  invalidateFinanceCache();
 }
 
 /**
  * Fetch institute operational expenses
  */
 export async function getExpenses(filters?: { startDate?: string; endDate?: string }): Promise<InstituteExpense[]> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   let query = supabase
     .from("institute_expenses")
     .select("*")
@@ -211,7 +218,7 @@ export async function getExpenses(filters?: { startDate?: string; endDate?: stri
  * Upload an expense supporting receipt to Supabase Storage
  */
 export async function uploadExpenseReceipt(file: File): Promise<string> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const fileExt = file.name.split(".").pop();
   const fileName = `receipt_${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
   const filePath = `receipts/${fileName}`;
@@ -240,7 +247,7 @@ export async function getExpenseReceiptSignedUrl(receiptUrl: string): Promise<st
   if (receiptUrl.startsWith("blob:") || receiptUrl.startsWith("data:")) return receiptUrl;
 
   try {
-    const supabase = getSupabase();
+    const supabase = getClient();
     let path = receiptUrl;
     if (path.includes("expense-receipts/")) {
       path = path.split("expense-receipts/")[1];
@@ -266,7 +273,7 @@ export async function createExpense(
   payload: CreateExpensePayload,
   receiptFile?: File
 ): Promise<InstituteExpense> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -293,6 +300,7 @@ export async function createExpense(
     console.error("Error recording institute expense:", error);
     throw error;
   }
+  invalidateFinanceCache();
   return data as InstituteExpense;
 }
 
@@ -300,7 +308,7 @@ export async function createExpense(
  * Reverse an approved expense with audit reason
  */
 export async function reverseExpense(id: string, reason: string): Promise<void> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const { error } = await supabase
     .from("institute_expenses")
     .update({
@@ -314,6 +322,7 @@ export async function reverseExpense(id: string, reason: string): Promise<void> 
     console.error("Error reversing expense:", error);
     throw error;
   }
+  invalidateFinanceCache();
 }
 
 /**
@@ -324,7 +333,7 @@ export async function updateExpense(
   payload: Partial<CreateExpensePayload>,
   receiptFile?: File
 ): Promise<InstituteExpense> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   let receiptUrl = payload.receipt_url;
   if (receiptFile) {
     receiptUrl = await uploadExpenseReceipt(receiptFile);
@@ -347,6 +356,7 @@ export async function updateExpense(
     console.error("Error updating institute expense:", error);
     throw error;
   }
+  invalidateFinanceCache();
   return data as InstituteExpense;
 }
 
@@ -354,7 +364,7 @@ export async function updateExpense(
  * Delete an institute expense record
  */
 export async function deleteExpense(id: string): Promise<void> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const { error } = await supabase
     .from("institute_expenses")
     .delete()
@@ -364,13 +374,14 @@ export async function deleteExpense(id: string): Promise<void> {
     console.error("Error deleting institute expense:", error);
     throw error;
   }
+  invalidateFinanceCache();
 }
 
 /**
  * Fetch all teacher salary configurations
  */
 export async function getTeacherSalaryConfigs(): Promise<TeacherSalaryConfig[]> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const { data: configs, error: cfgError } = await supabase
     .from("teacher_salary_configs")
     .select(`
@@ -450,7 +461,7 @@ export async function updateTeacherSalaryConfig(
   baseAmount: number,
   perLectureRate: number
 ): Promise<void> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const { error } = await supabase
     .from("teacher_salary_configs")
     .upsert(
@@ -469,6 +480,7 @@ export async function updateTeacherSalaryConfig(
     console.error("Error updating teacher salary config:", error);
     throw error;
   }
+  invalidateFinanceCache();
 }
 
 /**
@@ -477,7 +489,7 @@ export async function updateTeacherSalaryConfig(
 export async function getTeacherPayrolls(
   month?: string
 ): Promise<TeacherPayroll[]> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   let query = supabase
     .from("teacher_payrolls")
     .select(`
@@ -513,7 +525,7 @@ export async function getTeacherPayrolls(
 export async function generateMonthlyPayroll(
   month: string
 ): Promise<{ success: boolean; generated_count: number }> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const { data, error } = await supabase.rpc(
     "generate_monthly_teacher_payrolls",
     { p_month: month }
@@ -524,6 +536,7 @@ export async function generateMonthlyPayroll(
     throw new Error(error.message || "Failed to generate monthly payroll sheets");
   }
 
+  invalidateFinanceCache();
   return {
     success: data?.success || false,
     generated_count: data?.generated_count || 0,
@@ -537,7 +550,7 @@ export async function disbursePayroll(
   payrollId: string,
   payload: DisbursePayrollPayload
 ): Promise<void> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   const { error } = await supabase.rpc("record_teacher_payroll_payment", {
     p_payroll_id: payrollId,
     p_payment_method: payload.payment_method,
@@ -549,6 +562,7 @@ export async function disbursePayroll(
     console.error("Error disbursing teacher payroll:", error);
     throw new Error(error.message || "Failed to process payroll disbursement");
   }
+  invalidateFinanceCache();
 }
 
 /**
@@ -583,6 +597,7 @@ export async function deleteTeacherPayroll(
       };
     }
 
+    invalidateFinanceCache();
     return {
       success: true,
       message: data?.message || "Payroll record deleted successfully",
@@ -600,7 +615,7 @@ export async function getRecentFeePayments(filters?: {
   endDate?: string;
   limit?: number;
 }): Promise<RecentFeePaymentRow[]> {
-  const supabase = getSupabase();
+  const supabase = getClient();
   let query = supabase
     .from("fee_payments")
     .select(`
@@ -655,6 +670,11 @@ export async function getRecentFeePayments(filters?: {
   }));
 }
 
+function escapeCsvCell(val: string | number | null | undefined): string {
+  const safe = sanitizeCsvCell(String(val ?? ""));
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function exportFinancialStatementCsv(params: {
   summary: FinancialDashboardSummary;
   startDate?: string;
@@ -671,8 +691,8 @@ export function exportFinancialStatementCsv(params: {
 
   const lines: string[] = [
     `"PRADEEP CLASSES - FINANCIAL P&L & LEDGER STATEMENT"`,
-    `"Period","${periodText}"`,
-    `"Generated On","${new Date().toLocaleDateString("en-IN")}"`,
+    `"Period",${escapeCsvCell(periodText)}`,
+    `"Generated On",${escapeCsvCell(new Date().toLocaleDateString("en-IN"))}`,
     ``,
     `"SUMMARY METRIC","AMOUNT (INR)"`,
     `"Total Fees Billed",${summary.total_fees_billed}`,
@@ -688,19 +708,20 @@ export function exportFinancialStatementCsv(params: {
 
   feePayments.forEach((fp) => {
     lines.push(
-      `"${fp.payment_date}","${fp.is_reversal ? "Fee Reversal" : "Student Fee"}","${fp.payment_mode.toUpperCase()}","${fp.student_name} (${fp.admission_no})","${fp.receipt_no}",${fp.is_reversal ? -fp.amount : fp.amount},"${fp.is_reversal ? "REVERSED" : "COLLECTED"}"`
+      `${escapeCsvCell(fp.payment_date)},${escapeCsvCell(fp.is_reversal ? "Fee Reversal" : "Student Fee")},${escapeCsvCell(fp.payment_mode.toUpperCase())},${escapeCsvCell(`${fp.student_name} (${fp.admission_no})`)},${escapeCsvCell(fp.receipt_no)},${fp.is_reversal ? -fp.amount : fp.amount},${escapeCsvCell(fp.is_reversal ? "REVERSED" : "COLLECTED")}`
     );
   });
 
   incomes.forEach((inc) => {
     lines.push(
-      `"${inc.income_date}","Direct Income","${inc.source_type}","${(inc.description || "Direct income").replace(/"/g, '""')}","${inc.transaction_reference || inc.payment_method}",${inc.amount},"${inc.status.toUpperCase()}"`
+      `${escapeCsvCell(inc.income_date)},"Direct Income",${escapeCsvCell(inc.source_type)},${escapeCsvCell(inc.description || "Direct income")},${escapeCsvCell(inc.transaction_reference || inc.payment_method)},${inc.amount},${escapeCsvCell(inc.status.toUpperCase())}`
     );
   });
 
   expenses.forEach((exp) => {
+    const desc = (exp.vendor_name ? exp.vendor_name + " - " : "") + (exp.description || "Expense");
     lines.push(
-      `"${exp.expense_date}","Expense","${exp.category}","${((exp.vendor_name ? exp.vendor_name + " - " : "") + (exp.description || "Expense")).replace(/"/g, '""')}","${exp.payment_method}",-${exp.amount},"${exp.status.toUpperCase()}"`
+      `${escapeCsvCell(exp.expense_date)},"Expense",${escapeCsvCell(exp.category)},${escapeCsvCell(desc)},${escapeCsvCell(exp.payment_method)},-${exp.amount},${escapeCsvCell(exp.status.toUpperCase())}`
     );
   });
 
@@ -709,7 +730,7 @@ export function exportFinancialStatementCsv(params: {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `Pradeep_Classes_Financial_Statement_${new Date().toISOString().split("T")[0]}.csv`;
+  link.download = `Pradeep_Classes_Financial_Statement_${getLocalIsoDate()}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }

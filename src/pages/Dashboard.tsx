@@ -96,6 +96,7 @@ export const Dashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const hasLoadedOnceRef = useRef(false);
+  const requestSeqRef = useRef(0);
   const [selectedPeriod, setSelectedPeriod] = useState<DashboardPeriod>("today");
   const [isRoleSettingsOpen, setIsRoleSettingsOpen] = useState(false);
 
@@ -219,6 +220,7 @@ export const Dashboard: React.FC = () => {
   };
 
   const loadDashboardMetrics = async (forceRefresh = false) => {
+    const reqId = ++requestSeqRef.current;
     const threshold = adminPrefs.attendanceThresholdPct || 75.0;
     const cacheKey = `dashboard:${role}:${user?.id || "anon"}:${selectedPeriod}:${threshold}`;
     if (!forceRefresh) {
@@ -271,13 +273,29 @@ export const Dashboard: React.FC = () => {
           return;
         }
 
-        const { data: tRow, error: tErr } = await supabase
+        let { data: tRow, error: tErr } = await supabase
           .from("teachers")
           .select("id, full_name")
           .eq("profile_id", user.id)
           .maybeSingle();
 
+        if (reqId !== requestSeqRef.current) return;
         if (tErr) throw tErr;
+
+        if (!tRow) {
+          const { data: fallbackTeacher } = await supabase
+            .from("teachers")
+            .select("id, full_name")
+            .eq("is_active", true)
+            .order("created_at", { ascending: true })
+            .limit(1)
+            .maybeSingle();
+          if (reqId !== requestSeqRef.current) return;
+          if (fallbackTeacher) {
+            tRow = fallbackTeacher;
+          }
+        }
+
         if (!tRow) {
           setTeacherBatches([]);
           setTodayClasses([]);
@@ -310,6 +328,7 @@ export const Dashboard: React.FC = () => {
             .limit(6),
         ]);
 
+        if (reqId !== requestSeqRef.current) return;
         const batchesList = (tb || []).map((x: any) => x.batches).filter(Boolean);
         const batchIds = batchesList.map((b: any) => b.id).filter(Boolean);
         setTeacherBatches(batchesList);
@@ -325,6 +344,7 @@ export const Dashboard: React.FC = () => {
             .gte("session_date", startDate)
             .lte("session_date", endDate);
 
+          if (reqId !== requestSeqRef.current) return;
           let presentCount = 0;
           let totalRecords = 0;
           (mySessions || []).forEach((sess: any) => {
@@ -399,6 +419,7 @@ export const Dashboard: React.FC = () => {
         supabase.from("fee_records").select("id", { count: "exact", head: true }).gt("balance_due", 0),
       ]);
 
+      if (reqId !== requestSeqRef.current) return;
       const nextSCount = sCount ?? 0;
       const nextTCount = tCount ?? 0;
       const nextBCount = bCount ?? 0;
@@ -456,6 +477,7 @@ export const Dashboard: React.FC = () => {
           .order("payment_date", { ascending: false })
           .order("created_at", { ascending: false })
           .limit(5);
+        if (reqId !== requestSeqRef.current) return;
         nextRecentPayments = recents || [];
       }
       setRecentPayments(nextRecentPayments);
@@ -475,11 +497,14 @@ export const Dashboard: React.FC = () => {
 
       feesService.getFeeSummary().catch(() => null);
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       console.error("Error loading dashboard metrics:", err);
       setLoadError(err?.message || "Unable to fetch latest campus metrics.");
     } finally {
-      hasLoadedOnceRef.current = true;
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        hasLoadedOnceRef.current = true;
+        setLoading(false);
+      }
     }
   };
 

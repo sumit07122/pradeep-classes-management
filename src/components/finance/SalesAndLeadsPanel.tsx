@@ -54,10 +54,15 @@ export const SalesAndLeadsPanel: React.FC<SalesAndLeadsPanelProps> = ({
   const loadLeads = async () => {
     setLoading(true);
     setError(null);
-    const res = await enquiryService.listEnquiries();
-    if (res.error) setError(res.error);
-    setLeads(res.data || []);
-    setLoading(false);
+    try {
+      const res = await enquiryService.listEnquiries();
+      if (res.error) setError(res.error);
+      setLeads(res.data || []);
+    } catch (err: any) {
+      setError(err?.message || "Failed to load leads.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -99,38 +104,47 @@ export const SalesAndLeadsPanel: React.FC<SalesAndLeadsPanelProps> = ({
     if (!studentName.trim() || !phone.trim()) return;
     setIsSaving(true);
     setError(null);
-    const res = await enquiryService.submitPublicEnquiry({
-      student_name: studentName,
-      parent_name: parentName,
-      phone,
-      class_level: classLevel,
-      preferred_batch: preferredBatch,
-      message: notes || "Walk-in / Phone enquiry logged at Finance Desk",
-      source_page: "/finance",
-    });
-    setIsSaving(false);
-    if (!res.success) {
-      setError(res.error || "Failed to add walk-in lead.");
-      return;
+    try {
+      const res = await enquiryService.submitPublicEnquiry({
+        student_name: studentName,
+        parent_name: parentName,
+        phone,
+        class_level: classLevel,
+        preferred_batch: preferredBatch,
+        message: notes || "Walk-in / Phone enquiry logged at Finance Desk",
+        source_page: "/finance",
+      });
+      if (!res.success) {
+        setError(res.error || "Failed to add walk-in lead.");
+        return;
+      }
+      setNotice(`Added lead for ${studentName}.`);
+      setStudentName("");
+      setParentName("");
+      setPhone("");
+      setPreferredBatch("");
+      setNotes("");
+      setShowAddForm(false);
+      await loadLeads();
+    } catch (err: any) {
+      setError(err?.message || "Failed to add walk-in lead.");
+    } finally {
+      setIsSaving(false);
     }
-    setNotice(`Added lead for ${studentName}.`);
-    setStudentName("");
-    setParentName("");
-    setPhone("");
-    setPreferredBatch("");
-    setNotes("");
-    setShowAddForm(false);
-    loadLeads();
   };
 
   const handleStatusChange = async (id: string, status: EnquiryStatus) => {
-    const res = await enquiryService.updateEnquiry(id, { status });
-    if (!res.success) {
-      setError(res.error || "Failed to update lead status.");
-      return;
+    try {
+      const res = await enquiryService.updateEnquiry(id, { status });
+      if (!res.success) {
+        setError(res.error || "Failed to update lead status.");
+        return;
+      }
+      setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
+      setNotice("Lead stage updated.");
+    } catch (err: any) {
+      setError(err?.message || "Failed to update lead status.");
     }
-    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
-    setNotice("Lead stage updated.");
   };
 
   return (

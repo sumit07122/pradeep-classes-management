@@ -25,16 +25,21 @@ export function setQueryCache<T>(key: string, data: T, ttlMs: number = DEFAULT_T
   });
 }
 
-export function invalidateQueryCache(prefix?: string): void {
+export function invalidateQueryCache(prefix?: string | string[]): void {
   if (!prefix) {
     memoryCache.clear();
     return;
   }
-  for (const key of memoryCache.keys()) {
-    if (key.startsWith(prefix)) {
+  const prefixes = Array.isArray(prefix) ? prefix : [prefix];
+  for (const key of Array.from(memoryCache.keys())) {
+    if (prefixes.some((p) => key.startsWith(p))) {
       memoryCache.delete(key);
     }
   }
+}
+
+export function invalidateFinanceCache(): void {
+  invalidateQueryCache(["finance:", "dashboard:", "fees:"]);
 }
 
 if (typeof window !== "undefined") {

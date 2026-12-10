@@ -3,6 +3,7 @@ import { X, Users, AlertCircle, Check } from "lucide-react";
 import { Button, Input, LoadingSpinner } from "../common";
 import { batchesService } from "../../services/batchesService";
 import { feesService } from "../../services/feesService";
+import { getLocalIsoDate } from "../../utils/dateHelpers";
 import type { Batch } from "../../types";
 import type { FeeStructure } from "../../types/fees";
 
@@ -27,7 +28,7 @@ export const BatchInvoiceModal: React.FC<BatchInvoiceModalProps> = ({
   const [dueDate, setDueDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 10);
-    return d.toISOString().split("T")[0];
+    return getLocalIsoDate(d);
   });
   const [notes, setNotes] = useState("");
 

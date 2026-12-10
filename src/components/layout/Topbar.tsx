@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from "react";
-import { Link, useInRouterContext, useLocation } from "react-router-dom";
+import { Link, useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutGrid,
   CalendarDays,
@@ -14,6 +14,7 @@ import { NotificationDrawer } from "./NotificationDrawer";
 import { GlobalQuickSearchModal } from "./GlobalQuickSearchModal";
 import { ThemeToggle } from "../common/ThemeToggle";
 import { AuthContext } from "../../context/AuthContext";
+import { resolveWorkspacePath } from "../../utils/financeHelpers";
 import {
   notificationService,
   getReadNotificationIds,
@@ -60,6 +61,7 @@ const SafeNavLink: React.FC<SafeNavLinkProps> = ({
 interface TopbarContentProps extends TopbarProps {
   pathname: string;
   inRouter: boolean;
+  onNavigate?: (path: string) => void;
 }
 
 const TopbarContent: React.FC<TopbarContentProps> = ({
@@ -69,15 +71,38 @@ const TopbarContent: React.FC<TopbarContentProps> = ({
   onSignOut,
   pathname,
   inRouter,
+  onNavigate,
 }) => {
   const authCtx = useContext(AuthContext);
   const user = authCtx?.user ?? null;
+  const impersonation = authCtx?.impersonation ?? null;
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isSwitchingRole, setIsSwitchingRole] = useState(false);
 
   const isStaff = userRole !== "student";
+  const canSwitchRoles =
+    Boolean(authCtx?.switchRole) &&
+    (userRole === "owner" || userRole === "admin" || Boolean(impersonation));
+
+  const handleRoleChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const nextRole = e.target.value as UserRole;
+    if (!authCtx?.switchRole || nextRole === userRole || isSwitchingRole) return;
+    setIsSwitchingRole(true);
+    try {
+      const res = await authCtx.switchRole(nextRole);
+      if (res.success) {
+        const dest = resolveWorkspacePath(res.role || nextRole);
+        if (onNavigate) {
+          onNavigate(dest);
+        }
+      }
+    } finally {
+      setIsSwitchingRole(false);
+    }
+  };
 
   useEffect(() => {
     if (!isStaff) return;
@@ -254,11 +279,28 @@ const TopbarContent: React.FC<TopbarContentProps> = ({
         )}
 
         <div className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-700">
-          <span
-            className={`hidden sm:inline-flex px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-md border ${roleBadgeStyles[userRole]}`}
-          >
-            {userRole}
-          </span>
+          {canSwitchRoles ? (
+            <select
+              aria-label="Switch Role View"
+              title="Switch Role View (Owner/Admin)"
+              value={userRole}
+              disabled={isSwitchingRole}
+              onChange={handleRoleChange}
+              className={`px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-md border cursor-pointer focus:outline-none ${roleBadgeStyles[userRole]}`}
+            >
+              <option value="owner">OWNER</option>
+              <option value="admin">ADMIN</option>
+              <option value="accountant">ACCOUNTANT</option>
+              <option value="teacher">TEACHER</option>
+              <option value="student">STUDENT</option>
+            </select>
+          ) : (
+            <span
+              className={`hidden sm:inline-flex px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-md border ${roleBadgeStyles[userRole]}`}
+            >
+              {userRole}
+            </span>
+          )}
           <SafeNavLink
             to="/settings"
             inRouter={inRouter}
@@ -290,7 +332,15 @@ const TopbarContent: React.FC<TopbarContentProps> = ({
 
 const TopbarWithLocation: React.FC<TopbarProps> = (props) => {
   const location = useLocation();
-  return <TopbarContent {...props} pathname={location.pathname} inRouter={true} />;
+  const navigate = useNavigate();
+  return (
+    <TopbarContent
+      {...props}
+      pathname={location.pathname}
+      inRouter={true}
+      onNavigate={(dest) => navigate(dest, { replace: true })}
+    />
+  );
 };
 
 export const Topbar: React.FC<TopbarProps> = (props) => {

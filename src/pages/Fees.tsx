@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Plus, RefreshCw, MessageSquare, Layers, Users, History, Edit2, Search, IndianRupee } from "lucide-react";
 import { Button, AlertNotice, LoadingSpinner, EmptyState } from "../components/common";
 import {
@@ -102,11 +102,14 @@ export const Fees: React.FC = () => {
     });
   };
 
+  const requestSeqRef = useRef(0);
+
   useEffect(() => {
     loadFeesData();
   }, [statusFilter, startDate, endDate]);
 
   const loadFeesData = async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
       const hasLedgerFilter = statusFilter !== "all" || Boolean(startDate) || Boolean(endDate);
@@ -121,15 +124,19 @@ export const Fees: React.FC = () => {
         studentsService.getStudents({ status: "Active" }),
       ]);
 
+      if (reqId !== requestSeqRef.current) return;
       setRecords(recordsRes.data);
       setUnfilteredRecords(unfilteredRes ? unfilteredRes.data : recordsRes.data);
       setSummary(summaryRes);
       setAllStudents(studentsRes.data || []);
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       console.error("Failed to load fee ledger:", err);
       setNotice({ type: "error", message: "Failed to load fee ledger from database." });
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -166,7 +173,7 @@ export const Fees: React.FC = () => {
         student: s,
         ...(map[s.id] || { billed: 0, paid: 0, due: 0, latestRecord: null }),
       }));
-  }, [allStudents, records, studentPlanQuery]);
+  }, [allStudents, unfilteredRecords, studentPlanQuery]);
 
   // Filter client-side on searchTerm as well
   const displayedRecords = records.filter((r) => {

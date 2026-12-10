@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import {
   FileSpreadsheet,
   Download,
@@ -33,6 +33,7 @@ import {
 import { backupService } from "../services/backupService";
 import { exportStudentsToCSV, exportToCSV } from "../utils/csvExport";
 import { sanitizeCsvCell } from "../utils/sanitize";
+import { getLocalIsoDate } from "../utils/dateHelpers";
 import { useAuth } from "../hooks/useAuth";
 import type { Student, Batch } from "../types";
 import type { FeeRecord, FeeSummary } from "../types/fees";
@@ -49,7 +50,8 @@ export const Reports: React.FC = () => {
   const isOwnerOrAdmin =
     role === "owner" || role === "admin";
 
-  const todayStr = new Date().toLocaleDateString("en-CA");
+  const todayStr = getLocalIsoDate();
+  const requestSeqRef = useRef(0);
 
   const [loading, setLoading] = useState(true);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
@@ -78,9 +80,10 @@ export const Reports: React.FC = () => {
 
   useEffect(() => {
     loadAllReportData();
-  }, [startDate, endDate]);
+  }, [startDate, endDate, selectedBatchId]);
 
   const loadAllReportData = async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
       const filters = {
@@ -111,12 +114,13 @@ export const Reports: React.FC = () => {
         getFinancialDashboard(filters.startDate, filters.endDate).catch(() => null),
         getIncomes(filters).catch(() => []),
         getExpenses(filters).catch(() => []),
-        getRecentFeePayments({ ...filters, limit: 250 }).catch(() => []),
+        getRecentFeePayments({ ...filters, limit: 2000 }).catch(() => []),
         isOwnerOrAdmin
           ? backupService.listAuditLogs(250).catch(() => ({ data: [] }))
           : Promise.resolve({ data: [] }),
       ]);
 
+      if (reqId !== requestSeqRef.current) return;
       setStudents(stuRes.data || []);
       setBatches(batchRes.data || []);
       setFeeRecords(feeRes.data || []);
@@ -128,13 +132,16 @@ export const Reports: React.FC = () => {
       setFeePayments(payRes || []);
       setAuditLogsCount((auditRes.data || []).length);
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       console.error("Failed to load Export Hub data:", err);
       setNotice({
         type: "error",
         message: err?.message || "Failed to load institute datasets for export.",
       });
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 

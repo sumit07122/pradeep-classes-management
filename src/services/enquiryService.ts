@@ -78,18 +78,6 @@ export const enquiryService = {
     message?: string;
     source_page?: string;
   }): Promise<{ success: boolean; error?: string }> {
-    if (!isSupabaseConfigured || !supabase) {
-      return { success: false, error: "Service unavailable offline." };
-    }
-    const cleanStudent = sanitizeText(payload.student_name, 120);
-    const cleanPhone = sanitizePhone(payload.phone);
-    if (cleanStudent.length < 2) {
-      return { success: false, error: "Please enter a valid student name." };
-    }
-    if (cleanPhone.replace(/\D/g, "").length < 10) {
-      return { success: false, error: "Please enter a valid 10-digit mobile number." };
-    }
-
     const limitCheck = rateLimiter.consume("public_enquiry_submit", {
       maxAttempts: 3,
       windowMs: 10 * 60_000,
@@ -100,6 +88,30 @@ export const enquiryService = {
         success: false,
         error: `Too many enquiry submissions. Please wait ${limitCheck.retryAfterSeconds} seconds before trying again.`,
       };
+    }
+
+    return this.createManualEnquiry(payload);
+  },
+
+  async createManualEnquiry(payload: {
+    student_name: string;
+    parent_name?: string;
+    phone: string;
+    class_level?: string;
+    preferred_batch?: string;
+    message?: string;
+    source_page?: string;
+  }): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: "Service unavailable offline." };
+    }
+    const cleanStudent = sanitizeText(payload.student_name, 120);
+    const cleanPhone = sanitizePhone(payload.phone);
+    if (cleanStudent.length < 2) {
+      return { success: false, error: "Please enter a valid student name." };
+    }
+    if (cleanPhone.replace(/\D/g, "").length < 10) {
+      return { success: false, error: "Please enter a valid 10-digit mobile number." };
     }
 
     try {

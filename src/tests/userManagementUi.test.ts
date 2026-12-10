@@ -36,6 +36,7 @@ function createMockAuthContext(role: UserRole, userId = "test-admin-id"): AuthCo
     signIn: async () => ({ success: true }),
     signOut: async () => {},
     clearError: () => {},
+    switchRole: async (nextRole: UserRole) => ({ success: true, role: nextRole }),
   };
 }
 
@@ -372,5 +373,31 @@ describe("User Management UI, Credentials & Admin Impersonation", () => {
     expect(html).toContain("Aarohi Sharma");
     expect(html).toContain("Pradeep Owner");
     expect(html).toContain("Exit &amp; Return to Admin");
+    expect(html).toContain('aria-label="Switch Role View"');
+  });
+
+  it("AppShell Topbar renders interactive 1-click Role Switcher for owner and admin roles", () => {
+    const ownerHtml = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(
+          AuthContext.Provider,
+          { value: createMockAuthContext("owner", "u-owner-1") },
+          React.createElement(
+            AppShell,
+            { pageTitle: "Overview" },
+            React.createElement("div", null, "Owner Dashboard")
+          )
+        )
+      )
+    );
+
+    expect(ownerHtml).toContain('aria-label="Switch Role View"');
+    expect(ownerHtml).toContain("OWNER");
+    expect(ownerHtml).toContain("ADMIN");
+    expect(ownerHtml).toContain("ACCOUNTANT");
+    expect(ownerHtml).toContain("TEACHER");
+    expect(ownerHtml).toContain("STUDENT");
   });
 });

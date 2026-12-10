@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { 
   Settings, 
   RefreshCw, 
@@ -21,6 +21,7 @@ export const TeacherPayroll: React.FC = () => {
   const currentMonthStr = getLocalMonthString(); // 'YYYY-MM'
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthStr);
   const [activeTab, setActiveTab] = useState<"payroll" | "configs">("payroll");
+  const requestSeqRef = useRef(0);
 
   const [payrolls, setPayrolls] = useState<TeacherPayrollRecord[]>([]);
   const [salaryConfigs, setSalaryConfigs] = useState<TeacherSalaryConfig[]>([]);
@@ -53,6 +54,7 @@ export const TeacherPayroll: React.FC = () => {
   };
 
   const fetchData = async () => {
+    const reqId = ++requestSeqRef.current;
     try {
       setIsLoading(true);
       setError(null);
@@ -60,13 +62,17 @@ export const TeacherPayroll: React.FC = () => {
         getTeacherPayrolls(selectedMonth),
         getTeacherSalaryConfigs(),
       ]);
+      if (reqId !== requestSeqRef.current) return;
       setPayrolls(payrollData);
       setSalaryConfigs(configData);
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       console.error("Error fetching payroll data:", err);
       setError(err.message || "Failed to load faculty payroll data");
     } finally {
-      setIsLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 

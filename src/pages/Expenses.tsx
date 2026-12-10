@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   PlusCircle,
   Search,
@@ -85,7 +85,12 @@ export const Expenses: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const expenseSeqRef = useRef(0);
+  const incomeSeqRef = useRef(0);
+  const actionLockRef = useRef(false);
+
   const fetchExpenses = async () => {
+    const reqId = ++expenseSeqRef.current;
     try {
       setExpenseLoading(true);
       setError(null);
@@ -93,16 +98,21 @@ export const Expenses: React.FC = () => {
         startDate: filterStartDate || undefined,
         endDate: filterEndDate || undefined,
       });
+      if (reqId !== expenseSeqRef.current) return;
       setExpenses(data);
     } catch (err: any) {
+      if (reqId !== expenseSeqRef.current) return;
       console.error("Error loading expenses:", err);
       setError(err.message || "Failed to load expense ledger");
     } finally {
-      setExpenseLoading(false);
+      if (reqId === expenseSeqRef.current) {
+        setExpenseLoading(false);
+      }
     }
   };
 
   const fetchIncomes = async () => {
+    const reqId = ++incomeSeqRef.current;
     try {
       setIncomeLoading(true);
       setError(null);
@@ -110,12 +120,16 @@ export const Expenses: React.FC = () => {
         startDate: filterStartDate || undefined,
         endDate: filterEndDate || undefined,
       });
+      if (reqId !== incomeSeqRef.current) return;
       setIncomes(data);
     } catch (err: any) {
+      if (reqId !== incomeSeqRef.current) return;
       console.error("Error loading incomes:", err);
       setError(err.message || "Failed to load income ledger");
     } finally {
-      setIncomeLoading(false);
+      if (reqId === incomeSeqRef.current) {
+        setIncomeLoading(false);
+      }
     }
   };
 
@@ -135,7 +149,8 @@ export const Expenses: React.FC = () => {
 
   // Delete Handlers
   const handleConfirmDeleteExpense = async () => {
-    if (!deletingExpense) return;
+    if (!deletingExpense || actionLockRef.current) return;
+    actionLockRef.current = true;
     try {
       setIsActionSubmitting(true);
       await deleteExpense(deletingExpense.id);
@@ -145,12 +160,14 @@ export const Expenses: React.FC = () => {
     } catch (err: any) {
       setError(err.message || "Failed to delete expense record.");
     } finally {
+      actionLockRef.current = false;
       setIsActionSubmitting(false);
     }
   };
 
   const handleConfirmDeleteIncome = async () => {
-    if (!deletingIncome) return;
+    if (!deletingIncome || actionLockRef.current) return;
+    actionLockRef.current = true;
     try {
       setIsActionSubmitting(true);
       await deleteIncome(deletingIncome.id);
@@ -160,6 +177,7 @@ export const Expenses: React.FC = () => {
     } catch (err: any) {
       setError(err.message || "Failed to delete income record.");
     } finally {
+      actionLockRef.current = false;
       setIsActionSubmitting(false);
     }
   };

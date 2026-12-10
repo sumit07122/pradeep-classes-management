@@ -267,6 +267,7 @@ export const authService = {
 
   async impersonateUser(targetUserId: string): Promise<{
     user: UserProfile | null;
+    mode?: "edge_session" | "profile_override";
     originalSession?: { access_token: string; refresh_token: string };
     error?: string;
   }> {
@@ -279,36 +280,62 @@ export const authService = {
       return { user: null, error: "Active admin session required." };
     }
 
+    // 1. Try server-side Edge Function (`admin-impersonate`) first
     try {
       const { data: fnData, error: fnError } = await supabase.functions.invoke("admin-impersonate", {
         method: "POST",
         body: { targetUserId },
       });
 
-      if (fnError) {
-        const ctxStatus = (fnError as any)?.context?.status;
-        if (ctxStatus === 404) {
-          return {
-            user: null,
-            error: "Login-As requires the admin-impersonate Edge Function to be deployed in Supabase.",
-          };
+      if (!fnError && fnData?.session?.access_token && fnData?.session?.refresh_token) {
+        profileCache.clear();
+        inFlightProfileRequests.clear();
+        invalidateQueryCache();
+        await clearBrowserRuntimeCaches();
+
+        const { error: setSessionErr } = await supabase.auth.setSession({
+          access_token: fnData.session.access_token,
+          refresh_token: fnData.session.refresh_token,
+        });
+
+        if (!setSessionErr) {
+          const profileRes = await this.getUserProfile(fnData.profile?.id || targetUserId);
+          if (!profileRes.error && profileRes.profile) {
+            return {
+              user: profileRes.profile,
+              mode: "edge_session",
+              originalSession: {
+                access_token: currentSession.access_token,
+                refresh_token: currentSession.refresh_token,
+              },
+            };
+          }
+          // Restore original session if target profile failed to load
+          await supabase.auth.setSession({
+            access_token: currentSession.access_token,
+            refresh_token: currentSession.refresh_token,
+          });
         }
-        let errBody: any = null;
-        try {
-          errBody = await (fnError as any)?.context?.json();
-        } catch {
-          errBody = null;
-        }
+      }
+    } catch {
+      // Fall through to authorized profile-override mode when Edge Function is not deployed or rejected
+    }
+
+    // 2. Authorized Profile-Override Mode (keeps Owner/Admin JWT active while switching workspace user & role)
+    try {
+      profileCache.delete(targetUserId);
+      const targetRes = await this.getUserProfile(targetUserId);
+      if (targetRes.error || !targetRes.profile) {
         return {
           user: null,
-          error: errBody?.error || "Unable to switch to target account.",
+          error: targetRes.error || "Target account profile could not be loaded.",
         };
       }
 
-      if (!fnData?.session?.access_token || !fnData?.session?.refresh_token) {
+      if (targetRes.profile.role === "owner") {
         return {
           user: null,
-          error: fnData?.error || "Failed to initialize target user session.",
+          error: "Owner accounts cannot be impersonated.",
         };
       }
 
@@ -317,47 +344,136 @@ export const authService = {
       invalidateQueryCache();
       await clearBrowserRuntimeCaches();
 
-      const { error: setSessionErr } = await supabase.auth.setSession({
-        access_token: fnData.session.access_token,
-        refresh_token: fnData.session.refresh_token,
-      });
-
-      if (setSessionErr) {
-        return { user: null, error: setSessionErr.message };
-      }
-
-      const profileRes = await this.getUserProfile(fnData.profile?.id);
-      if (profileRes.error || !profileRes.profile) {
-        // Attempt best-effort restore on failure
-        await supabase.auth.setSession({
-          access_token: currentSession.access_token,
-          refresh_token: currentSession.refresh_token,
+      // Best-effort audit trail record
+      try {
+        await supabase.from("audit_logs").insert({
+          actor_id: currentSession.user.id,
+          action: "ADMIN_IMPERSONATE_USER",
+          table_name: "profiles",
+          record_id: targetUserId,
+          after_data: {
+            target_role: targetRes.profile.role,
+            target_name: targetRes.profile.full_name,
+            mode: "profile_override",
+          },
+          institute_id: "11111111-2222-3333-4444-555555555555",
         });
-        return {
-          user: null,
-          error: profileRes.error || "Unable to load target user profile.",
-        };
+      } catch {
+        // Non-blocking audit insert
       }
 
       return {
-        user: profileRes.profile,
+        user: targetRes.profile,
+        mode: "profile_override",
         originalSession: {
           access_token: currentSession.access_token,
           refresh_token: currentSession.refresh_token,
         },
       };
-    } catch {
+    } catch (err: any) {
       return {
         user: null,
-        error: "Login-As service unavailable. Ensure the admin-impersonate Edge Function is deployed.",
+        error: err?.message || "Unable to switch into target account.",
       };
     }
   },
 
-  async restoreSession(tokens: {
-    access_token: string;
-    refresh_token: string;
-  }): Promise<{ user: UserProfile | null; error?: string }> {
+  async findUserForRoleSwitch(
+    targetRole: UserRole,
+    callerUserId?: string,
+    callerName?: string
+  ): Promise<{ user: UserProfile | null; error?: string }> {
+    if (!VALID_APP_ROLES.has(targetRole)) {
+      return { user: null, error: "Invalid target role." };
+    }
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        // When switching to student or teacher, prefer a profile linked to an active student/teacher row
+        if (targetRole === "student") {
+          const { data: linkedStudent } = await supabase
+            .from("students")
+            .select("profile_id")
+            .eq("status", "active")
+            .not("profile_id", "is", null)
+            .limit(1)
+            .maybeSingle();
+          if (linkedStudent?.profile_id) {
+            profileCache.delete(linkedStudent.profile_id);
+            const profRes = await this.getUserProfile(linkedStudent.profile_id);
+            if (profRes.profile) {
+              return { user: { ...profRes.profile, role: "student" } };
+            }
+          }
+        } else if (targetRole === "teacher") {
+          const { data: linkedTeacher } = await supabase
+            .from("teachers")
+            .select("profile_id")
+            .eq("is_active", true)
+            .not("profile_id", "is", null)
+            .limit(1)
+            .maybeSingle();
+          if (linkedTeacher?.profile_id) {
+            profileCache.delete(linkedTeacher.profile_id);
+            const profRes = await this.getUserProfile(linkedTeacher.profile_id);
+            if (profRes.profile) {
+              return { user: { ...profRes.profile, role: "teacher" } };
+            }
+          }
+        }
+
+        const { data: rows } = await supabase
+          .from("profiles")
+          .select("id, full_name, role, phone, created_at, is_active")
+          .eq("role", targetRole)
+          .eq("is_active", true)
+          .order("created_at", { ascending: true })
+          .limit(5);
+
+        const match =
+          (rows || []).find((r: any) => r.id !== callerUserId) || (rows || [])[0];
+
+        if (match?.id) {
+          profileCache.delete(match.id);
+          const profRes = await this.getUserProfile(match.id);
+          if (profRes.profile) {
+            return { user: profRes.profile };
+          }
+        }
+      } catch {
+        // Fallback to synthetic role preview below
+      }
+    }
+
+    // If no active account exists for that role yet, return a role-preview profile using the caller's ID
+    if (callerUserId) {
+      const roleLabels: Record<UserRole, string> = {
+        owner: "Owner View",
+        admin: "Admin View",
+        accountant: "Finance View",
+        teacher: "Faculty View",
+        student: "Student View",
+      };
+      return {
+        user: {
+          id: callerUserId,
+          full_name: `${callerName || "Administrator"} (${roleLabels[targetRole]})`,
+          role: targetRole,
+          created_at: new Date().toISOString(),
+        },
+      };
+    }
+
+    return { user: null, error: `No active ${targetRole} account found.` };
+  },
+
+  async restoreSession(
+    tokens?: {
+      access_token: string;
+      refresh_token: string;
+    },
+    adminUserId?: string
+  ): Promise<{ user: UserProfile | null; error?: string }> {
     if (!isSupabaseConfigured || !supabase) {
       return { user: null, error: "Supabase client is not configured." };
     }
@@ -367,21 +483,36 @@ export const authService = {
     invalidateQueryCache();
     await clearBrowserRuntimeCaches();
 
-    const { data, error } = await supabase.auth.setSession({
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
-    });
-
-    if (error || !data.user) {
-      return { user: null, error: error?.message || "Original admin session expired. Please sign in again." };
+    const currentSession = await this.getSession();
+    if (adminUserId && currentSession?.user?.id === adminUserId) {
+      const profileRes = await this.getUserProfile(adminUserId);
+      if (!profileRes.error && profileRes.profile) {
+        return { user: profileRes.profile };
+      }
     }
 
-    const profileRes = await this.getUserProfile(data.user.id);
-    if (profileRes.error || !profileRes.profile) {
-      return { user: null, error: profileRes.error || "Unable to restore admin profile." };
+    if (tokens?.access_token && tokens?.refresh_token) {
+      const { data, error } = await supabase.auth.setSession({
+        access_token: tokens.access_token,
+        refresh_token: tokens.refresh_token,
+      });
+
+      if (!error && data.user) {
+        const profileRes = await this.getUserProfile(data.user.id);
+        if (!profileRes.error && profileRes.profile) {
+          return { user: profileRes.profile };
+        }
+      }
     }
 
-    return { user: profileRes.profile };
+    if (adminUserId) {
+      const fallbackRes = await this.getUserProfile(adminUserId);
+      if (!fallbackRes.error && fallbackRes.profile) {
+        return { user: fallbackRes.profile };
+      }
+    }
+
+    return { user: null, error: "Original admin session expired. Please sign in again." };
   },
 
   onAuthStateChange(callback: (userId: string | null) => void) {

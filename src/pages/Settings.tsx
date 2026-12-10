@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   MessageSquare,
@@ -107,39 +107,71 @@ export const Settings: React.FC<SettingsProps> = ({
     setSuccessNotice(`${roleSpec.displayTitle} workspace settings saved.`);
   };
 
+  const settingsSeqRef = useRef(0);
+
   useEffect(() => {
     loadSettings();
-  }, [user]);
+  }, [user?.id, user?.role]);
 
   const loadSettings = async () => {
+    const reqId = ++settingsSeqRef.current;
     setLoading(true);
     try {
       if (user) {
         if (role === "student" && supabase) {
-          const { data: sData } = await supabase
+          let { data: sData } = await supabase
             .from("students")
             .select("*, batches(name, course_name)")
             .eq("profile_id", user.id)
             .maybeSingle();
-          if (sData) setLinkedDetails(sData);
+          if (!sData) {
+            const { data: fallbackStudent } = await supabase
+              .from("students")
+              .select("*, batches(name, course_name)")
+              .eq("status", "active")
+              .order("created_at", { ascending: true })
+              .limit(1)
+              .maybeSingle();
+            sData = fallbackStudent;
+          }
+          if (reqId !== settingsSeqRef.current) return;
+          setLinkedDetails(sData || null);
         } else if (role === "teacher" && supabase) {
-          const { data: tData } = await supabase
+          let { data: tData } = await supabase
             .from("teachers")
             .select("*")
             .eq("profile_id", user.id)
             .maybeSingle();
-          if (tData) setLinkedDetails(tData);
+          if (!tData) {
+            const { data: fallbackTeacher } = await supabase
+              .from("teachers")
+              .select("*")
+              .eq("is_active", true)
+              .order("created_at", { ascending: true })
+              .limit(1)
+              .maybeSingle();
+            tData = fallbackTeacher;
+          }
+          if (reqId !== settingsSeqRef.current) return;
+          setLinkedDetails(tData || null);
+        } else {
+          if (reqId !== settingsSeqRef.current) return;
+          setLinkedDetails(null);
         }
       }
 
       if (isManagement) {
         const waRes = await settingsService.getWhatsAppSettings();
+        if (reqId !== settingsSeqRef.current) return;
         setWhatsappSettings(waRes.data);
       }
     } catch (err: any) {
+      if (reqId !== settingsSeqRef.current) return;
       setErrorNotice(err.message || "Failed to load settings.");
     } finally {
-      setLoading(false);
+      if (reqId === settingsSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -181,34 +213,38 @@ export const Settings: React.FC<SettingsProps> = ({
 
   const handleSaveWhatsAppSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!whatsappSettings) return;
+    if (!whatsappSettings || isSaving) return;
 
     setIsSaving(true);
     setErrorNotice(null);
     setSuccessNotice(null);
 
-    const res = await settingsService.updateWhatsAppSettings({
-      is_enabled: whatsappSettings.is_enabled,
-      phone_number_id: whatsappSettings.phone_number_id,
-      waba_id: whatsappSettings.waba_id,
-      access_token: whatsappSettings.access_token,
-      test_mode: whatsappSettings.test_mode,
-      verified_number: whatsappSettings.verified_number,
-      send_present_alert: whatsappSettings.send_present_alert,
-      send_absent_alert: whatsappSettings.send_absent_alert,
-      send_late_alert: whatsappSettings.send_late_alert,
-      send_leave_alert: whatsappSettings.send_leave_alert,
-      send_fee_receipt_alert: whatsappSettings.send_fee_receipt_alert,
-      send_exam_result_alert: whatsappSettings.send_exam_result_alert,
-    });
+    try {
+      const res = await settingsService.updateWhatsAppSettings({
+        is_enabled: whatsappSettings.is_enabled,
+        phone_number_id: whatsappSettings.phone_number_id,
+        waba_id: whatsappSettings.waba_id,
+        access_token: whatsappSettings.access_token,
+        test_mode: whatsappSettings.test_mode,
+        verified_number: whatsappSettings.verified_number,
+        send_present_alert: whatsappSettings.send_present_alert,
+        send_absent_alert: whatsappSettings.send_absent_alert,
+        send_late_alert: whatsappSettings.send_late_alert,
+        send_leave_alert: whatsappSettings.send_leave_alert,
+        send_fee_receipt_alert: whatsappSettings.send_fee_receipt_alert,
+        send_exam_result_alert: whatsappSettings.send_exam_result_alert,
+      });
 
-    setIsSaving(false);
-
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice("WhatsApp Cloud API configuration saved.");
-      setWhatsappSettings(res.data);
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice("WhatsApp Cloud API configuration saved.");
+        setWhatsappSettings(res.data);
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to save WhatsApp settings.");
+    } finally {
+      setIsSaving(false);
     }
   };
 

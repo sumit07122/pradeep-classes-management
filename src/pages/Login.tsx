@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { Input, Button, AlertNotice, Modal, ThemeToggle } from "../components/common";
 import { PWAInstallPrompt } from "../components/common/PWAInstallPrompt";
@@ -91,9 +91,13 @@ export const Login: React.FC = () => {
     setIsSubmitting(true);
     clearError();
 
-    // Server-side identifier resolution & rate limiting via auth-login Edge Function
-    const result = await signIn(cleanInput, password);
-    setIsSubmitting(false);
+    let result: Awaited<ReturnType<typeof signIn>>;
+    try {
+      // Server-side identifier resolution & rate limiting via auth-login Edge Function
+      result = await signIn(cleanInput, password);
+    } finally {
+      setIsSubmitting(false);
+    }
 
     if (result.success) {
       if (rememberMe) {
@@ -140,19 +144,19 @@ export const Login: React.FC = () => {
 
       {/* Top Navigation Bar */}
       <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 flex items-center justify-between gap-2">
-        <a
-          href="https://pradeepclasses.in"
-          className="inline-flex items-center gap-2 h-10 px-3.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-xs text-xs sm:text-sm font-bold text-[#102f50] hover:bg-slate-50 hover:border-slate-300 dark:text-slate-200 dark:hover:bg-slate-800 transition active:scale-95"
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 h-10 px-3.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-sm text-xs sm:text-sm font-bold text-[#102f50] hover:bg-slate-50 hover:border-slate-300 dark:text-slate-200 dark:hover:bg-slate-800 transition active:scale-95"
         >
           <ArrowLeft size={15} />
           <span>Back to Website</span>
-        </a>
+        </Link>
 
         <div className="flex items-center gap-2">
           <PWAInstallPrompt />
           <a
             href="tel:+918126180408"
-            className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-xs text-xs font-semibold text-slate-700 hover:text-[#102f50] hover:bg-slate-50 dark:text-slate-300 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition active:scale-95"
+            className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-sm text-xs font-semibold text-slate-700 hover:text-[#102f50] hover:bg-slate-50 dark:text-slate-300 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition active:scale-95"
           >
             <Phone size={14} className="text-[#16466f] dark:text-amber-300" />
             <span className="sm:hidden">Help</span>

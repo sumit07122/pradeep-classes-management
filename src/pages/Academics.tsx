@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   CalendarDays,
   Plus,
@@ -57,11 +57,14 @@ export const Academics: React.FC = () => {
     passing_marks: 40,
   });
 
+  const requestSeqRef = useRef(0);
+
   useEffect(() => {
     loadData();
   }, [selectedBatchId]);
 
   const loadData = async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
       const bFilter = selectedBatchId === "all" ? undefined : selectedBatchId;
@@ -69,6 +72,7 @@ export const Academics: React.FC = () => {
         academicsService.getExams(bFilter),
         batchesService.getBatches(),
       ]);
+      if (reqId !== requestSeqRef.current) return;
       setExams(eRes.data);
       setBatches(bRes.data);
 
@@ -76,9 +80,12 @@ export const Academics: React.FC = () => {
         setNewExam((prev) => ({ ...prev, batch_id: bRes.data[0].id }));
       }
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       setErrorNotice(err.message || "Failed to load examination data");
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -88,37 +95,45 @@ export const Academics: React.FC = () => {
       setErrorNotice("Please fill in batch, title and subject.");
       return;
     }
+    if (Number(newExam.total_marks) <= 0) {
+      setErrorNotice("Total marks must be greater than zero.");
+      return;
+    }
 
     setIsSubmitting(true);
     setErrorNotice(null);
 
-    const res = await academicsService.createExam({
-      title: newExam.title,
-      batch_id: newExam.batch_id,
-      subject: newExam.subject,
-      exam_date: newExam.exam_date,
-      total_marks: Number(newExam.total_marks),
-      passing_marks: Number(newExam.passing_marks),
-      exam_type: "unit_test",
-      duration_minutes: 60,
-    });
-
-    setIsSubmitting(false);
-
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice("Exam created successfully.");
-      setIsCreateModalOpen(false);
-      setNewExam({
-        title: "",
-        batch_id: batches[0]?.id || "",
-        subject: "",
-        exam_date: getLocalIsoDate(),
-        total_marks: 100,
-        passing_marks: 40,
+    try {
+      const res = await academicsService.createExam({
+        title: newExam.title,
+        batch_id: newExam.batch_id,
+        subject: newExam.subject,
+        exam_date: newExam.exam_date,
+        total_marks: Number(newExam.total_marks),
+        passing_marks: Number(newExam.passing_marks),
+        exam_type: "unit_test",
+        duration_minutes: 60,
       });
-      loadData();
+
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice("Exam created successfully.");
+        setIsCreateModalOpen(false);
+        setNewExam({
+          title: "",
+          batch_id: batches[0]?.id || "",
+          subject: "",
+          exam_date: getLocalIsoDate(),
+          total_marks: 100,
+          passing_marks: 40,
+        });
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to create exam.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -163,22 +178,27 @@ export const Academics: React.FC = () => {
     setIsSubmitting(true);
     setErrorNotice(null);
 
-    const payload = Object.entries(studentMarksState).map(([student_id, val]) => ({
-      student_id,
-      marks_obtained: val.marks_obtained,
-      is_absent: val.is_absent,
-      remarks: val.remarks,
-    }));
+    try {
+      const payload = Object.entries(studentMarksState).map(([student_id, val]) => ({
+        student_id,
+        marks_obtained: val.marks_obtained,
+        is_absent: val.is_absent,
+        remarks: val.remarks,
+      }));
 
-    const res = await academicsService.submitMarks(activeExam.id, payload);
-    setIsSubmitting(false);
+      const res = await academicsService.submitMarks(activeExam.id, payload);
 
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice("Exam marks recorded and graded. You can now 1-click broadcast personalized WhatsApp scorecards to parents from the scorecard view.");
-      setIsMarksModalOpen(false);
-      loadData();
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice("Exam marks recorded and graded. You can now 1-click broadcast personalized WhatsApp scorecards to parents from the scorecard view.");
+        setIsMarksModalOpen(false);
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to save exam marks.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -251,26 +271,34 @@ export const Academics: React.FC = () => {
   const handleUpdateExam = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingExam) return;
+    if (Number(editFormData.total_marks) <= 0) {
+      setErrorNotice("Total marks must be greater than zero.");
+      return;
+    }
     setIsSubmitting(true);
     setErrorNotice(null);
 
-    const res = await academicsService.updateExam(editingExam.id, {
-      title: editFormData.title,
-      subject: editFormData.subject,
-      exam_date: editFormData.exam_date,
-      total_marks: Number(editFormData.total_marks),
-      passing_marks: Number(editFormData.passing_marks),
-    });
+    try {
+      const res = await academicsService.updateExam(editingExam.id, {
+        title: editFormData.title,
+        subject: editFormData.subject,
+        exam_date: editFormData.exam_date,
+        total_marks: Number(editFormData.total_marks),
+        passing_marks: Number(editFormData.passing_marks),
+      });
 
-    setIsSubmitting(false);
-
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice("Exam updated successfully.");
-      setIsEditModalOpen(false);
-      setEditingExam(null);
-      loadData();
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice("Exam updated successfully.");
+        setIsEditModalOpen(false);
+        setEditingExam(null);
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to update exam.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -285,14 +313,19 @@ export const Academics: React.FC = () => {
 
     setDeletingExamId(exam.id);
     setErrorNotice(null);
-    const res = await academicsService.deleteExam(exam.id);
-    setDeletingExamId(null);
+    try {
+      const res = await academicsService.deleteExam(exam.id);
 
-    if (res.success) {
-      setSuccessNotice("Exam deleted successfully.");
-      loadData();
-    } else {
-      setErrorNotice(res.error || "Failed to delete exam.");
+      if (res.success) {
+        setSuccessNotice("Exam deleted successfully.");
+        loadData();
+      } else {
+        setErrorNotice(res.error || "Failed to delete exam.");
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to delete exam.");
+    } finally {
+      setDeletingExamId(null);
     }
   };
 
@@ -636,7 +669,7 @@ export const Academics: React.FC = () => {
               ) : (
                 marksStudents.map((st) => {
                   const state = studentMarksState[st.id] || { marks_obtained: 0, is_absent: false };
-                  const pct = (state.marks_obtained / activeExam.total_marks) * 100;
+                  const pct = activeExam.total_marks > 0 ? (state.marks_obtained / activeExam.total_marks) * 100 : 0;
                   const autoGrade =
                     pct >= 90 ? "A+" : pct >= 80 ? "A" : pct >= 70 ? "B" : pct >= 50 ? "C" : pct >= 40 ? "D" : "F";
 

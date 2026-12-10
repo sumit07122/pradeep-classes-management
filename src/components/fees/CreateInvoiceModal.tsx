@@ -3,6 +3,7 @@ import { PlusCircle, AlertCircle, Settings } from 'lucide-react';
 import { Modal, Button, LoadingSpinner } from '../common';
 import { feesService } from '../../services/feesService';
 import { studentsService } from '../../services/studentsService';
+import { getLocalIsoDate } from '../../utils/dateHelpers';
 import { SyllabusPackageModal } from './SyllabusPackageModal';
 import type { Student, FeeStructure } from '../../types';
 import type { SyllabusPackage } from '../../types/fees';
@@ -42,7 +43,7 @@ export const CreateInvoiceModal: React.FC<CreateInvoiceModalProps> = ({
   const getDefaultDueDate = () => {
     const d = new Date();
     d.setDate(d.getDate() + 14);
-    return d.toISOString().split('T')[0];
+    return getLocalIsoDate(d);
   };
 
   const [dueDate, setDueDate] = useState<string>(getDefaultDueDate());

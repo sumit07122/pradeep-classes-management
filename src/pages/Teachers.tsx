@@ -134,69 +134,71 @@ export const Teachers: React.FC<TeachersProps> = ({ initialShowModal = false }) 
     setIsSubmitting(true);
     setErrorNotice(null);
 
-    const salary_config: TeacherSalaryConfigData = {
-      calculation_type: calcType,
-      base_amount: calcType === "monthly_fixed" ? (Number(baseAmount) || 0) : 0,
-      per_lecture_rate: calcType !== "monthly_fixed" ? (Number(perLectureRate) || 0) : 0,
-    };
+    try {
+      const salary_config: TeacherSalaryConfigData = {
+        calculation_type: calcType,
+        base_amount: calcType === "monthly_fixed" ? (Number(baseAmount) || 0) : 0,
+        per_lecture_rate: calcType !== "monthly_fixed" ? (Number(perLectureRate) || 0) : 0,
+      };
 
-    const res = await teachersService.createTeacher({
-      full_name: fullName.trim(),
-      subject,
-      phone: phone.trim(),
-      assigned_batches: ["General Subject Batch"],
-      is_active: true,
-      salary_config,
-    });
-
-    if (res.error || !res.data) {
-      setIsSubmitting(false);
-      setErrorNotice(res.error || "Failed to save teacher record.");
-      return;
-    }
-
-    const createdTeacher = res.data;
-
-    if (generateLogin) {
-      const userRes = await userService.createInstituteUser({
-        full_name: createdTeacher.full_name,
-        email: teacherAuthEmail,
-        phone: phone.trim() || undefined,
-        password: tempPassword,
-        role: "teacher",
-        teacher_id: createdTeacher.id,
+      const res = await teachersService.createTeacher({
+        full_name: fullName.trim(),
+        subject,
+        phone: phone.trim(),
+        assigned_batches: ["General Subject Batch"],
+        is_active: true,
+        salary_config,
       });
 
-      setIsSubmitting(false);
-
-      if (userRes.error || !userRes.data) {
-        setErrorNotice(
-          `Faculty ${createdTeacher.full_name} registered, but creating portal login failed: ${userRes.error || "Unknown error"}. You can provision credentials manually from Settings > User Accounts.`
-        );
-        setShowModal(false);
-        resetAddForm();
-        loadData();
+      if (res.error || !res.data) {
+        setErrorNotice(res.error || "Failed to save teacher record.");
         return;
       }
 
-      setShowModal(false);
-      setCreatedCredentials({
-        name: createdTeacher.full_name,
-        username: createdTeacher.full_name,
-        password: tempPassword,
-        phone: phone.trim() || undefined,
-        role: "teacher",
-        isReset: false,
-      });
-      resetAddForm();
-      setNotice(`Faculty ${createdTeacher.full_name} registered successfully with portal access.`);
-      loadData();
-    } else {
+      const createdTeacher = res.data;
+
+      if (generateLogin) {
+        const userRes = await userService.createInstituteUser({
+          full_name: createdTeacher.full_name,
+          email: teacherAuthEmail,
+          phone: phone.trim() || undefined,
+          password: tempPassword,
+          role: "teacher",
+          teacher_id: createdTeacher.id,
+        });
+
+        if (userRes.error || !userRes.data) {
+          setErrorNotice(
+            `Faculty ${createdTeacher.full_name} registered, but creating portal login failed: ${userRes.error || "Unknown error"}. You can provision credentials manually from Settings > User Accounts.`
+          );
+          setShowModal(false);
+          resetAddForm();
+          loadData();
+          return;
+        }
+
+        setShowModal(false);
+        setCreatedCredentials({
+          name: createdTeacher.full_name,
+          username: createdTeacher.full_name,
+          password: tempPassword,
+          phone: phone.trim() || undefined,
+          role: "teacher",
+          isReset: false,
+        });
+        resetAddForm();
+        setNotice(`Faculty ${createdTeacher.full_name} registered successfully with portal access.`);
+        loadData();
+      } else {
+        setShowModal(false);
+        resetAddForm();
+        setNotice(`Faculty ${createdTeacher.full_name} registered successfully with salary structure.`);
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to save teacher record.");
+    } finally {
       setIsSubmitting(false);
-      setShowModal(false);
-      resetAddForm();
-      setNotice(`Faculty ${createdTeacher.full_name} registered successfully with salary structure.`);
-      loadData();
     }
   };
 
@@ -224,27 +226,31 @@ export const Teachers: React.FC<TeachersProps> = ({ initialShowModal = false }) 
     setIsSubmitting(true);
     setErrorNotice(null);
 
-    const salary_config: TeacherSalaryConfigData = {
-      calculation_type: calcType,
-      base_amount: calcType === "monthly_fixed" ? (Number(baseAmount) || 0) : 0,
-      per_lecture_rate: calcType !== "monthly_fixed" ? (Number(perLectureRate) || 0) : 0,
-    };
+    try {
+      const salary_config: TeacherSalaryConfigData = {
+        calculation_type: calcType,
+        base_amount: calcType === "monthly_fixed" ? (Number(baseAmount) || 0) : 0,
+        per_lecture_rate: calcType !== "monthly_fixed" ? (Number(perLectureRate) || 0) : 0,
+      };
 
-    const res = await teachersService.updateTeacher(editingTeacher.id, {
-      full_name: fullName.trim(),
-      subject,
-      phone: phone.trim(),
-      salary_config,
-    });
+      const res = await teachersService.updateTeacher(editingTeacher.id, {
+        full_name: fullName.trim(),
+        subject,
+        phone: phone.trim(),
+        salary_config,
+      });
 
-    setIsSubmitting(false);
-
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setNotice(`Updated faculty & remuneration details for ${fullName}.`);
-      setShowEditModal(false);
-      loadData();
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setNotice(`Updated faculty & remuneration details for ${fullName}.`);
+        setShowEditModal(false);
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to update faculty details.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

@@ -112,25 +112,29 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
     setIsSubmitting(true);
     setErrorNotice(null);
 
-    const res = await materialsService.createStudyMaterial({
-      batch_id: materialForm.batch_id || null,
-      title: materialForm.title,
-      subject: materialForm.subject,
-      description: materialForm.description || null,
-      category: materialForm.category,
-      file_url: materialForm.file_url || "https://pradeepclasses.in/resources/sample-notes.pdf",
-      file_name: `${materialForm.title.toLowerCase().replace(/\s+/g, "-")}.pdf`,
-      file_size_bytes: 1048576, // 1MB mock
-    });
+    try {
+      const res = await materialsService.createStudyMaterial({
+        batch_id: materialForm.batch_id || null,
+        title: materialForm.title,
+        subject: materialForm.subject,
+        description: materialForm.description || null,
+        category: materialForm.category,
+        file_url: materialForm.file_url || "https://pradeepclasses.in/resources/sample-notes.pdf",
+        file_name: `${materialForm.title.toLowerCase().replace(/\s+/g, "-")}.pdf`,
+        file_size_bytes: 1048576, // 1MB mock
+      });
 
-    setIsSubmitting(false);
-
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice("Study material published successfully.");
-      setIsMaterialModalOpen(false);
-      loadData();
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice("Study material published successfully.");
+        setIsMaterialModalOpen(false);
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to publish study material.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -144,23 +148,27 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
     setIsSubmitting(true);
     setErrorNotice(null);
 
-    const res = await materialsService.createHomework({
-      batch_id: homeworkForm.batch_id,
-      title: homeworkForm.title,
-      subject: homeworkForm.subject || "General",
-      description: homeworkForm.description || null,
-      due_date: homeworkForm.due_date,
-      max_marks: Number(homeworkForm.max_marks) || null,
-    });
+    try {
+      const res = await materialsService.createHomework({
+        batch_id: homeworkForm.batch_id,
+        title: homeworkForm.title,
+        subject: homeworkForm.subject || "General",
+        description: homeworkForm.description || null,
+        due_date: homeworkForm.due_date,
+        max_marks: Number(homeworkForm.max_marks) || null,
+      });
 
-    setIsSubmitting(false);
-
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice("Homework assignment published.");
-      setIsHomeworkModalOpen(false);
-      loadData();
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice("Homework assignment published.");
+        setIsHomeworkModalOpen(false);
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to publish homework.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -169,16 +177,21 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
     if (!activeDoubtToRespond || !responseText.trim()) return;
 
     setIsRespondingDoubt(true);
-    const res = await materialsService.respondToDoubt(activeDoubtToRespond.id, responseText.trim());
-    setIsRespondingDoubt(false);
+    try {
+      const res = await materialsService.respondToDoubt(activeDoubtToRespond.id, responseText.trim());
 
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice("Response sent to student.");
-      setActiveDoubtToRespond(null);
-      setResponseText("");
-      loadData();
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice("Response sent to student.");
+        setActiveDoubtToRespond(null);
+        setResponseText("");
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to send response.");
+    } finally {
+      setIsRespondingDoubt(false);
     }
   };
 

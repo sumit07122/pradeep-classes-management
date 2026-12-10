@@ -50,10 +50,15 @@ export const Enquiries: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     setError(null);
-    const res = await enquiryService.listEnquiries();
-    if (res.error) setError(res.error);
-    setEnquiries(res.data || []);
-    setLoading(false);
+    try {
+      const res = await enquiryService.listEnquiries();
+      if (res.error) setError(res.error);
+      setEnquiries(res.data || []);
+    } catch (err: any) {
+      setError(err?.message || "Failed to load admission enquiries.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -92,14 +97,19 @@ export const Enquiries: React.FC = () => {
 
   const handleStatusChange = async (id: string, status: EnquiryStatus) => {
     setUpdatingId(id);
-    const res = await enquiryService.updateEnquiry(id, { status });
-    setUpdatingId(null);
-    if (!res.success) {
-      setError(res.error || "Failed to update status.");
-      return;
+    try {
+      const res = await enquiryService.updateEnquiry(id, { status });
+      if (!res.success) {
+        setError(res.error || "Failed to update status.");
+        return;
+      }
+      setEnquiries((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
+      setNotice("Enquiry status updated.");
+    } catch (err: any) {
+      setError(err?.message || "Failed to update status.");
+    } finally {
+      setUpdatingId(null);
     }
-    setEnquiries((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
-    setNotice("Enquiry status updated.");
   };
 
   const handleDelete = async (id: string, name: string) => {
@@ -121,28 +131,33 @@ export const Enquiries: React.FC = () => {
     }
     setIsSavingManual(true);
     setError(null);
-    const res = await enquiryService.submitPublicEnquiry({
-      student_name: manualStudentName,
-      parent_name: manualParentName,
-      phone: manualPhone,
-      class_level: manualClass,
-      preferred_batch: manualBatch,
-      message: manualNotes ? `[${manualSource}] ${manualNotes}` : `[${manualSource}]`,
-      source_page: "/enquiries",
-    });
-    setIsSavingManual(false);
-    if (!res.success) {
-      setError(res.error || "Failed to record manual lead.");
-      return;
+    try {
+      const res = await enquiryService.createManualEnquiry({
+        student_name: manualStudentName,
+        parent_name: manualParentName,
+        phone: manualPhone,
+        class_level: manualClass,
+        preferred_batch: manualBatch,
+        message: manualNotes ? `[${manualSource}] ${manualNotes}` : `[${manualSource}]`,
+        source_page: "/enquiries",
+      });
+      if (!res.success) {
+        setError(res.error || "Failed to record manual lead.");
+        return;
+      }
+      setNotice(`Recorded manual lead for ${manualStudentName}.`);
+      setManualStudentName("");
+      setManualParentName("");
+      setManualPhone("");
+      setManualBatch("");
+      setManualNotes("");
+      setIsAddModalOpen(false);
+      await loadData();
+    } catch (err: any) {
+      setError(err?.message || "Failed to record manual lead.");
+    } finally {
+      setIsSavingManual(false);
     }
-    setNotice(`Recorded manual lead for ${manualStudentName}.`);
-    setManualStudentName("");
-    setManualParentName("");
-    setManualPhone("");
-    setManualBatch("");
-    setManualNotes("");
-    setIsAddModalOpen(false);
-    loadData();
   };
 
   if (loading) {

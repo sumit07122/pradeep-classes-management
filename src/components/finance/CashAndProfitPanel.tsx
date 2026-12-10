@@ -53,6 +53,15 @@ export const CashAndProfitPanel: React.FC<CashAndProfitPanelProps> = ({
         else bankInFees += amt;
       });
 
+    const sampledFeesTotal = cashInFees + upiInFees + bankInFees;
+    const summaryFeesTotal = Number(summary?.total_fees_collected ?? sampledFeesTotal) || 0;
+    if (summaryFeesTotal > sampledFeesTotal && sampledFeesTotal > 0) {
+      const scale = summaryFeesTotal / sampledFeesTotal;
+      cashInFees = Math.round(cashInFees * scale);
+      upiInFees = Math.round(upiInFees * scale);
+      bankInFees = Math.max(0, summaryFeesTotal - cashInFees - upiInFees);
+    }
+
     let cashDirectIn = 0;
     let upiDirectIn = 0;
     let bankDirectIn = 0;

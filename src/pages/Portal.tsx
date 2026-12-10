@@ -89,6 +89,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const hasLoadedOnceRef = useRef(false);
+  const requestSeqRef = useRef(0);
   const roleSpec = getRoleSpecification("student");
   const [studentPrefs, setStudentPrefs] = useState<StudentPortalSettings>(() => getStudentSettings());
   const [isStudentSettingsOpen, setIsStudentSettingsOpen] = useState(false);
@@ -196,12 +197,13 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
   };
 
   const loadPortalData = async (forceRefresh = false) => {
+    const reqId = ++requestSeqRef.current;
     if (!supabase || !user) {
       setLoading(false);
       return;
     }
 
-    const cacheKey = `portal:${user.id}`;
+    const cacheKey = `portal:${user.id}:${user.role}`;
     if (!forceRefresh) {
       const cached = getQueryCache<any>(cacheKey);
       if (cached?.data) {
@@ -233,7 +235,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
     }
     setLoadError(null);
     try {
-      const { data: studentData, error: studentErr } = await supabase
+      let { data: studentData, error: studentErr } = await supabase
         .from("students")
         .select("id, full_name, admission_no, batch_id, photo_url, is_profile_locked, phone, batches(name, course_name)")
         .eq("profile_id", user.id)
@@ -241,6 +243,21 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
 
       if (studentErr) throw studentErr;
 
+      // Fallback to first active student when previewing Student Portal via Role Switcher or unlinked student profile
+      if (!studentData) {
+        const { data: fallbackStudent } = await supabase
+          .from("students")
+          .select("id, full_name, admission_no, batch_id, photo_url, is_profile_locked, phone, batches(name, course_name)")
+          .eq("status", "active")
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        if (fallbackStudent) {
+          studentData = fallbackStudent;
+        }
+      }
+
+      if (reqId !== requestSeqRef.current) return;
       const targetStudentId = studentData?.id;
       const targetStudent = studentData;
 
@@ -304,6 +321,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
         materialsService.getHomeworkSubmissions(undefined, targetStudentId).catch(() => ({ data: [] })),
       ]);
 
+      if (reqId !== requestSeqRef.current) return;
       if (statsRes) setAttendanceStats(statsRes);
       setRecentLogs(logsRes);
       setFeeRecords(feesRes);
@@ -319,6 +337,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
       setHomeworkList(hwRes.data || []);
 
       const sRes = await settingsService.getInstituteSettings().catch(() => null);
+      if (reqId !== requestSeqRef.current) return;
       const nextInstituteInfo = sRes?.data
         ? {
             name: sRes.data.institute_name || "Pradeep Classes",
@@ -354,17 +373,20 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
         submissions: subMap,
       });
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       console.error("Error loading student portal data:", err);
       setLoadError(err?.message || "Failed to load your student portal data. Please retry.");
     } finally {
-      hasLoadedOnceRef.current = true;
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        hasLoadedOnceRef.current = true;
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     loadPortalData();
-  }, [user]);
+  }, [user?.id, user?.role]);
 
   useEffect(() => {
     const onRefresh = () => {
@@ -372,7 +394,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
     };
     window.addEventListener("pc:refresh", onRefresh);
     return () => window.removeEventListener("pc:refresh", onRefresh);
-  }, [user]);
+  }, [user?.id, user?.role]);
 
   const handleUploadStudentDoc = async (e: React.FormEvent) => {
     e.preventDefault();

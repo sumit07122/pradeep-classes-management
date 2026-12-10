@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   BookOpen,
   Calendar,
@@ -83,11 +83,14 @@ export const ClassDiary: React.FC = () => {
   const isStaff = ["owner", "admin", "teacher"].includes(role);
   const canDelete = ["owner", "admin"].includes(role);
 
+  const requestSeqRef = useRef(0);
+
   useEffect(() => {
     loadBatchesAndData();
   }, [selectedBatchId]);
 
   const loadBatchesAndData = async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
       if (role === "student" && user?.id && supabase) {
@@ -97,6 +100,7 @@ export const ClassDiary: React.FC = () => {
           .eq("profile_id", user.id)
           .maybeSingle();
 
+        if (reqId !== requestSeqRef.current) return;
         if (stData?.batch_id) {
           const studentBatchId = stData.batch_id;
           setSelectedBatchId(studentBatchId);
@@ -104,6 +108,7 @@ export const ClassDiary: React.FC = () => {
             diaryService.getClassSessions(studentBatchId),
             diaryService.getSyllabusWithProgress(studentBatchId),
           ]);
+          if (reqId !== requestSeqRef.current) return;
           setSessions(sessRes.data);
           setSyllabus(sylRes.data);
           if (stData.batches) setBatches([stData.batches as any]);
@@ -117,6 +122,7 @@ export const ClassDiary: React.FC = () => {
         diaryService.getSyllabusWithProgress(selectedBatchId),
       ]);
 
+      if (reqId !== requestSeqRef.current) return;
       const bList = [...(bRes.data || [])].sort((a, b) =>
         a.name.localeCompare(b.name, "en", { numeric: true })
       );
@@ -133,12 +139,15 @@ export const ClassDiary: React.FC = () => {
           .select("id")
           .eq("profile_id", user.id)
           .maybeSingle();
-        if (tData) setCurrentTeacherId(tData.id);
+        if (reqId === requestSeqRef.current && tData) setCurrentTeacherId(tData.id);
       }
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       setNotice({ type: "error", message: err.message || "Failed to load class diary." });
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -236,38 +245,42 @@ export const ClassDiary: React.FC = () => {
     setIsSubmitting(true);
     setNotice(null);
 
-    const dto: CreateClassDiaryDTO = {
-      batch_id: formBatchId,
-      subject: formSubject,
-      session_date: formDate,
-      start_time: formStartTime,
-      end_time: formEndTime,
-      actual_duration_minutes: Number(formDuration),
-      chapter_name: formChapter,
-      topics_covered: formTopics,
-      teaching_remarks: formRemarks,
-      homework_notes: formHomework,
-      next_planned_topic: formNextTopic,
-    };
+    try {
+      const dto: CreateClassDiaryDTO = {
+        batch_id: formBatchId,
+        subject: formSubject,
+        session_date: formDate,
+        start_time: formStartTime,
+        end_time: formEndTime,
+        actual_duration_minutes: Number(formDuration),
+        chapter_name: formChapter,
+        topics_covered: formTopics,
+        teaching_remarks: formRemarks,
+        homework_notes: formHomework,
+        next_planned_topic: formNextTopic,
+      };
 
-    const res = editingSession
-      ? await diaryService.updateClassDiary(editingSession.id, editingSession.diary?.id, dto)
-      : await diaryService.submitClassDiary(dto);
+      const res = editingSession
+        ? await diaryService.updateClassDiary(editingSession.id, editingSession.diary?.id, dto)
+        : await diaryService.submitClassDiary(dto);
 
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      setNotice({ type: "error", message: res.error || "Failed to save diary." });
-    } else {
-      setNotice({
-        type: "success",
-        message: editingSession
-          ? "Class Diary updated successfully!"
-          : "Class Diary recorded successfully!",
-      });
-      setIsRecordModalOpen(false);
-      setEditingSession(null);
-      loadBatchesAndData();
+      if (!res.success) {
+        setNotice({ type: "error", message: res.error || "Failed to save diary." });
+      } else {
+        setNotice({
+          type: "success",
+          message: editingSession
+            ? "Class Diary updated successfully!"
+            : "Class Diary recorded successfully!",
+        });
+        setIsRecordModalOpen(false);
+        setEditingSession(null);
+        loadBatchesAndData();
+      }
+    } catch (err: any) {
+      setNotice({ type: "error", message: err?.message || "Failed to save diary." });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -276,15 +289,20 @@ export const ClassDiary: React.FC = () => {
     setIsSubmitting(true);
     setNotice(null);
 
-    const res = await diaryService.deleteClassDiary(deletingSession.id);
-    setIsSubmitting(false);
+    try {
+      const res = await diaryService.deleteClassDiary(deletingSession.id);
 
-    if (!res.success) {
-      setNotice({ type: "error", message: res.error || "Failed to delete diary record." });
-    } else {
-      setNotice({ type: "success", message: "Class diary and lecture record deleted." });
-      setDeletingSession(null);
-      loadBatchesAndData();
+      if (!res.success) {
+        setNotice({ type: "error", message: res.error || "Failed to delete diary record." });
+      } else {
+        setNotice({ type: "success", message: "Class diary and lecture record deleted." });
+        setDeletingSession(null);
+        loadBatchesAndData();
+      }
+    } catch (err: any) {
+      setNotice({ type: "error", message: err?.message || "Failed to delete diary record." });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -325,33 +343,38 @@ export const ClassDiary: React.FC = () => {
     e.preventDefault();
     if (!chTitle.trim()) return;
     setIsSubmitting(true);
-    const res = editingChapter
-      ? await diaryService.updateSyllabusChapter(editingChapter.id, {
-          course_name: chCourseName,
-          subject: chSubject,
-          chapter_no: chNumber,
-          title: chTitle,
-          total_estimated_hours: chHours,
-        })
-      : await diaryService.createSyllabusChapter({
-          course_name: chCourseName,
-          subject: chSubject,
-          chapter_no: chNumber,
-          title: chTitle,
-          total_estimated_hours: chHours,
-        });
-    setIsSubmitting(false);
+    try {
+      const res = editingChapter
+        ? await diaryService.updateSyllabusChapter(editingChapter.id, {
+            course_name: chCourseName,
+            subject: chSubject,
+            chapter_no: chNumber,
+            title: chTitle,
+            total_estimated_hours: chHours,
+          })
+        : await diaryService.createSyllabusChapter({
+            course_name: chCourseName,
+            subject: chSubject,
+            chapter_no: chNumber,
+            title: chTitle,
+            total_estimated_hours: chHours,
+          });
 
-    if (!res.success) {
-      setNotice({ type: "error", message: res.error || "Failed to save syllabus chapter." });
-    } else {
-      setNotice({
-        type: "success",
-        message: editingChapter ? "Chapter updated." : "New syllabus chapter added.",
-      });
-      setIsChapterModalOpen(false);
-      setEditingChapter(null);
-      loadBatchesAndData();
+      if (!res.success) {
+        setNotice({ type: "error", message: res.error || "Failed to save syllabus chapter." });
+      } else {
+        setNotice({
+          type: "success",
+          message: editingChapter ? "Chapter updated." : "New syllabus chapter added.",
+        });
+        setIsChapterModalOpen(false);
+        setEditingChapter(null);
+        loadBatchesAndData();
+      }
+    } catch (err: any) {
+      setNotice({ type: "error", message: err?.message || "Failed to save syllabus chapter." });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -370,21 +393,26 @@ export const ClassDiary: React.FC = () => {
     e.preventDefault();
     if (!topicModalChapter || !topicTitle.trim()) return;
     setIsSubmitting(true);
-    const res = await diaryService.createSyllabusTopic({
-      chapter_id: topicModalChapter.id,
-      topic_no: topicNumber,
-      title: topicTitle,
-      description: topicDescription,
-    });
-    setIsSubmitting(false);
-    if (!res.success) {
-      setNotice({ type: "error", message: res.error || "Failed to add topic." });
-    } else {
-      setNotice({ type: "success", message: `Added topic to "${topicModalChapter.title}".` });
-      setTopicModalChapter(null);
-      setTopicTitle("");
-      setTopicDescription("");
-      loadBatchesAndData();
+    try {
+      const res = await diaryService.createSyllabusTopic({
+        chapter_id: topicModalChapter.id,
+        topic_no: topicNumber,
+        title: topicTitle,
+        description: topicDescription,
+      });
+      if (!res.success) {
+        setNotice({ type: "error", message: res.error || "Failed to add topic." });
+      } else {
+        setNotice({ type: "success", message: `Added topic to "${topicModalChapter.title}".` });
+        setTopicModalChapter(null);
+        setTopicTitle("");
+        setTopicDescription("");
+        loadBatchesAndData();
+      }
+    } catch (err: any) {
+      setNotice({ type: "error", message: err?.message || "Failed to add topic." });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

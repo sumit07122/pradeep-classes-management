@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Clock,
   Plus,
@@ -95,11 +95,14 @@ export const Timetable: React.FC = () => {
 
   const canEdit = role === "owner" || role === "admin";
 
+  const requestSeqRef = useRef(0);
+
   useEffect(() => {
     loadData();
   }, [selectedBatchId]);
 
   const loadData = async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
       const [tRes, bRes, teachRes, instRes] = await Promise.all([
@@ -109,6 +112,7 @@ export const Timetable: React.FC = () => {
         settingsService.getInstituteSettings(),
       ]);
 
+      if (reqId !== requestSeqRef.current) return;
       const sortedBatches = [...(bRes.data || [])].sort((a, b) =>
         a.name.localeCompare(b.name, "en", { numeric: true })
       );
@@ -135,9 +139,12 @@ export const Timetable: React.FC = () => {
         }));
       }
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       setErrorNotice(err.message || "Failed to load timetable data");
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -253,30 +260,34 @@ export const Timetable: React.FC = () => {
     setErrorNotice(null);
     setSuccessNotice(null);
 
-    const payload = {
-      batch_id: formData.batch_id,
-      subject: formData.subject,
-      day_of_week: formData.day_of_week,
-      start_time: formData.start_time,
-      end_time: formData.end_time,
-      teacher_id: formData.teacher_id || null,
-      room_number: formData.room_number || null,
-      is_active: true,
-    };
+    try {
+      const payload = {
+        batch_id: formData.batch_id,
+        subject: formData.subject,
+        day_of_week: formData.day_of_week,
+        start_time: formData.start_time,
+        end_time: formData.end_time,
+        teacher_id: formData.teacher_id || null,
+        room_number: formData.room_number || null,
+        is_active: true,
+      };
 
-    const result = editingId
-      ? await timetableService.updateEntry(editingId, payload)
-      : await timetableService.createEntry(payload);
+      const result = editingId
+        ? await timetableService.updateEntry(editingId, payload)
+        : await timetableService.createEntry(payload);
 
-    setIsSubmitting(false);
-
-    if (result.error) {
-      setErrorNotice(result.error);
-    } else {
-      setSuccessNotice(editingId ? "Timetable slot updated." : "Timetable slot added.");
-      setIsModalOpen(false);
-      setEditingId(null);
-      loadData();
+      if (result.error) {
+        setErrorNotice(result.error);
+      } else {
+        setSuccessNotice(editingId ? "Timetable slot updated." : "Timetable slot added.");
+        setIsModalOpen(false);
+        setEditingId(null);
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to save timetable slot.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -343,16 +354,21 @@ export const Timetable: React.FC = () => {
   const handleSaveTimetableSettings = async () => {
     setIsSavingSettings(true);
     setErrorNotice(null);
-    const res = await settingsService.updateInstituteSettings({
-      sunday_holiday: sundayHoliday,
-      timetable_slots: customSlots,
-    });
-    setIsSavingSettings(false);
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice("Timetable settings (Sunday holiday & custom time slots) saved.");
-      setIsSettingsOpen(false);
+    try {
+      const res = await settingsService.updateInstituteSettings({
+        sunday_holiday: sundayHoliday,
+        timetable_slots: customSlots,
+      });
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice("Timetable settings (Sunday holiday & custom time slots) saved.");
+        setIsSettingsOpen(false);
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to save timetable settings.");
+    } finally {
+      setIsSavingSettings(false);
     }
   };
 

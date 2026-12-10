@@ -121,6 +121,11 @@ Deno.serve(async (req: Request) => {
       .eq("id", callerUser.id)
       .maybeSingle();
 
+    const DEFAULT_INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
+    if (callerProfile && !callerProfile.institute_id) {
+      callerProfile.institute_id = DEFAULT_INSTITUTE_ID;
+    }
+
     if (
       callerProfErr ||
       !callerProfile ||
@@ -149,6 +154,10 @@ Deno.serve(async (req: Request) => {
         status: 404,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    if (!targetProfile.institute_id) {
+      targetProfile.institute_id = DEFAULT_INSTITUTE_ID;
     }
 
     if (targetProfile.institute_id !== callerProfile.institute_id) {

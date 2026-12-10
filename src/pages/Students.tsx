@@ -146,12 +146,17 @@ export const Students: React.FC = () => {
 
   const loadStudents = async () => {
     setLoading(true);
-    const res = await studentsService.getStudents({});
-    if (res.error) {
-      setNotice({ message: res.error, type: "error" });
+    try {
+      const res = await studentsService.getStudents({});
+      if (res.error) {
+        setNotice({ message: res.error, type: "error" });
+      }
+      setAllStudents(res.data);
+    } catch (err: any) {
+      setNotice({ message: err?.message || "Failed to load students.", type: "error" });
+    } finally {
+      setLoading(false);
     }
-    setAllStudents(res.data);
-    setLoading(false);
   };
 
   useEffect(() => {

@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { Button, Badge, AlertNotice } from "../components/common";
 import { supabase } from "../lib/supabase";
+import { invalidateFinanceCache } from "../utils/queryCache";
 
 type MigrationCategory = "students" | "teachers" | "batches" | "timetables" | "fees";
 
@@ -299,10 +300,20 @@ export const DataMigration: React.FC = () => {
           }
         }
       } else if (selectedCategory === "batches") {
+        const { data: existingBatches } = await supabase.from("batches").select("name");
+        const existingBatchNames = new Set(
+          (existingBatches || []).map((b) => (b.name || "").toLowerCase().trim()).filter(Boolean)
+        );
+
         for (const [idx, row] of parsedData.entries()) {
           const name = (row.name || "").trim();
           if (!name) {
             summary.errors.push(`Row ${idx + 2}: Missing batch name`);
+            continue;
+          }
+          if (existingBatchNames.has(name.toLowerCase())) {
+            summary.duplicates++;
+            summary.errors.push(`Row ${idx + 2}: Batch "${name}" already exists`);
             continue;
           }
 
@@ -323,14 +334,170 @@ export const DataMigration: React.FC = () => {
               summary.errors.push(`Row ${idx + 2}: ${insErr.message}`);
             } else {
               summary.inserted++;
+              existingBatchNames.add(name.toLowerCase());
             }
           }
         }
-      } else {
-        // General fallback simulation
-        summary.valid = parsedData.length;
-        if (!isDryRun) {
-          summary.inserted = parsedData.length;
+      } else if (selectedCategory === "timetables") {
+        const VALID_DAYS = new Map([
+          ["monday", "Monday"],
+          ["tuesday", "Tuesday"],
+          ["wednesday", "Wednesday"],
+          ["thursday", "Thursday"],
+          ["friday", "Friday"],
+          ["saturday", "Saturday"],
+          ["sunday", "Sunday"],
+        ]);
+
+        const [{ data: batches }, { data: teachers }, { data: existingSlots }] = await Promise.all([
+          supabase.from("batches").select("id, name"),
+          supabase.from("teachers").select("id, full_name"),
+          supabase.from("timetables").select("batch_id, day_of_week, start_time"),
+        ]);
+
+        const batchMap = new Map(
+          (batches || []).map((b) => [(b.name || "").toLowerCase().trim(), b.id])
+        );
+        const teacherMap = new Map(
+          (teachers || []).map((t) => [(t.full_name || "").toLowerCase().trim(), t.id])
+        );
+        const existingSlotKeys = new Set(
+          (existingSlots || []).map(
+            (s) => `${s.batch_id}|${(s.day_of_week || "").toLowerCase()}|${(s.start_time || "").slice(0, 5)}`
+          )
+        );
+
+        for (const [idx, row] of parsedData.entries()) {
+          const batchName = (row.batch_name || "").trim();
+          const teacherName = (row.teacher_name || "").trim();
+          const subject = (row.subject || "").trim();
+          const normalizedDay = VALID_DAYS.get((row.day_of_week || "").toLowerCase().trim());
+          const startTime = (row.start_time || "").trim().slice(0, 5);
+          const endTime = (row.end_time || "").trim().slice(0, 5);
+
+          const batchId = batchName ? batchMap.get(batchName.toLowerCase()) : undefined;
+          if (!batchId) {
+            summary.errors.push(`Row ${idx + 2}: Batch "${batchName || "empty"}" not found`);
+            continue;
+          }
+          if (!subject || !normalizedDay || !startTime || !endTime) {
+            summary.errors.push(
+              `Row ${idx + 2}: Missing valid subject, day_of_week, start_time, or end_time`
+            );
+            continue;
+          }
+          if (startTime >= endTime) {
+            summary.errors.push(`Row ${idx + 2}: start_time (${startTime}) must be before end_time (${endTime})`);
+            continue;
+          }
+
+          let teacherId: string | null = null;
+          if (teacherName) {
+            teacherId = teacherMap.get(teacherName.toLowerCase()) || null;
+            if (!teacherId) {
+              summary.errors.push(`Row ${idx + 2}: Faculty "${teacherName}" not found`);
+              continue;
+            }
+          }
+
+          const slotKey = `${batchId}|${normalizedDay.toLowerCase()}|${startTime}`;
+          if (existingSlotKeys.has(slotKey)) {
+            summary.duplicates++;
+            summary.errors.push(
+              `Row ${idx + 2}: Slot for "${batchName}" on ${normalizedDay} at ${startTime} already exists`
+            );
+            continue;
+          }
+
+          summary.valid++;
+          if (!isDryRun) {
+            const { error: insErr } = await supabase.from("timetables").insert({
+              institute_id: DEFAULT_INSTITUTE_ID,
+              batch_id: batchId,
+              teacher_id: teacherId,
+              subject,
+              day_of_week: normalizedDay,
+              start_time: startTime,
+              end_time: endTime,
+              room_number: (row.room_number || "").trim() || null,
+            });
+            if (insErr) {
+              summary.errors.push(`Row ${idx + 2}: ${insErr.message}`);
+            } else {
+              summary.inserted++;
+              existingSlotKeys.add(slotKey);
+            }
+          }
+        }
+      } else if (selectedCategory === "fees") {
+        const [{ data: students }, { data: existingFees }] = await Promise.all([
+          supabase.from("students").select("id, admission_no"),
+          supabase.from("fee_records").select("student_id, title, due_date"),
+        ]);
+
+        const studentMap = new Map(
+          (students || []).map((s) => [(s.admission_no || "").toLowerCase().trim(), s.id])
+        );
+        const existingInvoiceKeys = new Set(
+          (existingFees || []).map(
+            (f) => `${f.student_id}|${(f.title || "").toLowerCase().trim()}|${f.due_date || ""}`
+          )
+        );
+
+        for (const [idx, row] of parsedData.entries()) {
+          const adm = (row.admission_no || "").trim();
+          const title = (row.title || "").trim();
+          const amount = Number(row.amount);
+          const dueDate = (row.due_date || "").trim();
+
+          const studentId = adm ? studentMap.get(adm.toLowerCase()) : undefined;
+          if (!studentId) {
+            summary.errors.push(`Row ${idx + 2}: Student with admission_no "${adm || "empty"}" not found`);
+            continue;
+          }
+          if (!title) {
+            summary.errors.push(`Row ${idx + 2}: Missing fee title`);
+            continue;
+          }
+          if (!Number.isFinite(amount) || amount <= 0) {
+            summary.errors.push(`Row ${idx + 2}: Fee amount must be greater than zero`);
+            continue;
+          }
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+            summary.errors.push(`Row ${idx + 2}: Invalid due_date "${dueDate}" (expected YYYY-MM-DD)`);
+            continue;
+          }
+
+          const invoiceKey = `${studentId}|${title.toLowerCase()}|${dueDate}`;
+          if (existingInvoiceKeys.has(invoiceKey)) {
+            summary.duplicates++;
+            summary.errors.push(`Row ${idx + 2}: Fee invoice "${title}" for "${adm}" on ${dueDate} already exists`);
+            continue;
+          }
+
+          summary.valid++;
+          if (!isDryRun) {
+            const { error: insErr } = await supabase.from("fee_records").insert({
+              institute_id: DEFAULT_INSTITUTE_ID,
+              student_id: studentId,
+              title,
+              amount,
+              paid_amount: 0,
+              discount_amount: 0,
+              status: "pending",
+              due_date: dueDate,
+            });
+            if (insErr) {
+              summary.errors.push(`Row ${idx + 2}: ${insErr.message}`);
+            } else {
+              summary.inserted++;
+              existingInvoiceKeys.add(invoiceKey);
+            }
+          }
+        }
+
+        if (!isDryRun && summary.inserted > 0) {
+          invalidateFinanceCache();
         }
       }
 

@@ -3,6 +3,7 @@ import { Modal, Button, Input } from "../common";
 import { AlertTriangle, Trash2, UserX, ShieldAlert } from "lucide-react";
 import type { Teacher } from "../../types";
 import { teachersService } from "../../services/teachersService";
+import { getLocalIsoDate } from "../../utils/dateHelpers";
 
 export interface TeacherDeleteModalProps {
   isOpen: boolean;
@@ -29,22 +30,26 @@ export const TeacherDeleteModal: React.FC<TeacherDeleteModalProps> = ({
     setIsSubmitting(true);
     setError(null);
 
-    const res = await teachersService.updateTeacherStatus(
-      teacher.id,
-      "relieved",
-      relieveReason,
-      new Date().toISOString().split("T")[0]
-    );
-
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      setError(res.error || "Failed to mark faculty as relieved.");
-    } else {
-      onSuccess(
-        `Faculty member ${teacher.full_name} has been safely marked as Relieved. Financial and tax history preserved.`
+    try {
+      const res = await teachersService.updateTeacherStatus(
+        teacher.id,
+        "relieved",
+        relieveReason,
+        getLocalIsoDate()
       );
-      onClose();
+
+      if (!res.success) {
+        setError(res.error || "Failed to mark faculty as relieved.");
+      } else {
+        onSuccess(
+          `Faculty member ${teacher.full_name} has been safely marked as Relieved. Financial and tax history preserved.`
+        );
+        onClose();
+      }
+    } catch (err: any) {
+      setError(err?.message || "Failed to mark faculty as relieved.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -57,17 +62,21 @@ export const TeacherDeleteModal: React.FC<TeacherDeleteModalProps> = ({
     setIsSubmitting(true);
     setError(null);
 
-    const res = await teachersService.deleteTeacher(teacher.id, true);
+    try {
+      const res = await teachersService.deleteTeacher(teacher.id, true);
 
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      setError(res.error || "Failed to permanently delete faculty member.");
-    } else {
-      onSuccess(
-        `Faculty member ${teacher.full_name} and all associated records have been permanently purged.`
-      );
-      onClose();
+      if (!res.success) {
+        setError(res.error || "Failed to permanently delete faculty member.");
+      } else {
+        onSuccess(
+          `Faculty member ${teacher.full_name} and all associated records have been permanently purged.`
+        );
+        onClose();
+      }
+    } catch (err: any) {
+      setError(err?.message || "Failed to permanently delete faculty member.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

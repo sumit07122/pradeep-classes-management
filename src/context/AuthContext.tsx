@@ -5,11 +5,16 @@ import { settingsService } from "../services/settingsService";
 import type { UserProfile, UserRole } from "../types";
 
 export interface ImpersonationState {
+  isActive?: boolean;
+  adminUserId?: string;
   adminName: string;
   adminRole: UserRole;
+  targetUserId?: string;
   targetName: string;
   targetRole: UserRole;
-  originalSession: {
+  startedAt?: string;
+  mode?: "edge_session" | "profile_override";
+  originalSession?: {
     access_token: string;
     refresh_token: string;
   };
@@ -33,6 +38,11 @@ export interface AuthContextType {
     retryAfterSeconds?: number;
   }>;
   impersonateUser?: (targetUserId: string) => Promise<{
+    success: boolean;
+    role?: UserRole;
+    error?: string;
+  }>;
+  switchRole?: (targetRole: UserRole) => Promise<{
     success: boolean;
     role?: UserRole;
     error?: string;
@@ -79,9 +89,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     readStoredImpersonation()
   );
 
-  // Fail-closed profile loader
-  const loadUserProfile = useCallback(async (userId: string) => {
-    const res = await authService.getUserProfile(userId);
+  // Fail-closed profile loader that respects active impersonation / role override state
+  const loadUserProfile = useCallback(async (sessionUserId: string) => {
+    const activeImp = readStoredImpersonation();
+    const effectiveUserId =
+      activeImp?.targetUserId &&
+      (activeImp.mode === "profile_override" || activeImp.adminUserId === sessionUserId)
+        ? activeImp.targetUserId
+        : sessionUserId;
+
+    const res = await authService.getUserProfile(effectiveUserId);
+
+    // If synthetic role preview (same userId as admin, different targetRole)
+    if (
+      activeImp &&
+      activeImp.targetUserId === sessionUserId &&
+      activeImp.adminUserId === sessionUserId &&
+      res.profile
+    ) {
+      const previewProfile: UserProfile = {
+        ...res.profile,
+        full_name: activeImp.targetName || res.profile.full_name,
+        role: activeImp.targetRole,
+      };
+      setUser(previewProfile);
+      setRole(activeImp.targetRole);
+      setIsAuthenticated(true);
+      setAuthError(null);
+      void settingsService.hydrateWorkspacePreferences();
+      return;
+    }
 
     if (res.notProvisioned) {
       setUser(null);
@@ -129,6 +166,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (session && isMounted) {
           await loadUserProfile(session.user.id);
         } else if (isMounted) {
+          writeStoredImpersonation(null);
+          setImpersonation(null);
           setUser(null);
           setIsAuthenticated(false);
         }
@@ -151,6 +190,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (userId) {
         await loadUserProfile(userId);
       } else {
+        writeStoredImpersonation(null);
         setUser(null);
         setIsAuthenticated(false);
         setImpersonation(null);
@@ -165,6 +205,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = useCallback(async (identifier: string, password: string) => {
     setAuthError(null);
+    writeStoredImpersonation(null);
     setImpersonation(null);
 
     const res = await authService.signIn(identifier, password);
@@ -189,24 +230,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!user) {
         return { success: false, error: "Not signed in." };
       }
-      if (impersonation) {
-        return { success: false, error: "Already in an active Login-As session. Exit first before switching." };
+
+      const adminUserId = impersonation?.adminUserId || user.id;
+      const adminName = impersonation?.adminName || user.full_name;
+      const adminRole = impersonation?.adminRole || user.role;
+
+      if (adminRole !== "owner" && adminRole !== "admin") {
+        return {
+          success: false,
+          error: "Only Owner and Admin accounts can switch user views.",
+        };
       }
 
-      const adminName = user.full_name;
-      const adminRole = user.role;
-
       const res = await authService.impersonateUser(targetUserId);
-      if (res.error || !res.user || !res.originalSession) {
+      if (res.error || !res.user) {
         return { success: false, error: res.error || "Failed to switch account." };
       }
 
+      if (adminRole === "admin" && (res.user.role === "owner" || res.user.role === "admin")) {
+        return {
+          success: false,
+          error: "Admin accounts can only switch into Accountant, Teacher, or Student accounts.",
+        };
+      }
+
       const nextImpersonation: ImpersonationState = {
+        isActive: true,
+        adminUserId,
         adminName,
         adminRole,
+        targetUserId: res.user.id,
         targetName: res.user.full_name,
         targetRole: res.user.role,
-        originalSession: res.originalSession,
+        startedAt: new Date().toISOString(),
+        mode: res.mode || "profile_override",
+        originalSession: impersonation?.originalSession || res.originalSession,
       };
       writeStoredImpersonation(nextImpersonation);
       setImpersonation(nextImpersonation);
@@ -225,24 +283,106 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: "No active impersonation session." };
     }
 
-    const res = await authService.restoreSession(impersonation.originalSession);
+    const savedImp = impersonation;
+    writeStoredImpersonation(null);
+    setImpersonation(null);
+
+    const res = await authService.restoreSession(
+      savedImp.originalSession,
+      savedImp.adminUserId
+    );
     if (res.error || !res.user) {
-      writeStoredImpersonation(null);
-      setImpersonation(null);
       setUser(null);
       setIsAuthenticated(false);
       await authService.signOut();
       return { success: false, error: res.error || "Admin session expired." };
     }
 
-    writeStoredImpersonation(null);
-    setImpersonation(null);
     setUser(res.user);
     setRole(res.user.role);
     setIsAuthenticated(true);
     setAuthError(null);
     return { success: true };
   }, [impersonation]);
+
+  const switchRole = useCallback(
+    async (targetRole: UserRole) => {
+      if (!user) {
+        return { success: false, error: "Not signed in." };
+      }
+
+      const adminUserId = impersonation?.adminUserId || user.id;
+      const adminName = impersonation?.adminName || user.full_name;
+      const adminRole = impersonation?.adminRole || user.role;
+
+      if (adminRole !== "owner" && adminRole !== "admin") {
+        return {
+          success: false,
+          error: "Only Owner and Admin accounts can switch workspace roles.",
+        };
+      }
+
+      // If switching back to original admin/owner role, exit impersonation cleanly
+      if (targetRole === adminRole) {
+        if (impersonation) {
+          const exitRes = await exitImpersonation();
+          return { success: exitRes.success, role: adminRole, error: exitRes.error };
+        }
+        return { success: true, role: adminRole };
+      }
+
+      if (adminRole === "admin" && targetRole === "owner") {
+        return {
+          success: false,
+          error: "Admin accounts cannot switch into Owner role.",
+        };
+      }
+
+      const currentSession = await authService.getSession();
+      const targetRes = await authService.findUserForRoleSwitch(
+        targetRole,
+        adminUserId,
+        adminName
+      );
+
+      if (targetRes.error || !targetRes.user) {
+        return {
+          success: false,
+          error: targetRes.error || `Unable to switch to ${targetRole} view.`,
+        };
+      }
+
+      const nextImpersonation: ImpersonationState = {
+        isActive: true,
+        adminUserId,
+        adminName,
+        adminRole,
+        targetUserId: targetRes.user.id,
+        targetName: targetRes.user.full_name,
+        targetRole: targetRes.user.role,
+        startedAt: new Date().toISOString(),
+        mode: "profile_override",
+        originalSession:
+          impersonation?.originalSession ||
+          (currentSession?.access_token && currentSession?.refresh_token
+            ? {
+                access_token: currentSession.access_token,
+                refresh_token: currentSession.refresh_token,
+              }
+            : undefined),
+      };
+
+      writeStoredImpersonation(nextImpersonation);
+      setImpersonation(nextImpersonation);
+      setUser(targetRes.user);
+      setRole(targetRes.user.role);
+      setIsAuthenticated(true);
+      setAuthError(null);
+
+      return { success: true, role: targetRes.user.role };
+    },
+    [user, impersonation, exitImpersonation]
+  );
 
   const signOut = useCallback(async () => {
     writeStoredImpersonation(null);
@@ -264,6 +404,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       impersonation,
       signIn,
       impersonateUser,
+      switchRole,
       exitImpersonation,
       signOut,
       clearError,
@@ -277,6 +418,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       impersonation,
       signIn,
       impersonateUser,
+      switchRole,
       exitImpersonation,
       signOut,
       clearError,

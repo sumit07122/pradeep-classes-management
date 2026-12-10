@@ -74,14 +74,19 @@ export const StockAndOperationsPanel: React.FC<StockAndOperationsPanelProps> = (
   const loadStock = async () => {
     setLoading(true);
     setError(null);
-    const [itemsRes, movRes] = await Promise.all([
-      stockService.listStockItems(),
-      stockService.listStockMovements(30),
-    ]);
-    if (itemsRes.error) setError(itemsRes.error);
-    setItems(itemsRes.data || []);
-    setMovements(movRes.data || []);
-    setLoading(false);
+    try {
+      const [itemsRes, movRes] = await Promise.all([
+        stockService.listStockItems(),
+        stockService.listStockMovements(30),
+      ]);
+      if (itemsRes.error) setError(itemsRes.error);
+      setItems(itemsRes.data || []);
+      setMovements(movRes.data || []);
+    } catch (err: any) {
+      setError(err?.message || "Failed to load stock items.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -124,31 +129,36 @@ export const StockAndOperationsPanel: React.FC<StockAndOperationsPanelProps> = (
     if (!newName.trim()) return;
     setIsSavingItem(true);
     setError(null);
-    const res = await stockService.createStockItem({
-      item_name: newName,
-      sku_code: newSku,
-      category: newCategory,
-      unit_label: newUnit,
-      quantity_in_stock: Number(newQty) || 0,
-      min_stock_alert: Number(newMinAlert) || 5,
-      unit_cost: Number(newCost) || 0,
-      selling_price: Number(newPrice) || 0,
-      location_room: newLocation,
-      vendor_name: newVendor,
-    });
-    setIsSavingItem(false);
-    if (res.error) {
-      setError(res.error);
-      return;
+    try {
+      const res = await stockService.createStockItem({
+        item_name: newName,
+        sku_code: newSku,
+        category: newCategory,
+        unit_label: newUnit,
+        quantity_in_stock: Number(newQty) || 0,
+        min_stock_alert: Number(newMinAlert) || 5,
+        unit_cost: Number(newCost) || 0,
+        selling_price: Number(newPrice) || 0,
+        location_room: newLocation,
+        vendor_name: newVendor,
+      });
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      setNotice(`Added "${newName}" to Pradeep Classes inventory.`);
+      setNewName("");
+      setNewSku("");
+      setNewCost("");
+      setNewPrice("");
+      setNewVendor("");
+      setIsAddOpen(false);
+      await loadStock();
+    } catch (err: any) {
+      setError(err?.message || "Failed to add stock item.");
+    } finally {
+      setIsSavingItem(false);
     }
-    setNotice(`Added "${newName}" to Pradeep Classes inventory.`);
-    setNewName("");
-    setNewSku("");
-    setNewCost("");
-    setNewPrice("");
-    setNewVendor("");
-    setIsAddOpen(false);
-    loadStock();
   };
 
   const openMovement = (item: InstituteStockItem, type: StockMovementType) => {
@@ -169,26 +179,30 @@ export const StockAndOperationsPanel: React.FC<StockAndOperationsPanelProps> = (
     if (!moveTarget) return;
     setIsSavingMove(true);
     setError(null);
+    try {
+      const res = await stockService.recordStockMovement({
+        item: moveTarget.item,
+        movementType: moveTarget.type,
+        quantity: Number(moveQty) || 1,
+        unitPrice: Number(movePrice) || 0,
+        referenceNote: moveNote,
+        paymentMethod: movePaymentMethod,
+        alsoRecordFinanceLedger: syncFinanceLedger,
+      });
+      if (!res.success) {
+        setError(res.error || "Failed to update stock.");
+        return;
+      }
 
-    const res = await stockService.recordStockMovement({
-      item: moveTarget.item,
-      movementType: moveTarget.type,
-      quantity: Number(moveQty) || 1,
-      unitPrice: Number(movePrice) || 0,
-      referenceNote: moveNote,
-      paymentMethod: movePaymentMethod,
-      alsoRecordFinanceLedger: syncFinanceLedger,
-    });
-    setIsSavingMove(false);
-    if (!res.success) {
-      setError(res.error || "Failed to update stock.");
-      return;
+      setNotice(`Updated stock for "${moveTarget.item.item_name}".`);
+      setMoveTarget(null);
+      await loadStock();
+      onDataMutated();
+    } catch (err: any) {
+      setError(err?.message || "Failed to update stock.");
+    } finally {
+      setIsSavingMove(false);
     }
-
-    setNotice(`Updated stock for "${moveTarget.item.item_name}".`);
-    setMoveTarget(null);
-    loadStock();
-    onDataMutated();
   };
 
   return (

@@ -58,17 +58,21 @@ export const PaymentHistoryModal: React.FC<PaymentHistoryModalProps> = ({
     setIsSubmitting(true);
     setErrorNotice(null);
 
-    const res = await feesService.reversePayment(reversingPaymentId, reversalReason.trim());
-    setIsSubmitting(false);
-
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice("Payment reversed successfully. Balance adjusted.");
-      setReversingPaymentId(null);
-      setReversalReason("");
-      loadHistory();
-      if (onReversalSuccess) onReversalSuccess();
+    try {
+      const res = await feesService.reversePayment(reversingPaymentId, reversalReason.trim());
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice("Payment reversed successfully. Balance adjusted.");
+        setReversingPaymentId(null);
+        setReversalReason("");
+        loadHistory();
+        if (onReversalSuccess) onReversalSuccess();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to reverse fee payment.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

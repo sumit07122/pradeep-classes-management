@@ -53,7 +53,12 @@ import {
 } from "../services/financeService";
 import { feesService } from "../services/feesService";
 import { buildUnifiedLedgerEntries } from "../utils/financeHelpers";
-import { getQueryCache, setQueryCache } from "../utils/queryCache";
+import {
+  getQueryCache,
+  setQueryCache,
+  invalidateQueryCache,
+  invalidateFinanceCache,
+} from "../utils/queryCache";
 import { useAuth } from "../hooks/useAuth";
 import {
   getRoleSpecification,
@@ -83,6 +88,10 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
   const { role, user } = useAuth();
   const navigate = useNavigate();
   const hasLoadedOnceRef = useRef(false);
+  const requestSeqRef = useRef(0);
+  const fetchLockRef = useRef(false);
+  const pendingForceRefreshRef = useRef(false);
+  const prefsLockRef = useRef(false);
   const roleSpec = getRoleSpecification(role === "accountant" ? "accountant" : role);
   const [financePrefs, setFinancePrefs] = useState<FinanceDeskSettings>(() => getFinanceSettings());
   const [isFinanceSettingsOpen, setIsFinanceSettingsOpen] = useState(false);
@@ -143,14 +152,20 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
   const todayStr = new Date().toLocaleDateString("en-CA");
   const currentMonthStr = todayStr.slice(0, 7);
 
-  const handleSaveFinancePrefs = (e: React.FormEvent) => {
+  const handleSaveFinancePrefs = async (e: React.FormEvent) => {
     e.preventDefault();
-    const saved = saveFinanceSettings(financePrefs);
-    setFinancePrefs(saved);
-    void settingsService.syncWorkspacePreferences();
-    setNotice(
-      `Finance & Billing settings saved (Receipt Prefix: ${saved.receiptPrefix}, UPI: ${saved.instituteUpiId}, Default Mode: ${saved.defaultPaymentMode.toUpperCase()}).`
-    );
+    if (prefsLockRef.current) return;
+    prefsLockRef.current = true;
+    try {
+      const saved = saveFinanceSettings(financePrefs);
+      setFinancePrefs(saved);
+      await settingsService.syncWorkspacePreferences();
+      setNotice(
+        `Finance & Billing settings saved (Receipt Prefix: ${saved.receiptPrefix}, UPI: ${saved.instituteUpiId}, Default Mode: ${saved.defaultPaymentMode.toUpperCase()}).`
+      );
+    } finally {
+      prefsLockRef.current = false;
+    }
   };
 
   const applyPreset = (preset: PeriodPreset) => {
@@ -182,7 +197,12 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
 
   const loadData = async (forceRefresh = false) => {
     const cacheKey = `finance:${startDate || "2026-12-02"}:${endDate || "open"}`;
-    if (!forceRefresh) {
+
+    if (forceRefresh) {
+      // Immediately purge the 60s queryCache on mutations so subsequent reads never see stale data
+      invalidateFinanceCache();
+      invalidateQueryCache(cacheKey);
+    } else {
       const cached = getQueryCache<any>(cacheKey);
       if (cached?.data) {
         const d = cached.data;
@@ -198,6 +218,15 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
       }
     }
 
+    // Acquire try/finally execution lock to prevent overlapping concurrent fetches from racing
+    if (fetchLockRef.current && forceRefresh) {
+      pendingForceRefreshRef.current = true;
+      return;
+    }
+
+    fetchLockRef.current = true;
+    const reqId = ++requestSeqRef.current;
+
     try {
       if (!hasLoadedOnceRef.current) {
         setIsLoading(true);
@@ -211,10 +240,11 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
         getFinancialDashboard(filters.startDate, filters.endDate),
         getIncomes(filters),
         getExpenses(filters),
-        getRecentFeePayments({ ...filters, limit: 150 }),
+        getRecentFeePayments({ ...filters, limit: 2000 }),
         feesService.getFeeRecords({ status: "all" }),
         getTeacherPayrolls(currentMonthStr).catch(() => []),
       ]);
+      if (reqId !== requestSeqRef.current) return;
       const nextFeeRecords = feeRes.data || [];
       setSummary(dashSummary);
       setAllIncomes(incomes);
@@ -231,12 +261,25 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
         currentMonthPayrolls: payrolls,
       });
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       console.error("Error loading financial dashboard:", err);
       setError(err.message || "Failed to load financial records");
     } finally {
-      hasLoadedOnceRef.current = true;
-      setIsLoading(false);
+      fetchLockRef.current = false;
+      if (reqId === requestSeqRef.current) {
+        hasLoadedOnceRef.current = true;
+        setIsLoading(false);
+      }
+      if (pendingForceRefreshRef.current) {
+        pendingForceRefreshRef.current = false;
+        void loadData(true);
+      }
     }
+  };
+
+  const handleMutationSuccess = () => {
+    invalidateFinanceCache();
+    void loadData(true);
   };
 
   useEffect(() => {
@@ -245,7 +288,7 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
 
   useEffect(() => {
     const onRefresh = () => {
-      loadData(true);
+      handleMutationSuccess();
     };
     window.addEventListener("pc:refresh", onRefresh);
     return () => window.removeEventListener("pc:refresh", onRefresh);
@@ -1043,7 +1086,7 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
       {deskView === "stock_ops" && (
         <StockAndOperationsPanel
           expenses={allExpenses}
-          onDataMutated={loadData}
+          onDataMutated={handleMutationSuccess}
         />
       )}
 
@@ -1051,13 +1094,13 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
       <IncomeModal
         isOpen={isIncomeModalOpen}
         onClose={() => setIsIncomeModalOpen(false)}
-        onSuccess={loadData}
+        onSuccess={handleMutationSuccess}
       />
 
       <ExpenseModal
         isOpen={isExpenseModalOpen}
         onClose={() => setIsExpenseModalOpen(false)}
-        onSuccess={loadData}
+        onSuccess={handleMutationSuccess}
       />
 
       <HistoricalFeeModal
@@ -1066,26 +1109,26 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
         onSuccess={() => {
           setIsHistoricalModalOpen(false);
           setNotice("Past / historical fee payment recorded successfully.");
-          loadData();
+          handleMutationSuccess();
         }}
       />
 
       <FeeStructuresModal
         isOpen={isFeeStructuresOpen}
         onClose={() => setIsFeeStructuresOpen(false)}
-        onStructuresUpdated={loadData}
+        onStructuresUpdated={handleMutationSuccess}
       />
 
       <CreateInvoiceModal
         isOpen={isCreateInvoiceOpen}
         onClose={() => setIsCreateInvoiceOpen(false)}
-        onSuccess={loadData}
+        onSuccess={handleMutationSuccess}
       />
 
       <BatchInvoiceModal
         isOpen={isBatchInvoiceOpen}
         onClose={() => setIsBatchInvoiceOpen(false)}
-        onInvoicesGenerated={loadData}
+        onInvoicesGenerated={handleMutationSuccess}
       />
 
       <CollectFeeModal
@@ -1098,7 +1141,7 @@ export const FinanceDashboard: React.FC<FinanceDashboardProps> = ({
           setNotice(
             `Payment of ₹${Number(receiptData.amount_paid).toLocaleString("en-IN")} collected. Receipt: ${receiptData.receipt_no}`
           );
-          loadData();
+          handleMutationSuccess();
         }}
       />
 

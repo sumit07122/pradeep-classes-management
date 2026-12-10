@@ -3,6 +3,7 @@ import { Modal, Button, Input } from "../common";
 import { UserCheck, Clock, UserX, AlertCircle } from "lucide-react";
 import type { Teacher, TeacherStatus } from "../../types";
 import { teachersService } from "../../services/teachersService";
+import { getLocalIsoDate } from "../../utils/dateHelpers";
 
 export interface TeacherStatusModalProps {
   isOpen: boolean;
@@ -25,7 +26,7 @@ export const TeacherStatusModal: React.FC<TeacherStatusModalProps> = ({
   const [status, setStatus] = useState<TeacherStatus>(currentStatus);
   const [reason, setReason] = useState(teacher.status_reason || "");
   const [relievingDate, setRelievingDate] = useState(
-    teacher.relieving_date || new Date().toISOString().split("T")[0]
+    teacher.relieving_date || getLocalIsoDate()
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,26 +36,30 @@ export const TeacherStatusModal: React.FC<TeacherStatusModalProps> = ({
     setIsSubmitting(true);
     setError(null);
 
-    const res = await teachersService.updateTeacherStatus(
-      teacher.id,
-      status,
-      reason.trim(),
-      status === "relieved" ? relievingDate : undefined
-    );
+    try {
+      const res = await teachersService.updateTeacherStatus(
+        teacher.id,
+        status,
+        reason.trim(),
+        status === "relieved" ? relievingDate : undefined
+      );
 
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      setError(res.error || "Failed to update faculty status.");
-    } else {
-      const label =
-        status === "active"
-          ? "Active"
-          : status === "on_leave"
-          ? "On Leave"
-          : "Relieved / Resigned";
-      onSuccess(`Faculty ${teacher.full_name} status updated to ${label}.`);
-      onClose();
+      if (!res.success) {
+        setError(res.error || "Failed to update faculty status.");
+      } else {
+        const label =
+          status === "active"
+            ? "Active"
+            : status === "on_leave"
+            ? "On Leave"
+            : "Relieved / Resigned";
+        onSuccess(`Faculty ${teacher.full_name} status updated to ${label}.`);
+        onClose();
+      }
+    } catch (err: any) {
+      setError(err?.message || "Failed to update faculty status.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

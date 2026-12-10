@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Plus,
   Clock,
@@ -45,22 +45,29 @@ export const Batches: React.FC = () => {
   const [rosterBatch, setRosterBatch] = useState<Batch | null>(null);
   const [archivingBatchId, setArchivingBatchId] = useState<string | null>(null);
 
+  const requestSeqRef = useRef(0);
+
   const loadBatches = async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
       const [res, coursesRes] = await Promise.all([
         batchesService.getBatches(),
         batchesService.getCourses(),
       ]);
+      if (reqId !== requestSeqRef.current) return;
       if (res.error) {
         setNotice({ message: res.error, type: "error" });
       }
       setBatches(res.data);
       setCourses(coursesRes.data);
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       setNotice({ message: err?.message || "Failed to load batches.", type: "error" });
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 

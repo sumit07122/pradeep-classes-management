@@ -161,13 +161,18 @@ export const Announcements: React.FC = () => {
     }
     setDeletingId(id);
     setErrorNotice(null);
-    const res = await announcementsService.deleteAnnouncement(id);
-    setDeletingId(null);
-    if (res.success) {
-      setSuccessNotice("Announcement removed successfully.");
-      loadData();
-    } else {
-      setErrorNotice(res.error || "Failed to delete announcement.");
+    try {
+      const res = await announcementsService.deleteAnnouncement(id);
+      if (res.success) {
+        setSuccessNotice("Announcement removed successfully.");
+        loadData();
+      } else {
+        setErrorNotice(res.error || "Failed to delete announcement.");
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to delete announcement.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -181,45 +186,49 @@ export const Announcements: React.FC = () => {
     setIsSubmitting(true);
     setErrorNotice(null);
 
-    let res;
-    if (editingId) {
-      res = await announcementsService.updateAnnouncement(editingId, {
-        title: form.title,
-        message: form.message,
-        target_role: form.target_role,
-        priority: form.priority,
-        batch_id: form.batch_id || null,
-      });
-    } else {
-      res = await announcementsService.createAnnouncement({
-        title: form.title,
-        message: form.message,
-        target_role: form.target_role,
-        priority: form.priority,
-        batch_id: form.batch_id || null,
-      });
-    }
+    try {
+      let res;
+      if (editingId) {
+        res = await announcementsService.updateAnnouncement(editingId, {
+          title: form.title,
+          message: form.message,
+          target_role: form.target_role,
+          priority: form.priority,
+          batch_id: form.batch_id || null,
+        });
+      } else {
+        res = await announcementsService.createAnnouncement({
+          title: form.title,
+          message: form.message,
+          target_role: form.target_role,
+          priority: form.priority,
+          batch_id: form.batch_id || null,
+        });
+      }
 
-    setIsSubmitting(false);
-
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice(
-        editingId
-          ? "Announcement updated successfully."
-          : "Announcement broadcasted successfully."
-      );
-      setIsModalOpen(false);
-      setEditingId(null);
-      setForm({
-        title: "",
-        message: "",
-        target_role: "all",
-        priority: "normal",
-        batch_id: "",
-      });
-      loadData();
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice(
+          editingId
+            ? "Announcement updated successfully."
+            : "Announcement broadcasted successfully."
+        );
+        setIsModalOpen(false);
+        setEditingId(null);
+        setForm({
+          title: "",
+          message: "",
+          target_role: "all",
+          priority: "normal",
+          batch_id: "",
+        });
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to save announcement.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -230,37 +239,52 @@ export const Announcements: React.FC = () => {
     if (!window.confirm(`Clear ALL messages from the WhatsApp dispatch queue? This cannot be undone.`)) return;
     setIsClearingQueue(true);
     setErrorNotice(null);
-    const res = await whatsappService.clearPendingQueue();
-    setIsClearingQueue(false);
-    if (res.success) {
-      setSuccessNotice(`Cleared ${res.cleared} message(s) from the WhatsApp queue.`);
-      loadData();
-    } else {
-      setErrorNotice(res.error || "Failed to clear queue.");
+    try {
+      const res = await whatsappService.clearPendingQueue();
+      if (res.success) {
+        setSuccessNotice(`Cleared ${res.cleared} message(s) from the WhatsApp queue.`);
+        loadData();
+      } else {
+        setErrorNotice(res.error || "Failed to clear queue.");
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to clear queue.");
+    } finally {
+      setIsClearingQueue(false);
     }
   };
 
   const handleRetryMessage = async (msgId: string) => {
     setIsRetryingId(msgId);
-    const res = await whatsappService.retryMessage(msgId);
-    setIsRetryingId(null);
-    if (res.success) {
-      setSuccessNotice("Message queued for immediate redelivery.");
-      loadData();
-    } else {
-      setErrorNotice(res.error || "Retry failed.");
+    try {
+      const res = await whatsappService.retryMessage(msgId);
+      if (res.success) {
+        setSuccessNotice("Message queued for immediate redelivery.");
+        loadData();
+      } else {
+        setErrorNotice(res.error || "Retry failed.");
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Retry failed.");
+    } finally {
+      setIsRetryingId(null);
     }
   };
 
   const handleDispatchQueue = async () => {
     setIsDispatching(true);
-    const res = await whatsappService.dispatchQueue();
-    setIsDispatching(false);
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice(`WhatsApp queue processed (${res.processed} notifications dispatched).`);
-      loadData();
+    try {
+      const res = await whatsappService.dispatchQueue();
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice(`WhatsApp queue processed (${res.processed} notifications dispatched).`);
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to dispatch WhatsApp queue.");
+    } finally {
+      setIsDispatching(false);
     }
   };
 
@@ -314,41 +338,45 @@ export const Announcements: React.FC = () => {
     setIsSubmittingDispatch(true);
     setErrorNotice(null);
 
-    let res;
-    if (editingDispatchId) {
-      res = await whatsappService.updateQueueItem(editingDispatchId, {
-        recipient_phone: whatsappForm.recipient_phone,
-        recipient_name: whatsappForm.recipient_name,
-        message_body: whatsappForm.message_body,
-      });
-    } else {
-      res = await whatsappService.createQueueItem({
-        recipient_phone: whatsappForm.recipient_phone,
-        recipient_name: whatsappForm.recipient_name,
-        event_type: whatsappForm.event_type,
-        message_body: whatsappForm.message_body,
-      });
-    }
+    try {
+      let res;
+      if (editingDispatchId) {
+        res = await whatsappService.updateQueueItem(editingDispatchId, {
+          recipient_phone: whatsappForm.recipient_phone,
+          recipient_name: whatsappForm.recipient_name,
+          message_body: whatsappForm.message_body,
+        });
+      } else {
+        res = await whatsappService.createQueueItem({
+          recipient_phone: whatsappForm.recipient_phone,
+          recipient_name: whatsappForm.recipient_name,
+          event_type: whatsappForm.event_type,
+          message_body: whatsappForm.message_body,
+        });
+      }
 
-    setIsSubmittingDispatch(false);
-
-    if (res.error) {
-      setErrorNotice(res.error);
-    } else {
-      setSuccessNotice(
-        editingDispatchId
-          ? "WhatsApp dispatch updated successfully."
-          : "New WhatsApp dispatch enqueued successfully."
-      );
-      setIsWhatsAppModalOpen(false);
-      setEditingDispatchId(null);
-      setWhatsappForm({
-        recipient_phone: "",
-        recipient_name: "",
-        event_type: "announcement",
-        message_body: "",
-      });
-      loadData();
+      if (res.error) {
+        setErrorNotice(res.error);
+      } else {
+        setSuccessNotice(
+          editingDispatchId
+            ? "WhatsApp dispatch updated successfully."
+            : "New WhatsApp dispatch enqueued successfully."
+        );
+        setIsWhatsAppModalOpen(false);
+        setEditingDispatchId(null);
+        setWhatsappForm({
+          recipient_phone: "",
+          recipient_name: "",
+          event_type: "announcement",
+          message_body: "",
+        });
+        loadData();
+      }
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to save WhatsApp dispatch.");
+    } finally {
+      setIsSubmittingDispatch(false);
     }
   };
 

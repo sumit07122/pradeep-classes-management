@@ -2,6 +2,8 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { getLocalIsoDate } from "../utils/dateHelpers";
 import { whatsappAutomationService } from "./whatsappAutomationService";
 import { computeNetFeeTotals } from "../utils/financeHelpers";
+import { invalidateFinanceCache } from "../utils/queryCache";
+import { sanitizeCsvCell } from "../utils/sanitize";
 import type {
   FeeRecord,
   FeeSummary,
@@ -254,6 +256,7 @@ export const feesService = {
         .single();
 
       if (error) throw error;
+      invalidateFinanceCache();
       return {
         data: {
           id: data.id,
@@ -295,6 +298,7 @@ export const feesService = {
         .single();
 
       if (error) throw error;
+      invalidateFinanceCache();
       return {
         data: {
           id: data.id,
@@ -321,6 +325,7 @@ export const feesService = {
     try {
       const { error } = await supabase.from("fee_structures").delete().eq("id", id);
       if (error) throw error;
+      invalidateFinanceCache();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err.message || "Failed to delete fee structure" };
@@ -389,6 +394,7 @@ export const feesService = {
         if (insErr) throw insErr;
       }
 
+      invalidateFinanceCache();
       return { success: true, count: records.length };
     } catch (err: any) {
       return { success: false, count: 0, error: err.message || "Failed to batch issue invoices" };
@@ -412,6 +418,7 @@ export const feesService = {
     });
 
     if (error) throw new Error(error.message);
+    invalidateFinanceCache();
 
     // Auto-dispatch instant WhatsApp fee deposit receipt to student's parent
     if (data && data.success) {
@@ -474,6 +481,7 @@ export const feesService = {
             .eq("id", recordId);
           if (concErr) throw concErr;
         }
+        invalidateFinanceCache();
         return data;
       }
       throw error || new Error("RPC invocation failed");
@@ -500,6 +508,7 @@ export const feesService = {
         .single();
 
       if (insErr) throw new Error(insErr.message);
+      invalidateFinanceCache();
       return inserted;
     }
   },
@@ -548,6 +557,7 @@ export const feesService = {
         .eq("id", recordId);
 
       if (error) return { success: false, error: error.message };
+      invalidateFinanceCache();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || "Failed to update fee record" };
@@ -681,6 +691,7 @@ export const feesService = {
       });
 
       if (error) throw error;
+      invalidateFinanceCache();
       return { success: true, data };
     } catch (err: any) {
       return { success: false, error: err.message };
@@ -710,19 +721,19 @@ export const feesService = {
     ];
 
     const rows = records.map((r) => [
-      `"${r.receipt_no || "—"}"`,
-      `"${r.student_name || "—"}"`,
-      `"${r.admission_no || "—"}"`,
-      `"${r.batch_name || "—"}"`,
-      `"${r.title}"`,
-      r.amount,
-      r.paid_amount,
-      r.balance_due,
-      `"${r.status.toUpperCase()}"`,
-      `"${r.due_date}"`,
-      `"${r.paid_date || "—"}"`,
-      `"${r.payment_mode ? r.payment_mode.toUpperCase() : "—"}"`,
-      `"${r.transaction_ref || "—"}"`,
+      sanitizeCsvCell(r.receipt_no || "—"),
+      sanitizeCsvCell(r.student_name || "—"),
+      sanitizeCsvCell(r.admission_no || "—"),
+      sanitizeCsvCell(r.batch_name || "—"),
+      sanitizeCsvCell(r.title),
+      sanitizeCsvCell(r.amount),
+      sanitizeCsvCell(r.paid_amount),
+      sanitizeCsvCell(r.balance_due),
+      sanitizeCsvCell(r.status.toUpperCase()),
+      sanitizeCsvCell(r.due_date),
+      sanitizeCsvCell(r.paid_date || "—"),
+      sanitizeCsvCell(r.payment_mode ? r.payment_mode.toUpperCase() : "—"),
+      sanitizeCsvCell(r.transaction_ref || "—"),
     ]);
 
     const csvContent = [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
@@ -730,7 +741,7 @@ export const feesService = {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `Pradeep_Classes_Fee_Ledger_${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = `Pradeep_Classes_Fee_Ledger_${getLocalIsoDate()}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   },
@@ -777,6 +788,7 @@ export const feesService = {
         .single();
 
       if (error) throw error;
+      invalidateFinanceCache();
       return { success: true, data };
     } catch (err: any) {
       return { success: false, error: err.message || "Failed to record historical fee payment" };

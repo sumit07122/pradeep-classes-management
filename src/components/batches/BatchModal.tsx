@@ -100,11 +100,13 @@ export const BatchModal: React.FC<BatchModalProps> = ({
       is_active: status === "active",
     };
 
-    const success = await onSave(payload);
-    setIsSubmitting(false);
-
-    if (success) {
-      onClose();
+    try {
+      const success = await onSave(payload);
+      if (success) {
+        onClose();
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

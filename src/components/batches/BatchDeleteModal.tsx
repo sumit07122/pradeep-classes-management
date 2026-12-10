@@ -35,17 +35,21 @@ export const BatchDeleteModal: React.FC<BatchDeleteModalProps> = ({
     setIsSubmitting(true);
     setError(null);
 
-    const res = await batchesService.deleteBatch(batch.id, hasEnrolled);
+    try {
+      const res = await batchesService.deleteBatch(batch.id, hasEnrolled);
 
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      setError(res.error || "Failed to delete batch.");
-    } else {
-      onSuccess(
-        `Batch "${batch.name}" and associated records deleted successfully.`
-      );
-      onClose();
+      if (!res.success) {
+        setError(res.error || "Failed to delete batch.");
+      } else {
+        onSuccess(
+          `Batch "${batch.name}" and associated records deleted successfully.`
+        );
+        onClose();
+      }
+    } catch (err: any) {
+      setError(err?.message || "Failed to delete batch.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

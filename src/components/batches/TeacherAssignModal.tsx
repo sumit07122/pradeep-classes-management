@@ -54,16 +54,20 @@ export const TeacherAssignModal: React.FC<TeacherAssignModalProps> = ({
     setIsSubmitting(true);
     setNotice(null);
 
-    const res = await batchesService.assignTeacher(batch.id, selectedTeacherId, customSubject);
-    setIsSubmitting(false);
-
-    if (res.error) {
-      setNotice({ message: res.error, type: "error" });
-    } else {
-      setNotice({ message: "Teacher assigned successfully.", type: "success" });
-      setSelectedTeacherId("");
-      setCustomSubject("");
-      onUpdated();
+    try {
+      const res = await batchesService.assignTeacher(batch.id, selectedTeacherId, customSubject);
+      if (res.error) {
+        setNotice({ message: res.error, type: "error" });
+      } else {
+        setNotice({ message: "Teacher assigned successfully.", type: "success" });
+        setSelectedTeacherId("");
+        setCustomSubject("");
+        onUpdated();
+      }
+    } catch (err: any) {
+      setNotice({ message: err?.message || "Failed to assign teacher.", type: "error" });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -71,14 +75,18 @@ export const TeacherAssignModal: React.FC<TeacherAssignModalProps> = ({
     setIsSubmitting(true);
     setNotice(null);
 
-    const res = await batchesService.removeTeacher(batch.id, teacherId);
-    setIsSubmitting(false);
-
-    if (res.error) {
-      setNotice({ message: res.error, type: "error" });
-    } else {
-      setNotice({ message: "Teacher removed from batch.", type: "success" });
-      onUpdated();
+    try {
+      const res = await batchesService.removeTeacher(batch.id, teacherId);
+      if (res.error) {
+        setNotice({ message: res.error, type: "error" });
+      } else {
+        setNotice({ message: "Teacher removed from batch.", type: "success" });
+        onUpdated();
+      }
+    } catch (err: any) {
+      setNotice({ message: err?.message || "Failed to remove teacher.", type: "error" });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
