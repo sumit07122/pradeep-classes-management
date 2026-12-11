@@ -12,6 +12,24 @@ export type StudentStatus =
 export type TeacherStatus = "active" | "on_leave" | "relieved";
 export type BatchStatus = "active" | "completed" | "archived";
 
+export interface School {
+  id: string;
+  institute_id?: string;
+  name: string;
+  normalized_name?: string;
+  address?: string;
+  location?: string;
+  district?: string;
+  board?: string;
+  school_type?: "government" | "private" | "aided" | "other" | string;
+  medium?: string;
+  contact_phone?: string;
+  is_active?: boolean;
+  is_local_fallback?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface Student {
   id: string;
   admission_no: string;
@@ -21,16 +39,50 @@ export interface Student {
   batch_id?: string;
   profile_id?: string;
   phone: string;
+  alternate_phone?: string;
   email?: string;
   date_of_birth?: string;
   gender?: "male" | "female" | "other";
   address?: string;
   city?: string;
+  district?: string;
+  state?: string;
+  pincode?: string;
+  blood_group?: string;
+  nationality?: string;
   emergency_contact?: string;
+  // Admission details
+  admission_type?: "new" | "re_admission" | "transfer" | string;
+  academic_session?: string;
+  subjects_enrolled?: string;
+  admission_source?: string;
+  previous_institute?: string;
+  // School details
+  school_id?: string;
+  school_name?: string;
+  previous_school_name?: string;
+  previous_class?: string;
+  school_board?: string;
+  school_type?: string;
+  school_address?: string;
+  school_district?: string;
+  school_contact?: string;
+  school_transfer_details?: string;
+  medium?: string;
+  previous_percentage?: string;
+  // Parent & guardian details
+  father_name?: string;
+  father_phone?: string;
+  father_occupation?: string;
+  mother_name?: string;
+  mother_phone?: string;
+  mother_occupation?: string;
   parent_name?: string;
   parent_phone?: string;
   parent_relation?: string;
   parent_email?: string;
+  parent_occupation?: string;
+  guardian_address?: string;
   notes?: string;
   photo_url?: string;
   is_profile_locked?: boolean;

@@ -4,9 +4,17 @@ async function testPhotoUploadLock() {
   console.log('Testing student photo upload and immutable profile lock...');
 
   // 1. Authenticate as student Aarohi Singh (PC-2025-0001)
+  const studentEmail = process.env.E2E_STUDENT_EMAIL || 'pc-2025-0001@student.pradeepclasses.in';
+  const studentPassword = process.env.E2E_STUDENT_PASSWORD || '';
+  const adminEmail = process.env.E2E_ADMIN_EMAIL || '';
+  const adminPassword = process.env.E2E_ADMIN_PASSWORD || '';
+  if (!supabase || !studentPassword || !adminEmail || !adminPassword) {
+    console.log('SKIPPED: Set E2E_STUDENT_PASSWORD, E2E_ADMIN_EMAIL, and E2E_ADMIN_PASSWORD.');
+    return;
+  }
   const { data: auth, error: authErr } = await supabase.auth.signInWithPassword({
-    email: 'pc-2025-0001@student.pradeepclasses.in',
-    password: 'PRADEEPCLASSES',
+    email: studentEmail,
+    password: studentPassword,
   });
   if (authErr) throw new Error(`Student auth failed: ${authErr.message}`);
 
@@ -47,8 +55,8 @@ async function testPhotoUploadLock() {
 
   // 5. Reset for clean state
   await supabase.auth.signInWithPassword({
-    email: 'admin@pradeepclasses.in',
-    password: 'Pradeep@2026',
+    email: adminEmail,
+    password: adminPassword,
   });
   await supabase
     .from('students')

@@ -60,7 +60,7 @@ export function getMobileNavItemsForRole(role: UserRole): MobileNavItem[] {
         { id: "expenses", label: "Expenses", path: "/finance/expenses", icon: Receipt },
         { id: "reports", label: "Reports", path: "/reports", icon: FileSpreadsheet },
       ];
-    case "owner":
+    case "admin":
     case "admin":
     default:
       return [
@@ -155,7 +155,7 @@ export function getMobileQuickActionsForRole(role: UserRole): MobileQuickAction[
           toneClass: "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
         },
       ];
-    case "owner":
+    case "admin":
     case "admin":
     default:
       return [

@@ -21,6 +21,7 @@ export const BatchRosterDrawer: React.FC<BatchRosterDrawerProps> = ({
 }) => {
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen && batch) {
@@ -31,7 +32,11 @@ export const BatchRosterDrawer: React.FC<BatchRosterDrawerProps> = ({
   const loadRoster = async () => {
     if (!batch) return;
     setLoading(true);
+    setError(null);
     const res = await batchesService.getBatchRoster(batch.id);
+    if (res.error) {
+      setError(res.error);
+    }
     setStudents(res.data);
     setLoading(false);
   };
@@ -111,6 +116,11 @@ export const BatchRosterDrawer: React.FC<BatchRosterDrawerProps> = ({
 
           {/* Body Content */}
           <div className="flex-1 overflow-y-auto p-5">
+            {error && (
+              <div className="mb-3 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                {error}
+              </div>
+            )}
             {loading ? (
               <LoadingSpinner label="Loading batch roster..." />
             ) : students.length === 0 ? (
@@ -123,55 +133,64 @@ export const BatchRosterDrawer: React.FC<BatchRosterDrawerProps> = ({
                 <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
                   Enrolled Students ({students.length})
                 </div>
-                {students.map((student) => (
-                  <div
-                    key={student.id}
-                    className="flex items-center justify-between p-3 rounded-xl border border-slate-100 hover:border-slate-200 bg-white hover:bg-slate-50 transition-all shadow-sm"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-[#16466f] text-white flex items-center justify-center font-bold text-xs">
-                        {student.full_name
-                          .split(" ")
-                          .map((x) => x[0])
-                          .slice(0, 2)
-                          .join("")}
-                      </div>
-                      <div>
-                        <div
-                          className="font-bold text-xs text-slate-800 hover:text-[#16466f] cursor-pointer"
-                          onClick={() => onViewStudent && onViewStudent(student)}
-                        >
-                          {student.full_name}
+                {students.map((student) => {
+                  const normalizedStatus = String(student.status || "active").toLowerCase();
+                  const statusLabel =
+                    normalizedStatus === "active"
+                      ? "Active"
+                      : normalizedStatus === "on_hold" || normalizedStatus === "on hold"
+                      ? "On Hold"
+                      : normalizedStatus.replace(/_/g, " ");
+                  return (
+                    <div
+                      key={student.id}
+                      className="flex items-center justify-between p-3 rounded-xl border border-slate-100 hover:border-slate-200 bg-white hover:bg-slate-50 transition-all shadow-sm"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-[#16466f] text-white flex items-center justify-center font-bold text-xs">
+                          {student.full_name
+                            .split(" ")
+                            .map((x) => x[0])
+                            .slice(0, 2)
+                            .join("")}
                         </div>
-                        <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 font-mono">
-                          <span>{student.admission_no}</span>
-                          <span>•</span>
-                          <span>{student.phone || "No phone"}</span>
+                        <div>
+                          <div
+                            className="font-bold text-xs text-slate-800 hover:text-[#16466f] cursor-pointer"
+                            onClick={() => onViewStudent && onViewStudent(student)}
+                          >
+                            {student.full_name}
+                          </div>
+                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 font-mono">
+                            <span>{student.admission_no}</span>
+                            <span>•</span>
+                            <span>{student.phone || "No phone"}</span>
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        variant={student.status === "Active" ? "success" : "neutral"}
-                        size="sm"
-                      >
-                        {student.status}
-                      </Badge>
-                      {onTransferStudent && (
-                        <Button
-                          variant="ghost"
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          variant={normalizedStatus === "active" ? "success" : "neutral"}
                           size="sm"
-                          icon={<ArrowRightLeft size={13} />}
-                          onClick={() => onTransferStudent(student)}
-                          title="Transfer to another batch"
                         >
-                          Transfer
-                        </Button>
-                      )}
+                          {statusLabel}
+                        </Badge>
+                        {onTransferStudent && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={<ArrowRightLeft size={13} />}
+                            onClick={() => onTransferStudent(student)}
+                            title="Transfer to another batch"
+                          >
+                            Transfer
+                          </Button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

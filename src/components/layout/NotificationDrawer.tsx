@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useContext } from "react";
 import { Link } from "react-router-dom";
-import { Bell, X, CheckCircle2, ExternalLink, Info } from "lucide-react";
+import { Bell, X, CheckCircle2, ExternalLink, Info, RefreshCw } from "lucide-react";
 import { AuthContext } from "../../context/AuthContext";
 import {
   notificationService,
@@ -30,16 +30,18 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
   const [loading, setLoading] = useState(false);
   const [filterTab, setFilterTab] = useState<"all" | "unread">("all");
   const [showGuide, setShowGuide] = useState(false);
-  const [readIds, setReadIds] = useState<string[]>(() => getReadNotificationIds(userRole));
+  const [readIds, setReadIds] = useState<string[]>(() =>
+    getReadNotificationIds(userRole, user?.id)
+  );
 
   const drawerRef = useRef<HTMLDivElement>(null);
 
-  const loadNotifications = async () => {
+  const loadNotifications = async (forceRefresh = false) => {
     setLoading(true);
     try {
-      const items = await notificationService.fetchForRole(userRole, user?.id);
+      const items = await notificationService.fetchForRole(userRole, user?.id, forceRefresh);
       setNotifications(items);
-      const currentReads = getReadNotificationIds(userRole);
+      const currentReads = getReadNotificationIds(userRole, user?.id);
       setReadIds(currentReads);
       onUnreadCountChange?.(items.filter((n) => !currentReads.includes(n.id)).length);
     } finally {
@@ -49,7 +51,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      loadNotifications();
+      loadNotifications(true);
     }
   }, [isOpen, userRole, user?.id]);
 
@@ -72,14 +74,14 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
     if (readIds.includes(id)) return;
     const next = [...readIds, id];
     setReadIds(next);
-    saveReadNotificationIds(userRole, next);
+    saveReadNotificationIds(userRole, next, user?.id);
     onUnreadCountChange?.(notifications.filter((n) => !next.includes(n.id)).length);
   };
 
   const markAllAsRead = () => {
     const allIds = Array.from(new Set([...readIds, ...notifications.map((n) => n.id)]));
     setReadIds(allIds);
-    saveReadNotificationIds(userRole, allIds);
+    saveReadNotificationIds(userRole, allIds, user?.id);
     onUnreadCountChange?.(0);
   };
 
@@ -92,13 +94,11 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
       : notifications;
 
   const roleAlerts = ROLE_NOTIFICATION_GUIDE[userRole] || ROLE_NOTIFICATION_GUIDE.student;
+  const displayRoleLabel = (userRole === "admin" ? "admin" : userRole).replace("_", " ");
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/35 dark:bg-slate-950/70 backdrop-blur-sm flex justify-end">
-      <div
-        ref={drawerRef}
-        className="w-full max-w-sm bg-white dark:bg-[#111c2e] h-full shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800 animate-slideLeft"
-      >
+    <div className="absolute right-3 sm:right-6 top-16 w-[92vw] max-w-[380px] bg-white dark:bg-[#111c2e] rounded-2xl shadow-2xl border border-slate-200/90 dark:border-slate-800 z-[120] flex flex-col overflow-hidden animate-fadeIn" ref={drawerRef}>
+      <div className="w-full max-h-[520px] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0f1a2d] flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -125,8 +125,17 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
             )}
             <button
               type="button"
+              onClick={() => loadNotifications(true)}
+              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer"
+              title="Refresh notifications"
+              aria-label="Refresh notifications"
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            </button>
+            <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800 transition"
+              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer"
               aria-label="Close notifications"
             >
               <X size={16} />
@@ -174,7 +183,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
         {showGuide && (
           <div className="mx-3 mt-3 p-3 rounded-xl bg-blue-50 dark:bg-sky-950/50 border border-blue-200 dark:border-sky-800/70 text-[11px] text-blue-950 dark:text-sky-100 space-y-1">
             <div className="font-bold uppercase tracking-wider text-[10px] text-blue-800 dark:text-sky-300">
-              Alerts enabled for {userRole.replace("_", " ")}:
+              Alerts enabled for {displayRoleLabel}:
             </div>
             <ul className="list-disc pl-4 space-y-0.5">
               {roleAlerts.map((line) => (

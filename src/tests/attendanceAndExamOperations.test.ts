@@ -4,10 +4,19 @@ import { academicsService } from '../services/academicsService';
 import { financeService } from '../services/financeService';
 
 async function runOperationsVerification() {
+  const email = process.env.E2E_ADMIN_EMAIL;
+  const password = process.env.E2E_ADMIN_PASSWORD;
+  if (!supabase || !email || !password) {
+    console.log(
+      'SKIPPED: Live operations E2E verification requires VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, E2E_ADMIN_EMAIL, and E2E_ADMIN_PASSWORD.'
+    );
+    return;
+  }
+
   console.log('--- 1. Authenticating as Institute Admin ---');
   const { error: authErr } = await supabase.auth.signInWithPassword({
-    email: 'admin@pradeepclasses.in',
-    password: 'Pradeep@2026',
+    email,
+    password,
   });
   if (authErr) throw new Error(`Auth failed: ${authErr.message}`);
 

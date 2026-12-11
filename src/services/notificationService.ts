@@ -1,347 +1,389 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
-import { getQueryCache, setQueryCache } from "../utils/queryCache";
-import type { UserRole } from "../types";
+import { getQueryCache, setQueryCache, invalidateQueryCache } from "../utils/queryCache";
+import { getLocalIsoDate } from "../utils/dateHelpers";
+import { resolveInstituteId } from "../utils/tenantContext";
+import type { UserRole } from "../types/auth";
+
+export type NotificationType =
+  | "broadcast"
+  | "fee_alert"
+  | "attendance"
+  | "diary"
+  | "homework"
+  | "payroll"
+  | "enquiry"
+  | "system";
 
 export interface AppNotificationItem {
   id: string;
-  type: "announcement" | "fee_alert" | "academic" | "diary" | "payroll" | "system";
   title: string;
   message: string;
+  type: NotificationType;
+  priority: "urgent" | "important" | "normal";
   created_at: string;
-  priority?: "normal" | "high" | "urgent";
   link?: string;
 }
 
-const SESSION_START_ISO = "2026-12-02T00:00:00Z";
-const SESSION_START_DATE = "2026-12-02";
-const READ_KEY_PREFIX = "pc_read_notifications_v2_";
+export type AppNotification = AppNotificationItem & {
+  timestamp?: string;
+  read?: boolean;
+};
 
-export function getReadNotificationIds(role: string): string[] {
+export const ROLE_NOTIFICATION_GUIDE: Record<UserRole, string[]> = {
+  admin: [
+    "Institute-wide announcements & urgent broadcasts",
+    "Unpaid or overdue student fee invoices",
+    "Walk-in admission enquiries awaiting follow-up",
+    "Daily roll-call attendance & WhatsApp dispatch status",
+  ],
+  manager: [
+    "Coaching operations updates & daily execution alerts",
+    "Attendance roll-call completion & defaulter lists",
+    "Admission enquiries and lead follow-up queues",
+    "Batch capacity and student progress alerts",
+  ],
+  accountant: [
+    "Overdue and partial student fee invoices",
+    "Recent fee collection receipts & reversals",
+    "Teacher payroll generation and payout reminders",
+  ],
+  teacher: [
+    "Faculty & all-campus announcements",
+    "Assigned batch roll-call & class diary status",
+    "Upcoming homework deadlines & student doubts",
+  ],
+  student: [
+    "Batch & campus-wide announcements",
+    "Assigned homework deadlines & study materials",
+    "Fee installment reminders & exam result updates",
+  ],
+};
+
+function buildStorageKey(role: UserRole, userId?: string): string {
+  const effectiveRole = role === "admin" ? "admin" : role;
+  return `pc_read_notifications_v2:${effectiveRole}:${userId || "anon"}`;
+}
+
+export function getReadNotificationIds(role: UserRole = "admin", userId?: string): string[] {
   try {
-    return JSON.parse(localStorage.getItem(`${READ_KEY_PREFIX}${role}`) || "[]");
+    if (typeof window === "undefined" || !window.localStorage) return [];
+    const raw = window.localStorage.getItem(buildStorageKey(role, userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
 }
 
-export function saveReadNotificationIds(role: string, ids: string[]): void {
+export function saveReadNotificationIds(
+  role: UserRole = "admin",
+  ids: string[],
+  userId?: string
+): void {
   try {
-    localStorage.setItem(`${READ_KEY_PREFIX}${role}`, JSON.stringify(ids));
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.setItem(
+      buildStorageKey(role, userId),
+      JSON.stringify(Array.from(new Set(ids)))
+    );
   } catch {
-    // Ignore storage quota errors
+    // ignore storage errors
   }
 }
 
-export const ROLE_NOTIFICATION_GUIDE: Record<UserRole, string[]> = {
-  owner: [
-    "Institute broadcast announcements",
-    "Failed WhatsApp dispatches & API status",
-    "Daily faculty Class Diary submissions",
-  ],
-  admin: [
-    "Institute broadcast announcements",
-    "Failed WhatsApp dispatches & API status",
-    "Daily faculty Class Diary submissions",
-  ],
-  accountant: [
-    "Overdue & pending student fee invoices",
-    "Pending monthly teacher payroll disbursements",
-    "Staff broadcast announcements",
-  ],
-  teacher: [
-    "Staff & batch announcements",
-    "Today's scheduled lecture reminders",
-    "Recent exam / academic updates",
-  ],
-  student: [
-    "Institute & batch announcements",
-    "New Class Diary lessons & homework",
-    "New Study Materials & published exam marks",
-    "Personal pending / overdue fee alerts",
-  ],
-};
+async function safeQuery<T>(promiseLike: PromiseLike<T>, fallback: T): Promise<T> {
+  try {
+    return await promiseLike;
+  } catch {
+    return fallback;
+  }
+}
 
 export const notificationService = {
-  async fetchForRole(userRole: UserRole, userId?: string): Promise<AppNotificationItem[]> {
-    if (!isSupabaseConfigured || !supabase) return [];
+  async fetchForRole(
+    role: UserRole = "admin",
+    userId?: string,
+    forceRefresh = false
+  ): Promise<AppNotificationItem[]> {
+    const effectiveRole = role === "admin" ? "admin" : role;
+    const cacheKey = `notifications:v2:${effectiveRole}:${userId || "anon"}`;
 
-    const cacheKey = `notifications:${userRole}:${userId || "anon"}`;
-    const cached = getQueryCache<AppNotificationItem[]>(cacheKey);
-    if (cached && cached.isFresh) {
-      return cached.data;
+    if (!forceRefresh) {
+      const cached = getQueryCache<AppNotificationItem[]>(cacheKey);
+      if (cached?.data && cached.isFresh) {
+        return cached.data;
+      }
+    }
+
+    if (!isSupabaseConfigured || !supabase) {
+      return [];
     }
 
     const items: AppNotificationItem[] = [];
-    const todayName = new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(new Date());
+    const todayStr = getLocalIsoDate();
+    const nowIso = new Date().toISOString();
 
     try {
-      // 1. Broadcast announcements (Dec 1+)
-      const { data: annData } = await supabase
-        .from("announcements")
-        .select("id, title, message, content, priority, target_role, target_type, created_at")
-        .gte("created_at", SESSION_START_ISO)
-        .order("created_at", { ascending: false })
-        .limit(10);
+      const instituteId = await resolveInstituteId(supabase);
+      const applyTenant = (q: any): any =>
+        instituteId && q && typeof q.eq === "function" ? q.eq("institute_id", instituteId) : q;
 
-      (annData || []).forEach((a: any) => {
-        const target = (a.target_role || a.target_type || "all").toLowerCase();
-        const visible =
+      // 1. Live Institute Announcements (schema-safe select("*"))
+      const annRes = await safeQuery(
+        applyTenant(
+          supabase
+            .from("announcements")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(10)
+        ),
+        { data: null, error: null } as any
+      );
+
+      (annRes.data || []).forEach((ann: any) => {
+        const target = String(ann.target_role || ann.target_type || "all").toLowerCase();
+        const isMatch =
           target === "all" ||
-          target === userRole ||
-          (["owner", "admin"].includes(userRole) && target !== "student");
-        if (!visible) return;
-        items.push({
-          id: `ann-${a.id}`,
-          type: "announcement",
-          title: a.title,
-          message: a.message || a.content || "",
-          created_at: a.created_at,
-          priority: (a.priority as any) || "normal",
-          link: userRole === "student" ? "/portal" : userRole === "accountant" ? undefined : "/announcements",
-        });
+          role === "admin" ||
+          (role === "teacher" && (target === "teachers" || target === "teacher")) ||
+          (role === "student" && (target === "students" || target === "student"));
+
+        if (isMatch) {
+          items.push({
+            id: `ann-${ann.id}`,
+            title: ann.title || "Campus Broadcast",
+            message: ann.message || ann.content || "Open the Notice Board to view full announcement.",
+            type: "broadcast",
+            priority:
+              ann.priority === "urgent"
+                ? "urgent"
+                : ann.priority === "important"
+                ? "important"
+                : "normal",
+            created_at: ann.created_at || nowIso,
+            link: role === "student" ? "/portal/notices" : "/announcements",
+          });
+        }
       });
 
-      // 2. Role-specific live alerts
-      if (userRole === "owner" || userRole === "admin") {
-        const [{ count: failedQueueCount }, { count: todayDiaryCount }, { data: waSettings }] =
+      // 2. Role-specific live operational alerts
+      if (role === "admin") {
+        const [unpaidFeesRes, newLeadsRes, todaySessionsRes, recentDiaryRes, waQueueRes] =
           await Promise.all([
-            supabase
-              .from("whatsapp_message_queue")
-              .select("id", { count: "exact", head: true })
-              .eq("status", "failed"),
-            supabase
-              .from("class_sessions")
-              .select("id", { count: "exact", head: true })
-              .gte("session_date", SESSION_START_DATE),
-            supabase.from("whatsapp_settings").select("is_enabled, has_api_token").maybeSingle(),
+            safeQuery(
+              applyTenant(
+                supabase
+                  .from("fee_records")
+                  .select("id", { count: "exact", head: true })
+                  .in("status", ["unpaid", "partial", "overdue"])
+              ),
+              { count: 0 } as any
+            ),
+            safeQuery(
+              applyTenant(
+                supabase
+                  .from("admission_enquiries")
+                  .select("id", { count: "exact", head: true })
+                  .in("status", ["new", "contacted", "follow_up"])
+              ),
+              { count: 0 } as any
+            ),
+            safeQuery(
+              applyTenant(
+                supabase
+                  .from("class_sessions")
+                  .select("id", { count: "exact", head: true })
+                  .eq("session_date", todayStr)
+              ),
+              { count: 0 } as any
+            ),
+            safeQuery(
+              applyTenant(
+                supabase
+                  .from("class_diary")
+                  .select("id, subject, topics_covered, lecture_date, created_at")
+                  .order("lecture_date", { ascending: false })
+                  .limit(2)
+              ),
+              { data: [] } as any
+            ),
+            safeQuery(
+              applyTenant(
+                supabase
+                  .from("whatsapp_message_queue")
+                  .select("id", { count: "exact", head: true })
+                  .eq("status", "failed")
+              ),
+              { count: 0 } as any
+            ),
           ]);
 
-        if (failedQueueCount && failedQueueCount > 0) {
+        if ((unpaidFeesRes.count || 0) > 0) {
           items.push({
-            id: `sys-wa-failed-${failedQueueCount}`,
-            type: "system",
-            title: "WhatsApp Dispatch Alert",
-            message: `${failedQueueCount} queued message(s) failed delivery and need attention.`,
-            created_at: new Date().toISOString(),
-            priority: "high",
-            link: "/announcements",
-          });
-        }
-
-        if (waSettings && !waSettings.is_enabled) {
-          items.push({
-            id: "sys-wa-not-connected",
-            type: "system",
-            title: "Connect WhatsApp Cloud API",
+            id: `admin-fees-${todayStr}`,
+            title: `${unpaidFeesRes.count} Pending Student Fee Invoice(s)`,
             message:
-              "Automated attendance alerts, fee receipts, and birthday wishes will send live once WhatsApp credentials are saved.",
-            created_at: new Date().toISOString(),
-            priority: "normal",
-            link: "/settings",
+              "Student fee installments are awaiting collection or receipt verification in the Finance & Fee Desk.",
+            type: "fee_alert",
+            priority: "important",
+            created_at: nowIso,
+            link: "/fees",
           });
         }
 
-        if (todayDiaryCount && todayDiaryCount > 0) {
+        if ((newLeadsRes.count || 0) > 0) {
           items.push({
-            id: `diary-count-${todayDiaryCount}`,
-            type: "diary",
-            title: "Class Diary Logs Active",
-            message: `${todayDiaryCount} lecture diary entry(s) logged since Dec 1.`,
-            created_at: new Date().toISOString(),
+            id: `admin-enquiries-${todayStr}`,
+            title: `${newLeadsRes.count} Walk-In Admission Enquir${
+              newLeadsRes.count === 1 ? "y" : "ies"
+            }`,
+            message:
+              "Prospective student enquiries are awaiting counselor follow-up or admission conversion.",
+            type: "enquiry",
             priority: "normal",
+            created_at: nowIso,
+            link: "/enquiries",
+          });
+        }
+
+        if ((todaySessionsRes.count || 0) === 0) {
+          items.push({
+            id: `admin-att-pending-${todayStr}`,
+            title: "Today's Roll Call Attendance Pending",
+            message: "No batch attendance sessions have been recorded yet for today.",
+            type: "attendance",
+            priority: "important",
+            created_at: nowIso,
+            link: "/attendance",
+          });
+        } else {
+          items.push({
+            id: `admin-att-logged-${todayStr}`,
+            title: `${todaySessionsRes.count} Roll Call Session(s) Logged Today`,
+            message: "Daily batch attendance registers have been updated for today's classes.",
+            type: "attendance",
+            priority: "normal",
+            created_at: nowIso,
+            link: "/attendance",
+          });
+        }
+
+        (recentDiaryRes.data || []).forEach((dl: any) => {
+          items.push({
+            id: `diary-${dl.id}`,
+            title: `Class Diary: ${dl.subject || "Lecture"}`,
+            message: dl.topics_covered || "Syllabus progress logged in class diary.",
+            type: "diary",
+            priority: "normal",
+            created_at: dl.created_at || dl.lecture_date || nowIso,
             link: "/diary",
           });
-        }
-      } else if (userRole === "accountant") {
-        const currentMonth = new Date().toLocaleDateString("en-CA").slice(0, 7);
-        const [{ count: overdueCount }, { count: pendingFeeCount }, { count: pendingPayrollCount }] =
-          await Promise.all([
-            supabase
-              .from("fee_records")
-              .select("id", { count: "exact", head: true })
-              .gte("created_at", SESSION_START_ISO)
-              .eq("status", "overdue"),
-            supabase
-              .from("fee_records")
-              .select("id", { count: "exact", head: true })
-              .gte("created_at", SESSION_START_ISO)
-              .in("status", ["pending", "partial"]),
-            supabase
-              .from("teacher_payrolls")
-              .select("id", { count: "exact", head: true })
-              .gte("payroll_month", "2026-12")
-              .eq("status", "pending"),
-          ]);
+        });
 
-        if (overdueCount && overdueCount > 0) {
+        if ((waQueueRes.count || 0) > 0) {
           items.push({
-            id: `fin-overdue-${overdueCount}`,
-            type: "fee_alert",
-            title: "Overdue Fee Invoices",
-            message: `${overdueCount} student invoice(s) are overdue and ready for collection or reminder.`,
-            created_at: new Date().toISOString(),
+            id: `wa-failed-${todayStr}`,
+            title: `${waQueueRes.count} Failed WhatsApp Alert(s)`,
+            message: "Some automated parent notifications failed to deliver. Check WhatsApp settings.",
+            type: "system",
             priority: "urgent",
-            link: "/fees",
-          });
-        } else if (pendingFeeCount && pendingFeeCount > 0) {
-          items.push({
-            id: `fin-pending-${pendingFeeCount}`,
-            type: "fee_alert",
-            title: "Pending Student Fee Balances",
-            message: `${pendingFeeCount} student fee invoice(s) await collection.`,
-            created_at: new Date().toISOString(),
-            priority: "normal",
-            link: "/fees",
+            created_at: nowIso,
+            link: "/settings/whatsapp",
           });
         }
-
-        if (pendingPayrollCount && pendingPayrollCount > 0) {
-          items.push({
-            id: `fin-payroll-${currentMonth}-${pendingPayrollCount}`,
-            type: "payroll",
-            title: `Pending Payroll (${currentMonth})`,
-            message: `${pendingPayrollCount} faculty salary sheet(s) are awaiting disbursement.`,
-            created_at: new Date().toISOString(),
-            priority: "high",
-            link: "/finance/payroll",
-          });
-        }
-      } else if (userRole === "teacher" && userId) {
-        const { data: teacherRow } = await supabase
-          .from("teachers")
-          .select("id")
-          .eq("profile_id", userId)
-          .maybeSingle();
-
-        if (teacherRow?.id) {
-          const { data: todayClasses } = await supabase
-            .from("timetables")
-            .select("id, subject, start_time, end_time, room_number, batches(name)")
-            .eq("teacher_id", teacherRow.id)
-            .eq("day_of_week", todayName)
-            .eq("is_active", true)
-            .order("start_time");
-
-          if (todayClasses && todayClasses.length > 0) {
-            const first: any = todayClasses[0];
-            items.push({
-              id: `tch-schedule-${SESSION_START_DATE}-${todayName}-${todayClasses.length}`,
-              type: "academic",
-              title: `${todayClasses.length} Class(es) Today (${todayName})`,
-              message: `Next: ${first.subject} (${first.batches?.name || "Batch"}) at ${String(
-                first.start_time
-              ).slice(0, 5)} in ${first.room_number || "Classroom"}.`,
-              created_at: new Date().toISOString(),
-              priority: "normal",
-              link: "/timetable",
-            });
-          }
-        }
-      } else if (userRole === "student" && userId) {
-        const { data: stRow } = await supabase
-          .from("students")
-          .select("id, batch_id")
-          .eq("profile_id", userId)
-          .maybeSingle();
-
-        if (stRow?.id) {
-          const [feeRes, diaryRes, matRes, examRes] = await Promise.all([
+      } else if (role === "accountant") {
+        const overdueRes = await safeQuery(
+          applyTenant(
             supabase
               .from("fee_records")
-              .select("id, title, amount, paid_amount, due_date, status")
-              .eq("student_id", stRow.id)
-              .gte("created_at", SESSION_START_ISO)
-              .neq("status", "paid")
-              .limit(3),
-            stRow.batch_id
-              ? supabase
-                  .from("class_sessions")
-                  .select("id, subject, session_date, class_diaries(chapter_name, homework_notes)")
-                  .eq("batch_id", stRow.batch_id)
-                  .gte("session_date", SESSION_START_DATE)
-                  .order("session_date", { ascending: false })
-                  .limit(3)
-              : Promise.resolve({ data: [] } as any),
-            stRow.batch_id
-              ? supabase
-                  .from("study_materials")
-                  .select("id, title, subject, created_at")
-                  .eq("batch_id", stRow.batch_id)
-                  .gte("created_at", SESSION_START_ISO)
-                  .order("created_at", { ascending: false })
-                  .limit(3)
-              : Promise.resolve({ data: [] } as any),
-            stRow.batch_id
-              ? supabase
-                  .from("exams")
-                  .select("id, title, subject, exam_date, is_published")
-                  .eq("batch_id", stRow.batch_id)
-                  .gte("exam_date", SESSION_START_DATE)
-                  .order("exam_date", { ascending: true })
-                  .limit(3)
-              : Promise.resolve({ data: [] } as any),
-          ]);
+              .select("id, amount, paid_amount")
+              .in("status", ["unpaid", "partial", "overdue"])
+          ),
+          { data: [] } as any
+        );
 
-          (feeRes.data || []).forEach((f: any) => {
-            const due = Math.max(0, Number(f.amount || 0) - Number(f.paid_amount || 0));
-            if (due > 0) {
-              items.push({
-                id: `st-fee-${f.id}`,
-                type: "fee_alert",
-                title: f.status === "overdue" ? `Overdue Fee: ${f.title}` : `Fee Due: ${f.title}`,
-                message: `Balance ₹${due.toLocaleString("en-IN")} due by ${f.due_date}.`,
-                created_at: new Date().toISOString(),
-                priority: f.status === "overdue" ? "urgent" : "high",
-                link: "/portal",
-              });
-            }
-          });
-
-          (diaryRes.data || []).forEach((d: any) => {
-            const cd = Array.isArray(d.class_diaries) ? d.class_diaries[0] : d.class_diaries;
-            items.push({
-              id: `st-diary-${d.id}`,
-              type: "diary",
-              title: `New Class Diary: ${d.subject}`,
-              message: `${cd?.chapter_name || "Lesson logged"}${
-                cd?.homework_notes ? ` • Homework: ${cd.homework_notes}` : ""
-              }`,
-              created_at: d.session_date,
-              priority: "normal",
-              link: "/diary",
-            });
-          });
-
-          (matRes.data || []).forEach((m: any) => {
-            items.push({
-              id: `st-mat-${m.id}`,
-              type: "academic",
-              title: `Study Material: ${m.title}`,
-              message: `Uploaded for ${m.subject || "your batch"}.`,
-              created_at: m.created_at,
-              priority: "normal",
-              link: "/materials",
-            });
-          });
-
-          (examRes.data || []).forEach((ex: any) => {
-            items.push({
-              id: `st-exam-${ex.id}-${ex.is_published}`,
-              type: "academic",
-              title: ex.is_published ? `Exam Result Published: ${ex.title}` : `Upcoming Exam: ${ex.title}`,
-              message: `${ex.subject} • Scheduled for ${ex.exam_date}.`,
-              created_at: ex.exam_date,
-              priority: ex.is_published ? "high" : "normal",
-              link: "/portal",
-            });
+        const overdueRows = overdueRes.data || [];
+        if (overdueRows.length > 0) {
+          const totalDue = overdueRows.reduce(
+            (acc: number, r: any) =>
+              acc + Math.max(0, (Number(r.amount) || 0) - (Number(r.paid_amount) || 0)),
+            0
+          );
+          items.push({
+            id: `fin-overdue-${todayStr}`,
+            title: `${overdueRows.length} Unpaid / Partial Fee Invoices`,
+            message: `₹${totalDue.toLocaleString("en-IN")} in pending fee dues require collection or reminders.`,
+            type: "fee_alert",
+            priority: "important",
+            created_at: nowIso,
+            link: "/fees",
           });
         }
+      } else if (role === "teacher") {
+        const hwRes = await safeQuery(
+          applyTenant(
+            supabase
+              .from("homework_assignments")
+              .select("id, title, subject, due_date, created_at")
+              .order("created_at", { ascending: false })
+              .limit(4)
+          ),
+          { data: [] } as any
+        );
+
+        (hwRes.data || []).forEach((hw: any) => {
+          items.push({
+            id: `hw-${hw.id}`,
+            title: `Homework: ${hw.title}`,
+            message: `${hw.subject || "Subject"} assignment due on ${hw.due_date || todayStr}.`,
+            type: "homework",
+            priority: "normal",
+            created_at: hw.created_at || nowIso,
+            link: "/materials/homework",
+          });
+        });
+      } else if (role === "student") {
+        const hwRes = await safeQuery(
+          applyTenant(
+            supabase
+              .from("homework_assignments")
+              .select("id, title, subject, due_date, created_at")
+              .order("created_at", { ascending: false })
+              .limit(4)
+          ),
+          { data: [] } as any
+        );
+
+        (hwRes.data || []).forEach((hw: any) => {
+          items.push({
+            id: `st-hw-${hw.id}`,
+            title: `Assignment: ${hw.title}`,
+            message: `${hw.subject || "Class"} homework due by ${hw.due_date || todayStr}.`,
+            type: "homework",
+            priority: "important",
+            created_at: hw.created_at || nowIso,
+            link: "/portal/homework",
+          });
+        });
       }
-    } catch (err) {
-      console.error("Error fetching notifications:", err);
+    } catch {
+      // Non-fatal fallback
     }
 
     setQueryCache(cacheKey, items, 45_000);
     return items;
+  },
+
+  async getNotifications(
+    role: UserRole = "admin",
+    userId?: string,
+    forceRefresh = false
+  ): Promise<AppNotificationItem[]> {
+    return this.fetchForRole(role, userId, forceRefresh);
+  },
+
+  invalidate() {
+    invalidateQueryCache("notifications:");
   },
 };

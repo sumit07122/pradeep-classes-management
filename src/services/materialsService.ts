@@ -1,5 +1,21 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { requireInstituteId } from "../utils/tenantContext";
+import { sanitizeSafeUrl } from "../utils/sanitize";
 import type { Homework, StudyMaterial, StudentDoubt, HomeworkSubmission } from "../types";
+
+const MAX_MATERIAL_BYTES = 10 * 1024 * 1024; // 10 MB
+const ALLOWED_MATERIAL_EXTENSIONS = new Set([
+  "pdf",
+  "doc",
+  "docx",
+  "ppt",
+  "pptx",
+  "txt",
+  "jpg",
+  "jpeg",
+  "png",
+  "webp",
+]);
 
 export const materialsService = {
   async getHomework(batchId?: string): Promise<{ data: Homework[]; error?: string }> {
@@ -13,7 +29,8 @@ export const materialsService = {
           due_date, attachment_url, created_by, created_at,
           batches ( name )
         `)
-        .order("due_date", { ascending: false });
+        .order("due_date", { ascending: false })
+        .limit(200);
 
       if (batchId) {
         query = query.eq("batch_id", batchId);
@@ -47,15 +64,19 @@ export const materialsService = {
   ): Promise<{ data: Homework | null; error?: string }> {
     if (!isSupabaseConfigured || !supabase) return { data: null, error: "Database not configured" };
 
+    if (!hw.batch_id || !hw.title?.trim() || !hw.due_date) {
+      return { data: null, error: "Batch, assignment title, and due date are required." };
+    }
+    const safeAttachment = hw.attachment_url?.trim()
+      ? sanitizeSafeUrl(hw.attachment_url.trim())
+      : null;
+    if (hw.attachment_url?.trim() && (!safeAttachment || safeAttachment === "#")) {
+      return { data: null, error: "Attachment URL must be a valid http(s) link." };
+    }
+
     try {
       const { data: profile } = await supabase.auth.getUser();
-      const { data: userProfile } = await supabase
-        .from("profiles")
-        .select("institute_id")
-        .eq("id", profile.user?.id)
-        .single();
-
-      const instId = userProfile?.institute_id || "11111111-2222-3333-4444-555555555555";
+      const instId = await requireInstituteId(supabase);
 
       const { data, error } = await supabase
         .from("homework")
@@ -63,10 +84,10 @@ export const materialsService = {
           institute_id: instId,
           batch_id: hw.batch_id,
           title: hw.title.trim(),
-          subject: hw.subject || "General",
+          subject: hw.subject?.trim() || "General",
           description: hw.description?.trim() || null,
           due_date: hw.due_date,
-          attachment_url: hw.attachment_url || null,
+          attachment_url: safeAttachment,
           created_by: profile.user?.id,
         })
         .select("*, batches(name)")
@@ -106,7 +127,8 @@ export const materialsService = {
           uploaded_by, created_at,
           batches ( name )
         `)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(200);
 
       if (batchId) {
         query = query.or(`batch_id.is.null,batch_id.eq.${batchId}`);
@@ -142,28 +164,33 @@ export const materialsService = {
   ): Promise<{ data: StudyMaterial | null; error?: string }> {
     if (!isSupabaseConfigured || !supabase) return { data: null, error: "Database not configured" };
 
+    if (!mat.title?.trim() || !mat.subject?.trim()) {
+      return { data: null, error: "Document title and subject are required." };
+    }
+    const safeUrl = sanitizeSafeUrl(mat.file_url?.trim() || "");
+    if (!safeUrl || safeUrl === "#") {
+      return { data: null, error: "Please upload a document file or enter a valid http(s) URL." };
+    }
+
     try {
       const { data: profile } = await supabase.auth.getUser();
-      const { data: userProfile } = await supabase
-        .from("profiles")
-        .select("institute_id")
-        .eq("id", profile.user?.id)
-        .single();
-
-      const instId = userProfile?.institute_id || "11111111-2222-3333-4444-555555555555";
+      const instId = await requireInstituteId(supabase);
 
       const { data, error } = await supabase
         .from("study_materials")
         .insert({
           institute_id: instId,
           batch_id: mat.batch_id || null,
-          course_name: mat.course_name?.trim() || "JEE / NEET",
-          subject: mat.subject || "General",
+          course_name: mat.course_name?.trim() || "General",
+          subject: mat.subject.trim(),
           title: mat.title.trim(),
           description: mat.description?.trim() || null,
-          file_url: mat.file_url,
+          file_url: safeUrl,
           file_name: mat.file_name?.trim() || `${mat.title.trim().toLowerCase().replace(/\s+/g, "-")}.pdf`,
-          file_size_kb: mat.file_size_kb || null,
+          file_size_kb:
+            mat.file_size_kb != null && Number.isFinite(Number(mat.file_size_kb))
+              ? Math.max(1, Math.round(Number(mat.file_size_kb)))
+              : null,
           uploaded_by: profile.user?.id,
         })
         .select("*, batches(name)")
@@ -193,13 +220,24 @@ export const materialsService = {
     }
   },
 
-  async uploadFile(file: File): Promise<{ url: string | null; error?: string }> {
+  async uploadFile(file: File): Promise<{ url: string | null; fileSizeKb?: number; error?: string }> {
     if (!isSupabaseConfigured || !supabase) return { url: null, error: "Database not configured" };
+    if (!file || file.size <= 0) return { url: null, error: "Selected file is empty." };
+    if (file.size > MAX_MATERIAL_BYTES) {
+      return { url: null, error: "File exceeds maximum allowed size of 10 MB." };
+    }
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (!ALLOWED_MATERIAL_EXTENSIONS.has(ext)) {
+      return {
+        url: null,
+        error: "Unsupported file format. Please upload PDF, Word, PowerPoint, TXT, or image files.",
+      };
+    }
 
     try {
-      const ext = file.name.split(".").pop();
+      const instituteId = await requireInstituteId(supabase);
       const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
-      const filePath = `documents/${fileName}`;
+      const filePath = `${instituteId}/documents/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from("materials")
@@ -208,7 +246,10 @@ export const materialsService = {
       if (uploadError) throw uploadError;
 
       const { data } = supabase.storage.from("materials").getPublicUrl(filePath);
-      return { url: data.publicUrl };
+      return {
+        url: data.publicUrl,
+        fileSizeKb: Math.max(1, Math.round(file.size / 1024)),
+      };
     } catch (err: any) {
       return { url: null, error: err.message || "File upload failed" };
     }
@@ -281,9 +322,11 @@ export const materialsService = {
     if (!isSupabaseConfigured || !supabase) return { data: null, error: "Database not configured" };
 
     try {
+      const instId = await requireInstituteId(supabase);
       const { data, error } = await supabase
         .from("student_doubts")
         .insert({
+          institute_id: instId,
           student_id: payload.student_id,
           batch_id: payload.batch_id || null,
           subject: payload.subject,
@@ -392,10 +435,12 @@ export const materialsService = {
     if (!isSupabaseConfigured || !supabase) return { success: false, error: "Database not configured" };
 
     try {
+      const instId = await requireInstituteId(supabase);
       const { error } = await supabase
         .from("homework_submissions")
         .upsert(
           {
+            institute_id: instId,
             homework_id: payload.homework_id,
             student_id: payload.student_id,
             submission_text: payload.submission_text?.trim() || null,

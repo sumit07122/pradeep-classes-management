@@ -38,7 +38,7 @@ All campus users sign in through a single unified login page (`/login`). The sys
 | **Subject Faculty / Teacher** | Teacher Name or Handle (e.g. `Avinash Sir` or `avinash.sir@faculty.pradeepclasses.in`) | Faculty Workspace (`/dashboard`) | Auto-linked in **Settings → User Accounts & Logins** |
 | **Enrolled Student & Parent** | Admission No. (e.g. `PC001` or `PC-2026-0001`) | Student & Parent Portal (`/portal`) | Auto-generated upon admission & shared via 1-click WhatsApp |
 
-> **Remember ID & Password Feature:** Every user can tick **"Remember ID & password"** on the sign-in screen so their device remembers their credentials for 1-tap login.
+> **Remember login ID:** Every user can tick **"Remember login ID"** on the sign-in screen so their device remembers their login identifier for faster sign-in without ever storing plaintext passwords in browser storage.
 
 ---
 
@@ -55,19 +55,21 @@ All campus users sign in through a single unified login page (`/login`). The sys
 3. **1-Click WhatsApp Defaulter Alerts:**
    - In the **Attendance Defaulters** card, click **WhatsApp Alert All** to open the pre-filled parent notification dispatcher.
 
-### B. Student Admissions & Walk-In Enquiries (`/enquiries` & `/students`)
+### B. Student Admissions, Deduplication & Walk-In Enquiries (`/enquiries` & `/students`)
 1. **Walk-In / Website Enquiries (`/enquiries`):**
    - Log new walk-in or phone leads, schedule demo classes, record follow-up notes, and click **Admit** on any lead to open the pre-filled Admission form and mark the enquiry as enrolled in one step.
-2. **Admitting a Student (`/students`):**
-   - Click **Admit Student**.
+2. **Admitting & Managing Students (`/students`):**
+   - Click **Admit New Student**.
+   - Live duplicate warnings highlight matching name + mobile or admission IDs before saving.
    - Enter student name, class/course, assigned batch, guardian name, and parent WhatsApp mobile number.
-   - Optionally configure a custom fee package or scholarship discount right during admission.
+   - Optionally configure a custom fee package or scholarship discount and provision a portal account during admission.
    - Upon saving, the system generates an official sequential Admission ID (`PC-2026-XXXX`).
+   - Use **Check Duplicates / Remove Duplicates** to inspect duplicate groups and archive or remove redundant entries safely.
 3. **Batch Transfers & Lifecycle Status:**
    - Transfer a student between batches with full capacity checks and an immutable transfer history log.
 
-### C. User Account Provisioning & WhatsApp Credential Sharing (`/settings/users`)
-1. Open **Menu → User Accounts & Logins** (or **Settings → User Accounts & Logins**).
+### C. User Account Provisioning, Role Switch & WhatsApp Credential Sharing (`/settings/users`)
+1. Open **Menu -> User Accounts & Logins** (or **Settings -> User Accounts & Logins**).
 2. Click **Create New User**:
    - Choose the role (**Student**, **Teacher**, **Accountant**, **Admin**, or **Owner**).
    - Link directly to an enrolled student or faculty profile—name, phone, and login ID auto-populate.
@@ -93,9 +95,9 @@ All campus users sign in through a single unified login page (`/login`). The sys
 ### B. Dedicated Finance Sub-Ledgers
 - **Cash & Profit Desk (`/finance/cash-profit`):** Reconcile daily physical cash in drawer vs. UPI/Bank collections and net operating profit.
 - **Sales & Leads CRM (`/finance/sales-leads`):** Track admission conversion value and counseling pipeline revenue.
-- **Stock & Campus Ops (`/finance/stock-ops`):** Track study material kits, uniform/ID card stock, and campus maintenance items.
+- **Stock & Campus Ops (`/finance/stock-ops`):** Track study material kits, uniform/ID card stock, and campus maintenance items with atomic inventory & ledger rollback safety.
 - **Teacher Payroll (`/finance/payroll`):** Configure monthly faculty salaries, allowances, and deductions, and record salary disbursements.
-- **Centralized Export Hub (`/reports`):** Export P&L statements, Fee Ledgers, Expense Registers, and Defaulter lists to CSV/Excel.
+- **Centralized Export Hub (`/reports`):** Export P&L statements, Fee Ledgers, Expense Registers, and Defaulter lists to formula-safe CSV/Excel.
 
 ---
 
@@ -146,11 +148,11 @@ All campus users sign in through a single unified login page (`/login`). The sys
 
 Use this checklist when handing over the platform to the Pradeep Classes administration team:
 
-- [ ] **Step 1 — Owner Sign-In & Password Update:** Sign in at `/login`, tick *Remember ID & password*, open **Settings → My Profile & Security**, and set the Owner's private production password.
+- [ ] **Step 1 — Owner Sign-In & Password Update:** Sign in at `/login`, open **Settings -> My Profile & Security**, and set the Owner's private production password.
 - [ ] **Step 2 — Verify Role & Governance Settings:** On `/dashboard`, open **Admin Settings** and confirm the Academic Session (`2026-2027`), Admission Prefix (`PC-2026-`), and Attendance Threshold (`75%`).
 - [ ] **Step 3 — Configure Finance Counter Settings:** On `/finance`, open **Finance Settings** and confirm the Receipt Prefix (`PC-REC-2026-`), Official Campus UPI ID, and opening cash drawer float.
 - [ ] **Step 4 — Verify Batches & Class Timetables:** Open `/batches` and `/timetable` to confirm all active batches, classroom capacities, and weekly lecture slots.
-- [ ] **Step 5 — Provision Staff Logins:** Open **Settings → User Accounts & Logins** (`/settings/users`), create accounts for the Finance Officer and Faculty members, and dispatch their credentials via WhatsApp.
+- [ ] **Step 5 — Provision Staff Logins & WhatsApp Secrets:** Open **Settings -> User Accounts & Logins** (`/settings/users`), create accounts for the Finance Officer and Faculty members, and verify encrypted WhatsApp dispatch credentials in **Settings -> WhatsApp Integration**.
 - [ ] **Step 6 — Install Mobile App (PWA):** On mobile or desktop browser, open `pradeepclasses.in` or `app.pradeepclasses.in/login` and tap **Install App** so staff and students have the 1-tap Pradeep Classes icon on their home screen.
 
 ---
@@ -158,6 +160,7 @@ Use this checklist when handing over the platform to the Pradeep Classes adminis
 # DOCUMENT 4: Financial Security, Data Privacy & Support SOP
 
 1. **Append-Only Financial Ledger:** All fee payments recorded in `fee_payments` are protected by immutable database triggers. Payments cannot be silently deleted; any correction must use the audited **Reverse Payment** workflow with a mandatory reason.
-2. **Strict Role-Based Access Control (RBAC):** Row-Level Security (RLS) is enforced across all database tables. Students can only view their own records; teachers can only manage their assigned batches; only Finance and Management can access financial ledgers.
-3. **Brute-Force & XSS Protection:** Login attempts are rate-limited against brute-force guessing, and all form inputs and URLs are sanitized.
-4. **Centralized CSV Backups:** From **Menu → Export & Data Hub** (`/reports`), Management and Finance can download complete CSV snapshots of Student Rosters, Fee Collections, Attendance Logs, and P&L Ledgers at the end of every week or month.
+2. **Strict Multi-Tenant Isolation & RBAC:** Row-Level Security (RLS) and dynamic `institute_id` enforcement isolate every institute tenant. Students can only view their own records; teachers manage assigned batches; finance and management access financial ledgers; Owner/Admin impersonation enforces matching `institute_id` and records audit logs.
+3. **Atomic Brute-Force Lockout, Encrypted Tokens & Strict Origin Guard:** Login attempts use atomic PostgreSQL rate-limiting (`auth_record_failed_login`), WhatsApp API tokens are stored encrypted (`aesgcm:v2:`) in `whatsapp_secrets` with key rotation support, and Edge Functions validate exact `ALLOWED_ORIGIN` matches.
+4. **Full Backup, Snapshot Restore & Audit Undo:** Owners and Admins can export full JSON snapshots, restore snapshots safely (creating an automatic pre-restore backup and rejecting cross-tenant files), undo audited deletions, and download sanitized CSV reports from `/reports`.
+

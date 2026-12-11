@@ -1,10 +1,17 @@
 import { supabase } from '../lib/supabase';
 
 async function testSchemaAndRPC() {
+  const email = process.env.E2E_ADMIN_EMAIL;
+  const password = process.env.E2E_ADMIN_PASSWORD;
+  if (!email || !password) {
+    console.log('SKIPPED: Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run live photo lock schema checks.');
+    return;
+  }
+
   console.log('Authenticating as Admin...');
   const { error: authErr } = await supabase.auth.signInWithPassword({
-    email: 'admin@pradeepclasses.in',
-    password: 'Pradeep@2026',
+    email,
+    password,
   });
   if (authErr) throw new Error(`Auth failed: ${authErr.message}`);
 

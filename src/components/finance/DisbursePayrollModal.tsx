@@ -65,7 +65,7 @@ export const DisbursePayrollModal: React.FC<DisbursePayrollModalProps> = ({
             <CheckCircle2 size={18} className="text-emerald-400" />
             <h3 className="text-sm font-bold font-['Manrope']">Disburse Faculty Salary</h3>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10">
+          <button type="button" onClick={onClose} aria-label="Close disburse payroll modal" className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10">
             <X size={18} />
           </button>
         </div>

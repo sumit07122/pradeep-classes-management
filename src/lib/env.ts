@@ -14,6 +14,9 @@ export const env = {
       procEnv.VITE_APP_URL ||
       (meta.PROD ? "https://app.pradeepclasses.in" : "http://localhost:3000")
   ).trim(),
+  defaultInstituteId: String(
+    meta.VITE_DEFAULT_INSTITUTE_ID || procEnv.VITE_DEFAULT_INSTITUTE_ID || ""
+  ).trim(),
   instituteWebsite: "https://pradeepclasses.in",
   isDev: Boolean(meta.DEV),
   isProd: Boolean(meta.PROD),

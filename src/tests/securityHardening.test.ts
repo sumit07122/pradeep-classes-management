@@ -178,7 +178,7 @@ describe("Security Hardening & Phase 1 Patch Verification", () => {
     expect(migSource.includes("REVOKE ALL ON FUNCTION public.resolve_login_identifier(text) FROM PUBLIC, anon, authenticated")).toBe(
       true
     );
-    expect(migSource.includes("p.role::text IN ('admin', 'owner')")).toBe(true);
+    expect(migSource.includes("p.role::text IN ('owner', 'admin')") || migSource.includes("p.role::text IN ('admin')")).toBe(true);
 
     const authLoginSource = fs.readFileSync(
       path.resolve(process.cwd(), "supabase/functions/auth-login/index.ts"),
@@ -186,5 +186,23 @@ describe("Security Hardening & Phase 1 Patch Verification", () => {
     );
     expect(authLoginSource.includes('"Access-Control-Allow-Origin": "*"')).toBe(false);
     expect(authLoginSource.includes("isTrustedOrigin")).toBe(true);
+    expect(authLoginSource.includes("auth_record_failed_login")).toBe(true);
+  });
+
+  it("Edge shared CORS blocks Vercel/Run wildcard origins and save-whatsapp-token enforces AES-GCM v2 encryption", () => {
+    const corsSource = fs.readFileSync(
+      path.resolve(process.cwd(), "supabase/functions/_shared/cors.ts"),
+      "utf8"
+    );
+    expect(corsSource.includes("vercel.app")).toBe(false);
+    expect(corsSource.includes("run.app")).toBe(false);
+    expect(corsSource.includes("rejectUntrustedOrigin")).toBe(true);
+
+    const saveTokenSource = fs.readFileSync(
+      path.resolve(process.cwd(), "supabase/functions/save-whatsapp-token/index.ts"),
+      "utf8"
+    );
+    expect(saveTokenSource.includes("WHATSAPP_TOKEN_ENCRYPTION_KEY")).toBe(true);
+    expect(saveTokenSource.includes('action === "rotate"')).toBe(true);
   });
 });

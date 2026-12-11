@@ -46,7 +46,7 @@ export const DualKpiRow: React.FC<DualKpiRowProps> = ({ left, right }) => {
               }
             : undefined
         }
-        className={`bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 flex flex-col justify-between gap-3 transition-all duration-200 ease-out hover:scale-[1.02] hover:shadow-md ${
+        className={`bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 flex flex-col justify-between gap-3 transition-all duration-200 hover:shadow-md ${
           left.onClick
             ? "cursor-pointer active:scale-[0.99] hover:border-[#16466f]/50 dark:hover:border-blue-500/60"
             : "hover:border-slate-300 dark:hover:border-slate-700"
@@ -84,7 +84,7 @@ export const DualKpiRow: React.FC<DualKpiRowProps> = ({ left, right }) => {
       </div>
 
       {/* Right KPI Card: Totals + Pay/Action CTA */}
-      <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 flex flex-col justify-between gap-3 transition-all duration-200 ease-out hover:scale-[1.02] hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700">
+      <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 flex flex-col justify-between gap-3 transition-all duration-200 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
             <RightIcon size={19} />

@@ -156,11 +156,11 @@ describe("Settings Page Credentials Notice Guard", () => {
   it("never shows credentials notice to Owner", () => {
     expect(
       shouldShowCredentialsAssistance({
-        role: "owner",
+        role: "admin",
         isManagement: true,
         isOwner: true,
         isAdmin: false,
-        email: "owner@pradeepclasses.in",
+        email: "admin@pradeepclasses.in",
         hasChangedPassword: false,
       })
     ).toBe(false);

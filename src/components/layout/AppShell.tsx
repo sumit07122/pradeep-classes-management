@@ -4,8 +4,10 @@ import { Eye, RotateCcw } from "lucide-react";
 import { Topbar } from "./Topbar";
 import { MobileBottomNav } from "./MobileBottomNav";
 import { SeoHead } from "../common/SeoHead";
+import { ErrorBoundary } from "../common/ErrorBoundary";
 import { BentoSkeleton } from "../hub/BentoSkeleton";
 import { AuthContext } from "../../context/AuthContext";
+import { resolveWorkspacePath } from "../../utils/financeHelpers";
 import type { UserRole } from "../../types";
 
 export function resolveRouteTitle(pathname: string): string {
@@ -80,13 +82,19 @@ const AppShellInner: React.FC<
 
   const handleExitImpersonation = async () => {
     if (!auth?.exitImpersonation || isExitingImpersonation) return;
+    const returnPath = impersonation
+      ? resolveWorkspacePath(impersonation.adminRole)
+      : "/dashboard";
     setIsExitingImpersonation(true);
-    const res = await auth.exitImpersonation();
-    setIsExitingImpersonation(false);
-    if (res.success && onNavigate) {
-      onNavigate("/settings/users");
-    } else if (!res.success && onNavigate) {
-      onNavigate("/login");
+    try {
+      const res = await auth.exitImpersonation();
+      if (res.success && onNavigate) {
+        onNavigate(returnPath);
+      } else if (!res.success && onNavigate) {
+        onNavigate("/login");
+      }
+    } finally {
+      setIsExitingImpersonation(false);
     }
   };
 
@@ -98,7 +106,7 @@ const AppShellInner: React.FC<
         robots="noindex, nofollow"
       />
 
-      <main className="main-area min-w-0 max-w-full [overflow-x:clip] flex flex-col min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <main className="main-area w-full min-w-0 max-w-full [overflow-x:clip] flex flex-col min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
         <Topbar
           pageTitle={pageTitle}
           userRole={userRole}
@@ -130,9 +138,11 @@ const AppShellInner: React.FC<
         )}
 
         <div className="page-content flex-1 w-full max-w-full min-w-0 [overflow-x:clip] pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8">
-          <Suspense fallback={<BentoSkeleton />}>
-            {children ?? <Outlet />}
-          </Suspense>
+          <ErrorBoundary key={pathname}>
+            <Suspense fallback={<BentoSkeleton />}>
+              {children ?? <Outlet />}
+            </Suspense>
+          </ErrorBoundary>
         </div>
 
         <MobileBottomNav userRole={userRole} />

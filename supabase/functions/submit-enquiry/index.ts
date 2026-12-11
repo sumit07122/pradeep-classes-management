@@ -1,46 +1,18 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  buildCorsHeaders,
+  getTrustedClientIp,
+  readJsonBodyWithLimit,
+  rejectUntrustedOrigin,
+} from "../_shared/cors.ts";
 
-const DEFAULT_INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
-
-const DEFAULT_ALLOWED_ORIGINS = new Set([
-  "https://pradeepclasses.in",
-  "https://www.pradeepclasses.in",
-  "https://app.pradeepclasses.in",
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
-]);
-
-const ALLOWED_ORIGIN_PATTERNS = [
-  /^https:\/\/[a-z0-9-]+\.pradeepclasses\.in$/i,
-  /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-east1\.run\.app$/i,
-  /^https:\/\/[a-z0-9-]+\.vercel\.app$/i,
-  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i,
-];
-
-function isTrustedOrigin(origin: string, configuredOrigins: string[]): boolean {
-  if (!origin) return false;
-  if (configuredOrigins.includes(origin)) return true;
-  if (DEFAULT_ALLOWED_ORIGINS.has(origin)) return true;
-  return ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin));
-}
-
-function buildCorsHeaders(req: Request): Record<string, string> {
-  const configuredOrigins = (Deno.env.get("ALLOWED_ORIGIN") || "")
-    .split(",")
-    .map((o) => o.trim())
-    .filter(Boolean);
-  const reqOrigin = (req.headers.get("origin") || "").trim();
-  const allowOrigin = isTrustedOrigin(reqOrigin, configuredOrigins)
-    ? reqOrigin
-    : "https://pradeepclasses.in";
-
-  return {
-    "Access-Control-Allow-Origin": allowOrigin,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Vary": "Origin",
-  };
+async function sha256Hex(value: string): Promise<string> {
+  const data = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 function cleanText(val: unknown, maxLen: number): string {
@@ -48,8 +20,45 @@ function cleanText(val: unknown, maxLen: number): string {
   return val.replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, maxLen);
 }
 
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value
+  );
+}
+
+async function resolvePublicInstituteId(
+  supabase: ReturnType<typeof createClient>,
+  slug?: string | null
+): Promise<string | null> {
+  const configuredId = (Deno.env.get("PUBLIC_INSTITUTE_ID") ?? "").trim();
+  if (configuredId && isUuid(configuredId) && !slug) {
+    return configuredId;
+  }
+
+  try {
+    const { data: rpcId } = await supabase.rpc("resolve_public_institute_id", {
+      p_slug: slug || null,
+    });
+    if (typeof rpcId === "string" && isUuid(rpcId)) {
+      return rpcId;
+    }
+  } catch {
+    // Fallback to direct institutes query
+  }
+
+  let query = supabase.from("institutes").select("id");
+  if (slug) {
+    query = query.eq("slug", slug);
+  }
+  const { data } = await query.order("created_at", { ascending: true }).limit(1).maybeSingle();
+  return data?.id || (configuredId && isUuid(configuredId) ? configuredId : null);
+}
+
 Deno.serve(async (req: Request) => {
-  const corsHeaders = buildCorsHeaders(req);
+  const originReject = rejectUntrustedOrigin(req, "POST, OPTIONS", "https://pradeepclasses.in");
+  if (originReject) return originReject;
+
+  const corsHeaders = buildCorsHeaders(req, "POST, OPTIONS", "https://pradeepclasses.in");
 
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -72,14 +81,36 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const body = await req.json().catch(() => null);
+    const parsed = await readJsonBodyWithLimit(req, 16_384);
+    if (!parsed.ok) {
+      return new Response(JSON.stringify({ error: parsed.error }), {
+        status: parsed.status,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const body = parsed.data;
+
+    // Silent honeypot drop for automated spam bots
+    if (
+      (typeof body?.website === "string" && body.website.trim().length > 0) ||
+      (typeof body?.honeypot === "string" && body.honeypot.trim().length > 0)
+    ) {
+      return new Response(JSON.stringify({ success: true }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const studentName = cleanText(body?.student_name ?? body?.name, 120);
+    const parentName = cleanText(body?.parent_name, 120);
     const rawPhone = cleanText(body?.phone, 24);
     const phoneDigits = rawPhone.replace(/\D/g, "");
     const classLevel = cleanText(body?.class_level ?? body?.class, 80);
+    const preferredBatch = cleanText(body?.preferred_batch, 120);
     const message = cleanText(body?.message, 1000);
     const email = cleanText(body?.email, 120);
-    const sourcePage = cleanText(body?.source_page, 80) || "pradeepclasses.in";
+    const sourcePage = cleanText(body?.source_page, 80) || "public-enquiry";
+    const instituteSlug = cleanText(body?.institute_slug, 80) || null;
 
     if (studentName.length < 2 || phoneDigits.length < 10) {
       return new Response(JSON.stringify({ error: "Valid student name and 10-digit phone are required." }), {
@@ -96,13 +127,51 @@ Deno.serve(async (req: Request) => {
       .join(" | ");
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    // Server-side IP-hashed rate limit (max 5 enquiries per 10 minutes per IP)
+    const clientIp = getTrustedClientIp(req);
+    const ipHash = await sha256Hex(`enquiry-ip:${clientIp}`);
+    const { data: rl } = await supabase.rpc("check_and_record_public_enquiry_rate_limit", {
+      p_ip_hash: ipHash,
+      p_window_seconds: 600,
+      p_max_requests: 5,
+    });
+    if (rl && rl.allowed === false) {
+      const retryAfter = Math.max(1, Number(rl.retry_after_seconds || 600));
+      return new Response(
+        JSON.stringify({
+          error: `Too many enquiries submitted. Please wait ${Math.ceil(retryAfter / 60)} minute(s) before trying again.`,
+          retryAfterSeconds: retryAfter,
+        }),
+        {
+          status: 429,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+            "Retry-After": String(retryAfter),
+          },
+        }
+      );
+    }
+
+    const instituteId = await resolvePublicInstituteId(supabase, instituteSlug);
+
+    if (!instituteId) {
+      return new Response(JSON.stringify({ error: "Target institute configuration unavailable." }), {
+        status: 503,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { data, error } = await supabase
       .from("admission_enquiries")
       .insert({
-        institute_id: DEFAULT_INSTITUTE_ID,
+        institute_id: instituteId,
         student_name: studentName,
+        parent_name: parentName || null,
         phone: rawPhone,
         class_level: classLevel && classLevel !== "Select Class" ? classLevel : null,
+        preferred_batch: preferredBatch || null,
         message: combinedMessage || null,
         source_page: sourcePage,
         status: "new",

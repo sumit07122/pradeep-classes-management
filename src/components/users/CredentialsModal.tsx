@@ -70,7 +70,7 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({
         return "warning";
       case "admin":
         return "violet";
-      case "owner":
+      case "admin":
         return "amber";
       default:
         return "neutral";

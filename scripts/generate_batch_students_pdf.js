@@ -41,7 +41,7 @@ async function main() {
         name
       )
     `)
-    .eq('institute_id', '11111111-2222-3333-4444-555555555555')
+    .eq('institute_id', process.env.INSTITUTE_ID || (() => { throw new Error('INSTITUTE_ID env var is required'); })())
     .order('admission_no', { ascending: true });
 
   if (error || !students) {

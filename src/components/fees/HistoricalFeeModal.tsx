@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import { History, IndianRupee, FileText, CheckCircle2, Search } from "lucide-react";
 import { Modal, Button, Input, AlertNotice } from "../common";
 import { feesService } from "../../services/feesService";
-import { supabase } from "../../lib/supabase";
+import { studentsService } from "../../services/studentsService";
+import { getLocalIsoDate } from "../../utils/dateHelpers";
 
 interface HistoricalFeeModalProps {
   isOpen: boolean;
@@ -26,9 +27,22 @@ export const HistoricalFeeModal: React.FC<HistoricalFeeModalProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStudentId, setSelectedStudentId] = useState("");
   
-  const [period, setPeriod] = useState("October 2026");
+  const todayStr = getLocalIsoDate();
+  const recentPeriods = React.useMemo(() => {
+    const labels: string[] = [];
+    const now = new Date();
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      labels.push(d.toLocaleString("en-US", { month: "long", year: "numeric" }));
+    }
+    return labels;
+  }, []);
+
+  const [period, setPeriod] = useState(() =>
+    new Date().toLocaleString("en-US", { month: "long", year: "numeric" })
+  );
   const [customPeriod, setCustomPeriod] = useState("");
-  const [paidDate, setPaidDate] = useState("2026-10-15");
+  const [paidDate, setPaidDate] = useState(todayStr);
   const [amount, setAmount] = useState("");
   const [receiptNo, setReceiptNo] = useState("");
   const [paymentMode, setPaymentMode] = useState<"cash" | "upi" | "cheque" | "bank_transfer">("cash");
@@ -42,26 +56,34 @@ export const HistoricalFeeModal: React.FC<HistoricalFeeModalProps> = ({
       setSelectedStudentId("");
       setSearchQuery("");
       setCustomPeriod("");
+      setPeriod(recentPeriods[0]);
+      setPaidDate(getLocalIsoDate());
       setAmount("");
       setNotes("");
       setError(null);
       loadStudents();
-      // Generate a suggested historical receipt prefix
       setReceiptNo(`HIST-${Date.now().toString().slice(-6)}`);
     }
-  }, [isOpen]);
+  }, [isOpen, recentPeriods]);
 
   const loadStudents = async () => {
-    if (!supabase) return;
     try {
-      const { data } = await supabase
-        .from("students")
-        .select("id, full_name, admission_no, batch_name")
-        .eq("status", "active")
-        .order("full_name", { ascending: true });
-      setStudents(data || []);
-    } catch (err) {
+      const res = await studentsService.getStudents({ status: "active", pageSize: 500 });
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      setStudents(
+        (res.data || []).map((s) => ({
+          id: s.id,
+          full_name: s.full_name,
+          admission_no: s.admission_no,
+          batch_name: s.batch_name,
+        }))
+      );
+    } catch (err: any) {
       console.error("Failed to load students for historical fees:", err);
+      setError(err?.message || "Failed to load students.");
     }
   };
 
@@ -73,8 +95,13 @@ export const HistoricalFeeModal: React.FC<HistoricalFeeModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     if (!selectedStudentId) {
       setError("Please select a student.");
+      return;
+    }
+    if (!paidDate || paidDate > todayStr) {
+      setError("Historical payment date must be on or before today.");
       return;
     }
 
@@ -176,12 +203,12 @@ export const HistoricalFeeModal: React.FC<HistoricalFeeModalProps> = ({
               onChange={(e) => setPeriod(e.target.value)}
               className="w-full text-xs rounded-lg border border-slate-200 px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#102f50]/20"
             >
-              <option value="October 2026">October 2026</option>
-              <option value="September 2026">September 2026</option>
-              <option value="August 2026">August 2026</option>
-              <option value="July 2026">July 2026</option>
-              <option value="June 2026">June 2026</option>
-              <option value="Admission Session Fee 2025-2026">Admission Session Fee 2025-2026</option>
+              {recentPeriods.map((label) => (
+                <option key={label} value={label}>
+                  {label}
+                </option>
+              ))}
+              <option value="Admission Session Fee">Admission Session Fee</option>
               <option value="Custom">Custom Period / Term...</option>
             </select>
           </div>
@@ -193,6 +220,7 @@ export const HistoricalFeeModal: React.FC<HistoricalFeeModalProps> = ({
             <input
               type="date"
               required
+              max={todayStr}
               value={paidDate}
               onChange={(e) => setPaidDate(e.target.value)}
               className="w-full text-xs rounded-lg border border-slate-200 px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#102f50]/20 font-mono"

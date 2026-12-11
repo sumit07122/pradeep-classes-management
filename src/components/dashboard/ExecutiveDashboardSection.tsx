@@ -128,15 +128,24 @@ export const ExecutiveDashboardSection: React.FC<ExecutiveDashboardSectionProps>
               No fee payments collected in the last 7 days.
             </div>
           ) : (
-            <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
+            <div className="grid grid-cols-7 gap-2 items-end h-32 pt-2">
               {feeTrend7d.map((pt) => {
-                const heightPct = Math.max(8, Math.round((pt.amount / maxTrendAmount) * 100));
+                const heightPct = Math.max(10, Math.round((pt.amount / maxTrendAmount) * 100));
+                const compactAmt =
+                  pt.amount >= 1000
+                    ? `₹${(pt.amount / 1000).toFixed(pt.amount >= 10000 ? 0 : 1)}k`
+                    : pt.amount > 0
+                    ? `₹${pt.amount}`
+                    : "";
                 return (
                   <div
                     key={pt.date}
-                    className="flex flex-col items-center justify-end h-full gap-1.5"
+                    className="flex flex-col items-center justify-end h-full gap-1"
                     title={`${pt.label}: ₹${pt.amount.toLocaleString("en-IN")}`}
                   >
+                    <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 tabular-nums h-3 leading-none">
+                      {compactAmt}
+                    </span>
                     <div className="w-full flex-1 flex items-end justify-center">
                       <div
                         className={`w-full max-w-[26px] rounded-t-md transition-all ${
@@ -249,34 +258,38 @@ export const ExecutiveDashboardSection: React.FC<ExecutiveDashboardSectionProps>
               </p>
             </div>
 
-            <div className="space-y-2">
-              {pendingActions.map((item) => (
-                <Link
-                  key={item.id}
-                  to={item.to}
-                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:border-blue-300 dark:hover:border-blue-700 transition text-xs"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        item.count === 0
-                          ? "bg-emerald-500"
-                          : item.tone === "rose"
-                            ? "bg-rose-500"
-                            : item.tone === "amber"
-                              ? "bg-amber-500"
-                              : "bg-blue-500"
-                      }`}
-                    />
-                    <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                      {item.label}
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-100 dark:border-slate-800 rounded-xl overflow-hidden">
+              {pendingActions.map((item) => {
+                const badgeTone =
+                  item.count === 0
+                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    : item.tone === "rose"
+                    ? "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                    : item.tone === "amber"
+                    ? "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                    : "bg-blue-50 text-[#16466f] dark:bg-blue-950/60 dark:text-blue-300";
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.to}
+                    className="flex items-center justify-between gap-2.5 p-2.5 bg-white dark:bg-[#111c2e] hover:bg-slate-50 dark:hover:bg-slate-800/60 transition text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-6 h-6 rounded-md font-extrabold text-[11px] tabular-nums inline-flex items-center justify-center shrink-0 ${badgeTone}`}
+                      >
+                        {item.count}
+                      </span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                        {item.label}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-bold text-[#16466f] dark:text-blue-400 shrink-0 whitespace-nowrap">
+                      {item.actionText} →
                     </span>
-                  </div>
-                  <span className="text-[11px] font-bold text-[#16466f] dark:text-blue-400 shrink-0">
-                    {item.actionText} →
-                  </span>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
 
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">

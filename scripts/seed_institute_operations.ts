@@ -8,7 +8,8 @@
  */
 import { supabase } from "../src/lib/supabase";
 
-const INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
+const INSTITUTE_ID = process.env.INSTITUTE_ID || "";
+if (!INSTITUTE_ID) throw new Error("INSTITUTE_ID environment variable is required.");
 
 export const REAL_FACULTY = [
   {

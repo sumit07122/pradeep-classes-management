@@ -36,7 +36,7 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
               <Printer size={13} className="mr-1.5" />
               Print
             </Button>
-            <button onClick={onClose} className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10">
+            <button type="button" onClick={onClose} aria-label="Close salary slip modal" className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10">
               <X size={18} />
             </button>
           </div>

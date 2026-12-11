@@ -26,16 +26,16 @@ graph TD
 **Spec:** [`docs/superpowers/specs/2026-11-27-student-registration-forms-and-data-onboarding-design.md`](file:///c:/Users/hp/OneDrive/Desktop/antigravity%20workspace/pradeep-classes-management/docs/superpowers/specs/2026-11-27-student-registration-forms-and-data-onboarding-design.md)
 
 ## Global Constraints
-- Target PDF path: `C:\Users\hp\OneDrive\Desktop\Registrations.pdf` (81 pages).
-- Target Institute ID: `11111111-2222-3333-4444-555555555555`.
+- Target PDF path: Local admin-supplied `Registrations.pdf` (81 pages; kept outside version control for PII protection).
+- Target Institute ID: Resolved dynamically from `process.env.INSTITUTE_ID` (never hardcoded).
 - Single-agent execution: No subagent dispatching.
 - No phone number hallucinations: Truncated or illegible contact digits must be marked `NEEDS_REVIEW`.
 - Sequential admission numbering: Format `PC-2025-XXXX` starting at `PC-2025-0001`.
 
 ## Review Focus
-1. **Duplicate or Shared Contacts:** Siblings (e.g. Aarohi Singh & Ayansh Kumar) share parent phone numbers; ingestion must allow identical parent contact without collision.
+1. **Duplicate or Shared Contacts:** Siblings often share parent phone numbers; ingestion must allow identical parent contact without collision.
 2. **Non-Standard Class Notation:** Forms contain mixed notation ("Ist Year", "7th F", "5th Entrance"); normalizer must map these cleanly to institute batches.
-3. **10-Digit Mobile Sanitization:** Raw forms contain prefixes or letter notations (e.g., `-F`, `-P`, `805723...`); validator must strip non-digit characters and isolate 10-digit Indian numbers.
+3. **10-Digit Mobile Sanitization:** Raw forms contain prefixes or letter notations (e.g., `-F`, `-P`); validator must strip non-digit characters and isolate 10-digit Indian numbers.
 4. **Missing Aadhar Handling:** Most forms leave Aadhar empty; pipeline must accept null/empty Aadhar without schema rejection.
 5. **Batch Mapping Integrity:** Every admitted student must be assigned an existing `batch_id` and `class_name` so roll-call attendance immediately functions.
 

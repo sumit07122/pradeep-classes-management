@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Modal, Button, Input } from "../common";
 import { AlertTriangle, Trash2, Archive, ShieldAlert } from "lucide-react";
 import type { Student } from "../../types";
 import { studentsService } from "../../services/studentsService";
+import { getLocalIsoDate } from "../../utils/dateHelpers";
 
 export interface StudentDeleteModalProps {
   isOpen: boolean;
@@ -17,34 +18,50 @@ export const StudentDeleteModal: React.FC<StudentDeleteModalProps> = ({
   student,
   onSuccess,
 }) => {
-  if (!student) return null;
-
   const [mode, setMode] = useState<"choose" | "archive" | "force_delete">("choose");
   const [archiveReason, setArchiveReason] = useState("Deactivated and moved to archives");
   const [confirmText, setConfirmText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [financialLock, setFinancialLock] = useState(false);
+  const [blockedCounts, setBlockedCounts] = useState<Record<string, number> | null>(null);
+
+  useEffect(() => {
+    if (isOpen && student) {
+      setMode("choose");
+      setArchiveReason("Deactivated and moved to archives");
+      setConfirmText("");
+      setError(null);
+      setFinancialLock(false);
+      setBlockedCounts(null);
+    }
+  }, [isOpen, student?.id]);
+
+  if (!student) return null;
 
   const handleArchive = async () => {
     setIsSubmitting(true);
     setError(null);
-
-    const res = await studentsService.updateStudentStatus(
-      student.id,
-      "archived",
-      archiveReason,
-      new Date().toISOString().split("T")[0]
-    );
-
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      setError(res.error || "Failed to archive student record.");
-    } else {
-      onSuccess(
-        `Student ${student.full_name} has been archived. All financial records and attendance history preserved.`
+    try {
+      const res = await studentsService.updateStudentStatus(
+        student.id,
+        "archived",
+        archiveReason,
+        getLocalIsoDate()
       );
-      onClose();
+
+      if (!res.success) {
+        setError(res.error || "Failed to archive student record.");
+      } else {
+        onSuccess(
+          `Student ${student.full_name} has been archived. All financial records and attendance history preserved.`
+        );
+        onClose();
+      }
+    } catch (err: any) {
+      setError(err?.message || "Failed to archive student record.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -56,18 +73,25 @@ export const StudentDeleteModal: React.FC<StudentDeleteModalProps> = ({
 
     setIsSubmitting(true);
     setError(null);
+    setFinancialLock(false);
+    setBlockedCounts(null);
+    try {
+      const res = await studentsService.deleteStudent(student.id, true);
 
-    const res = await studentsService.deleteStudent(student.id, true);
-
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      setError(res.error || "Failed to permanently delete student.");
-    } else {
-      onSuccess(
-        `Student ${student.full_name} and all dependent records have been permanently purged.`
-      );
-      onClose();
+      if (!res.success) {
+        setFinancialLock(Boolean(res.financialLock));
+        setBlockedCounts(res.counts || null);
+        setError(res.error || "Failed to permanently delete student.");
+      } else {
+        onSuccess(
+          `Student ${student.full_name} and all dependent records have been permanently purged.`
+        );
+        onClose();
+      }
+    } catch (err: any) {
+      setError(err?.message || "Failed to permanently delete student.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -79,9 +103,41 @@ export const StudentDeleteModal: React.FC<StudentDeleteModalProps> = ({
     >
       <div className="space-y-4">
         {error && (
-          <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs flex items-center gap-2">
-            <AlertTriangle size={15} />
-            <span>{error}</span>
+          <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs space-y-2">
+            <div className="flex items-start gap-2">
+              <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+            {blockedCounts && (
+              <div className="flex flex-wrap gap-1.5 pl-5">
+                {Object.entries(blockedCounts)
+                  .filter(([, count]) => Number(count) > 0)
+                  .map(([key, count]) => (
+                    <span
+                      key={key}
+                      className="px-2 py-0.5 rounded bg-white border border-rose-200 text-[10px] font-mono text-rose-800"
+                    >
+                      {key.replace(/_/g, " ")}: {count}
+                    </span>
+                  ))}
+              </div>
+            )}
+            {financialLock && mode !== "archive" && (
+              <div className="pl-5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  icon={<Archive size={13} />}
+                  onClick={() => {
+                    setError(null);
+                    setMode("archive");
+                  }}
+                >
+                  Switch to Safe Soft Archive
+                </Button>
+              </div>
+            )}
           </div>
         )}
 

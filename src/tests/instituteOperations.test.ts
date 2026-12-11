@@ -11,10 +11,17 @@ function assert(condition: any, message: string) {
 }
 
 async function verifyOperations() {
+  const email = process.env.E2E_ADMIN_EMAIL;
+  const password = process.env.E2E_ADMIN_PASSWORD;
+  if (!email || !password) {
+    console.log("SKIPPED: Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run live institute operations checks.");
+    return;
+  }
+
   if (supabase) {
     const { error: authError } = await supabase.auth.signInWithPassword({
-      email: "admin@pradeepclasses.in",
-      password: "Pradeep@2026",
+      email,
+      password,
     });
     if (authError) {
       throw new Error(`Admin auth failed: ${authError.message}`);

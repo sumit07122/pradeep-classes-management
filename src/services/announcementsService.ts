@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { requireInstituteId } from "../utils/tenantContext";
 import type { Announcement } from "../types";
 
 export const announcementsService = {
@@ -13,8 +14,8 @@ export const announcementsService = {
           priority, target_batch_id, batch_id, created_by, created_at,
           batches:target_batch_id ( name )
         `)
-        .gte("created_at", "2026-12-02T00:00:00Z")
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(200);
 
       if (batchId) {
         query = query.or(`target_type.eq.all,target_batch_id.eq.${batchId}`);
@@ -47,19 +48,20 @@ export const announcementsService = {
   ): Promise<{ data: Announcement | null; error?: string }> {
     if (!isSupabaseConfigured || !supabase) return { data: null, error: "Database not configured" };
 
+    if (!ann.title?.trim() || !ann.message?.trim()) {
+      return { data: null, error: "Announcement title and message body are required." };
+    }
+    const targetType = ann.target_role || "all";
+    if (targetType === "batch" && !ann.batch_id) {
+      return { data: null, error: "Please select a target batch for batch announcements." };
+    }
+
     try {
       const { data: profile } = await supabase.auth.getUser();
-      const { data: userProfile } = await supabase
-        .from("profiles")
-        .select("institute_id")
-        .eq("id", profile.user?.id)
-        .single();
-
-      const instId = userProfile?.institute_id || "11111111-2222-3333-4444-555555555555";
+      const instId = await requireInstituteId(supabase);
 
       const content = ann.message.trim();
-      const targetType = ann.target_role || "all";
-      const targetBatchId = ann.batch_id || null;
+      const targetBatchId = targetType === "batch" ? ann.batch_id || null : null;
 
       const { data, error } = await supabase
         .from("announcements")
@@ -97,7 +99,7 @@ export const announcementsService = {
   },
 
   async deleteAnnouncement(id: string): Promise<{ success: boolean; error?: string }> {
-    if (!isSupabaseConfigured || !supabase) return { success: false };
+    if (!isSupabaseConfigured || !supabase) return { success: false, error: "Database not configured" };
 
     try {
       const { error } = await supabase.from("announcements").delete().eq("id", id);
@@ -113,6 +115,15 @@ export const announcementsService = {
     ann: Partial<Omit<Announcement, "id" | "created_at" | "institute_id">>
   ): Promise<{ data: Announcement | null; error?: string }> {
     if (!isSupabaseConfigured || !supabase) return { data: null, error: "Database not configured" };
+    if (ann.title !== undefined && !ann.title.trim()) {
+      return { data: null, error: "Announcement title cannot be empty." };
+    }
+    if (ann.message !== undefined && !ann.message.trim()) {
+      return { data: null, error: "Announcement message body cannot be empty." };
+    }
+    if (ann.target_role === "batch" && !ann.batch_id) {
+      return { data: null, error: "Please select a target batch for batch announcements." };
+    }
 
     try {
       const payload: Record<string, any> = {};
@@ -126,7 +137,10 @@ export const announcementsService = {
         payload.target_type = ann.target_role;
       }
       if (ann.priority !== undefined) payload.priority = ann.priority;
-      if (ann.batch_id !== undefined) {
+      if (ann.target_role !== undefined && ann.target_role !== "batch") {
+        payload.batch_id = null;
+        payload.target_batch_id = null;
+      } else if (ann.batch_id !== undefined) {
         payload.batch_id = ann.batch_id || null;
         payload.target_batch_id = ann.batch_id || null;
       }

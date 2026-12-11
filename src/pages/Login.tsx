@@ -36,6 +36,7 @@ export const Login: React.FC = () => {
   const [rememberMe, setRememberMe] = useState<boolean>(initialRemembered.rememberMe);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [lockoutSeconds, setLockoutSeconds] = useState<number>(() => {
     return rateLimiter.getStatus(LOGIN_RATE_LIMIT_KEY, 5, 60_000).retryAfterSeconds;
@@ -80,7 +81,10 @@ export const Login: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanInput = sanitizeText(identifier, 120);
-    if (!cleanInput || !password.trim()) return;
+    if (!cleanInput || !password.trim()) {
+      setFormError("Please enter both your login ID and password.");
+      return;
+    }
 
     const currentStatus = rateLimiter.getStatus(LOGIN_RATE_LIMIT_KEY, 5, 60_000);
     if (!currentStatus.allowed) {
@@ -89,6 +93,7 @@ export const Login: React.FC = () => {
     }
 
     setIsSubmitting(true);
+    setFormError(null);
     clearError();
 
     let result: Awaited<ReturnType<typeof signIn>>;
@@ -146,10 +151,11 @@ export const Login: React.FC = () => {
       <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 flex items-center justify-between gap-2">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 h-10 px-3.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-sm text-xs sm:text-sm font-bold text-[#102f50] hover:bg-slate-50 hover:border-slate-300 dark:text-slate-200 dark:hover:bg-slate-800 transition active:scale-95"
+          className="inline-flex items-center gap-1.5 sm:gap-2 h-10 px-3 sm:px-3.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-sm text-xs sm:text-sm font-bold text-[#102f50] hover:bg-slate-50 hover:border-slate-300 dark:text-slate-200 dark:hover:bg-slate-800 transition active:scale-95 whitespace-nowrap shrink-0"
         >
           <ArrowLeft size={15} />
-          <span>Back to Website</span>
+          <span className="sm:hidden">Website</span>
+          <span className="hidden sm:inline">Back to Website</span>
         </Link>
 
         <div className="flex items-center gap-2">
@@ -287,11 +293,14 @@ export const Login: React.FC = () => {
                 </div>
               )}
 
-              {authError && (
+              {(formError || authError) && (
                 <AlertNotice
                   type="error"
-                  message={authError}
-                  onDismiss={clearError}
+                  message={formError || authError || ""}
+                  onDismiss={() => {
+                    setFormError(null);
+                    clearError();
+                  }}
                   className="mb-5"
                 />
               )}
@@ -303,7 +312,10 @@ export const Login: React.FC = () => {
                   required
                   autoComplete="username"
                   value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
+                  onChange={(e) => {
+                    setIdentifier(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="Admission ID, username, or email"
                   icon={<User size={16} />}
                 />
@@ -314,7 +326,10 @@ export const Login: React.FC = () => {
                   required
                   autoComplete="current-password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="Enter your password"
                   icon={<Lock size={16} />}
                   rightElement={

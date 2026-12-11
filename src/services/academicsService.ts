@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { requireInstituteId } from "../utils/tenantContext";
 import type { Exam, ExamMark, CreateExamDTO, StudentExamResult } from "../types";
 
 export const academicsService = {
@@ -55,16 +56,21 @@ export const academicsService = {
     if (!isSupabaseConfigured || !supabase) {
       return { data: null, error: "Database not configured" };
     }
+    if (!dto.batch_id || !dto.title?.trim() || !dto.subject?.trim() || !dto.exam_date) {
+      return { data: null, error: "Batch, title, subject, and exam date are required." };
+    }
+    const totalMarks = Number(dto.total_marks);
+    const passingMarks = Number(dto.passing_marks);
+    if (!Number.isFinite(totalMarks) || totalMarks <= 0) {
+      return { data: null, error: "Total marks must be greater than zero." };
+    }
+    if (!Number.isFinite(passingMarks) || passingMarks < 0 || passingMarks > totalMarks) {
+      return { data: null, error: "Passing marks must be between 0 and total marks." };
+    }
 
     try {
       const { data: profile } = await supabase.auth.getUser();
-      const { data: userProfile } = await supabase
-        .from("profiles")
-        .select("institute_id")
-        .eq("id", profile.user?.id)
-        .single();
-
-      const instId = userProfile?.institute_id || "11111111-2222-3333-4444-555555555555";
+      const instId = await requireInstituteId(supabase);
 
       const { data, error } = await supabase
         .from("exams")
@@ -72,13 +78,13 @@ export const academicsService = {
           institute_id: instId,
           batch_id: dto.batch_id,
           title: dto.title.trim(),
-          subject: dto.subject,
+          subject: dto.subject.trim(),
           exam_type: dto.exam_type || "unit_test",
           exam_date: dto.exam_date,
           start_time: dto.start_time || null,
           duration_minutes: dto.duration_minutes || 60,
-          total_marks: dto.total_marks,
-          passing_marks: dto.passing_marks,
+          total_marks: totalMarks,
+          passing_marks: passingMarks,
           status: "scheduled",
           created_by: profile.user?.id,
         })
@@ -119,10 +125,33 @@ export const academicsService = {
     if (!isSupabaseConfigured || !supabase) {
       return { data: null, error: "Database not configured" };
     }
+    if (!id) {
+      return { data: null, error: "Invalid exam ID." };
+    }
+    if (updates.title !== undefined && !updates.title.trim()) {
+      return { data: null, error: "Exam title cannot be empty." };
+    }
+    if (updates.subject !== undefined && !updates.subject.trim()) {
+      return { data: null, error: "Subject cannot be empty." };
+    }
+    if (updates.total_marks !== undefined && (!Number.isFinite(Number(updates.total_marks)) || Number(updates.total_marks) <= 0)) {
+      return { data: null, error: "Total marks must be greater than zero." };
+    }
+    if (updates.passing_marks !== undefined && (!Number.isFinite(Number(updates.passing_marks)) || Number(updates.passing_marks) < 0)) {
+      return { data: null, error: "Passing marks cannot be negative." };
+    }
+    if (
+      updates.total_marks !== undefined &&
+      updates.passing_marks !== undefined &&
+      Number(updates.passing_marks) > Number(updates.total_marks)
+    ) {
+      return { data: null, error: "Passing marks cannot exceed total marks." };
+    }
+
     try {
-      const payload: any = {};
+      const payload: any = { updated_at: new Date().toISOString() };
       if (updates.title !== undefined) payload.title = updates.title.trim();
-      if (updates.subject !== undefined) payload.subject = updates.subject;
+      if (updates.subject !== undefined) payload.subject = updates.subject.trim();
       if (updates.exam_date !== undefined) payload.exam_date = updates.exam_date;
       if (updates.total_marks !== undefined) payload.total_marks = Number(updates.total_marks);
       if (updates.passing_marks !== undefined) payload.passing_marks = Number(updates.passing_marks);
@@ -228,6 +257,14 @@ export const academicsService = {
     if (!isSupabaseConfigured || !supabase) {
       return { success: false, error: "Database not configured" };
     }
+    if (!examId || !Array.isArray(marks) || marks.length === 0) {
+      return { success: false, error: "No student marks to submit." };
+    }
+    for (const m of marks) {
+      if (!m.is_absent && (!Number.isFinite(Number(m.marks_obtained)) || Number(m.marks_obtained) < 0)) {
+        return { success: false, error: "Marks must be a finite non-negative number." };
+      }
+    }
 
     try {
       const { data, error } = await supabase.rpc("submit_exam_marks", {
@@ -236,6 +273,9 @@ export const academicsService = {
       });
 
       if (error) throw error;
+      if (data && data.success === false) {
+        return { success: false, error: data.error || "Failed to save exam marks" };
+      }
       return { success: true, total_marked: data?.total_marked };
     } catch (err: any) {
       return { success: false, error: err.message || "Failed to save exam marks" };
@@ -265,11 +305,14 @@ export const academicsService = {
           p_exam_id: examId,
         });
         if (error) throw error;
-        return { success: data?.success ?? true };
+        if (data && data.success === false) {
+          return { success: false, error: data.error || "Failed to publish results" };
+        }
+        return { success: true };
       } else {
         const { error } = await supabase
           .from("exams")
-          .update({ status: "completed" })
+          .update({ status: "completed", updated_at: new Date().toISOString() })
           .eq("id", examId);
         if (error) throw error;
         return { success: true };
@@ -314,6 +357,55 @@ export const academicsService = {
         }));
     } catch (err: any) {
       console.error("Error loading student exam results:", err);
+      return [];
+    }
+  },
+
+  /**
+   * Staff view of all recorded exam & weekly test marks for a student (including unpublished graded tests).
+   */
+  async getStudentAllExamMarks(studentId: string): Promise<StudentExamResult[]> {
+    if (!isSupabaseConfigured || !supabase) return [];
+
+    try {
+      const { data, error } = await supabase
+        .from("exam_marks")
+        .select(`
+          exam_id, marks_obtained, is_absent, percentage, grade, rank_in_batch,
+          exams ( title, subject, exam_date, total_marks, passing_marks, status )
+        `)
+        .eq("student_id", studentId);
+
+      if (error) throw error;
+
+      return (data || [])
+        .map((row: any) => {
+          const totalMarks = Number(row.exams?.total_marks) || 100;
+          const obtained = Number(row.marks_obtained) || 0;
+          const passing = Number(row.exams?.passing_marks) || Math.round(totalMarks * 0.4);
+          const pct =
+            row.percentage !== null && row.percentage !== undefined
+              ? Number(row.percentage)
+              : totalMarks > 0
+              ? Math.round((obtained / totalMarks) * 100)
+              : 0;
+          return {
+            exam_id: row.exam_id,
+            exam_title: row.exams?.title || "Exam",
+            subject: row.exams?.subject || "Subject",
+            exam_date: row.exams?.exam_date || "",
+            marks_obtained: obtained,
+            total_marks: totalMarks,
+            percentage: pct,
+            grade: row.grade || "F",
+            rank: row.rank_in_batch || undefined,
+            is_absent: Boolean(row.is_absent),
+            is_passed: !row.is_absent && obtained >= passing,
+          };
+        })
+        .sort((a, b) => (b.exam_date || "").localeCompare(a.exam_date || ""));
+    } catch (err: any) {
+      console.error("Error loading full student exam history:", err);
       return [];
     }
   },

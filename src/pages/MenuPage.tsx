@@ -68,7 +68,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: LayoutDashboard,
         iconBg: "bg-blue-50 dark:bg-blue-950/60",
         iconColor: "text-blue-700 dark:text-blue-300",
-        roles: ["owner", "admin", "teacher"],
+        roles: ["admin", "teacher"],
       },
       {
         label: "Students Directory",
@@ -77,7 +77,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Users,
         iconBg: "bg-sky-50 dark:bg-sky-950/60",
         iconColor: "text-sky-700 dark:text-sky-300",
-        roles: ["owner", "admin"],
+        roles: ["admin"],
       },
       {
         label: "Admission Enquiries",
@@ -86,7 +86,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: UserPlus,
         iconBg: "bg-indigo-50 dark:bg-indigo-950/60",
         iconColor: "text-indigo-700 dark:text-indigo-300",
-        roles: ["owner", "admin"],
+        roles: ["admin"],
       },
       {
         label: "Teachers & Faculty",
@@ -95,7 +95,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: GraduationCap,
         iconBg: "bg-violet-50 dark:bg-violet-950/60",
         iconColor: "text-violet-700 dark:text-violet-300",
-        roles: ["owner", "admin"],
+        roles: ["admin"],
       },
       {
         label: "Batches & Courses",
@@ -104,7 +104,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: BookOpen,
         iconBg: "bg-amber-50 dark:bg-amber-950/60",
         iconColor: "text-amber-700 dark:text-amber-300",
-        roles: ["owner", "admin", "teacher"],
+        roles: ["admin", "teacher"],
       },
       {
         label: "Attendance Register",
@@ -113,7 +113,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: ClipboardCheck,
         iconBg: "bg-emerald-50 dark:bg-emerald-950/60",
         iconColor: "text-emerald-700 dark:text-emerald-300",
-        roles: ["owner", "admin", "teacher"],
+        roles: ["admin", "teacher"],
       },
       {
         label: "Announcements & Alerts",
@@ -122,7 +122,17 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Bell,
         iconBg: "bg-rose-50 dark:bg-rose-950/60",
         iconColor: "text-rose-700 dark:text-rose-300",
-        roles: ["owner", "admin", "teacher", "student"],
+        roles: ["admin", "teacher", "student"],
+      },
+      {
+        label: "Finance & Accounts Dashboard",
+        description: "Open Finance Dashboard & all 8 dedicated ledgers",
+        path: "/finance",
+        icon: IndianRupee,
+        iconBg: "bg-emerald-50 dark:bg-emerald-950/60",
+        iconColor: "text-emerald-700 dark:text-emerald-300",
+        badge: "FINANCE DESK",
+        roles: ["admin"],
       },
     ],
   },
@@ -138,7 +148,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: CalendarDays,
         iconBg: "bg-purple-50 dark:bg-purple-950/60",
         iconColor: "text-purple-700 dark:text-purple-300",
-        roles: ["owner", "admin", "teacher"],
+        roles: ["admin", "teacher"],
       },
       {
         label: "Class Diary & Syllabus",
@@ -147,7 +157,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: BookOpen,
         iconBg: "bg-sky-50 dark:bg-sky-950/60",
         iconColor: "text-sky-700 dark:text-sky-300",
-        roles: ["owner", "admin", "teacher", "student"],
+        roles: ["admin", "teacher", "student"],
       },
       {
         label: "Class Timetable",
@@ -156,7 +166,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Clock,
         iconBg: "bg-blue-50 dark:bg-blue-950/60",
         iconColor: "text-blue-700 dark:text-blue-300",
-        roles: ["owner", "admin", "teacher", "student"],
+        roles: ["admin", "teacher", "student"],
       },
       {
         label: "Study Materials & Notes",
@@ -165,7 +175,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: FolderDown,
         iconBg: "bg-indigo-50 dark:bg-indigo-950/60",
         iconColor: "text-indigo-700 dark:text-indigo-300",
-        roles: ["owner", "admin", "teacher", "student"],
+        roles: ["admin", "teacher", "student"],
       },
       {
         label: "Homework & Assignments",
@@ -174,7 +184,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: FileText,
         iconBg: "bg-amber-50 dark:bg-amber-950/60",
         iconColor: "text-amber-700 dark:text-amber-300",
-        roles: ["owner", "admin", "teacher", "student"],
+        roles: ["admin", "teacher", "student"],
       },
       {
         label: "Student Doubt Desk",
@@ -183,7 +193,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: HelpCircle,
         iconBg: "bg-teal-50 dark:bg-teal-950/60",
         iconColor: "text-teal-700 dark:text-teal-300",
-        roles: ["owner", "admin", "teacher", "student"],
+        roles: ["admin", "teacher", "student"],
       },
     ],
   },
@@ -199,7 +209,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: TrendingUp,
         iconBg: "bg-emerald-50 dark:bg-emerald-950/60",
         iconColor: "text-emerald-700 dark:text-emerald-300",
-        roles: ["owner", "admin", "accountant"],
+        roles: ["admin", "accountant"],
       },
       {
         label: "Cash & Profit Desk",
@@ -208,7 +218,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Wallet,
         iconBg: "bg-indigo-50 dark:bg-indigo-950/60",
         iconColor: "text-indigo-700 dark:text-indigo-300",
-        roles: ["owner", "admin", "accountant"],
+        roles: ["accountant"],
       },
       {
         label: "Sales & Leads CRM",
@@ -217,7 +227,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Users,
         iconBg: "bg-sky-50 dark:bg-sky-950/60",
         iconColor: "text-sky-700 dark:text-sky-300",
-        roles: ["owner", "admin", "accountant"],
+        roles: ["accountant"],
       },
       {
         label: "Stock & Campus Ops",
@@ -226,7 +236,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Layers,
         iconBg: "bg-purple-50 dark:bg-purple-950/60",
         iconColor: "text-purple-700 dark:text-purple-300",
-        roles: ["owner", "admin", "accountant"],
+        roles: ["accountant"],
       },
       {
         label: "Fee Records & Collections",
@@ -235,7 +245,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: IndianRupee,
         iconBg: "bg-green-50 dark:bg-green-950/60",
         iconColor: "text-green-700 dark:text-green-300",
-        roles: ["owner", "admin", "accountant"],
+        roles: ["accountant"],
       },
       {
         label: "Expense & Income Ledger",
@@ -244,7 +254,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Receipt,
         iconBg: "bg-rose-50 dark:bg-rose-950/60",
         iconColor: "text-rose-700 dark:text-rose-300",
-        roles: ["owner", "admin", "accountant"],
+        roles: ["accountant"],
       },
       {
         label: "Teacher Payroll",
@@ -253,7 +263,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Briefcase,
         iconBg: "bg-teal-50 dark:bg-teal-950/60",
         iconColor: "text-teal-700 dark:text-teal-300",
-        roles: ["owner", "admin", "accountant"],
+        roles: ["accountant"],
       },
       {
         label: "Export & Data Hub",
@@ -263,7 +273,7 @@ const MENU_GROUPS: MenuGroup[] = [
         iconBg: "bg-amber-50 dark:bg-amber-950/60",
         iconColor: "text-amber-700 dark:text-amber-300",
         badge: "ALL EXPORTS",
-        roles: ["owner", "admin", "accountant"],
+        roles: ["accountant"],
       },
     ],
   },
@@ -385,7 +395,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Settings,
         iconBg: "bg-slate-100 dark:bg-slate-800",
         iconColor: "text-slate-700 dark:text-slate-200",
-        roles: ["owner", "admin", "accountant", "teacher", "student"],
+        roles: ["admin", "accountant", "teacher", "student"],
       },
       {
         label: "User Accounts & Logins",
@@ -394,7 +404,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Users,
         iconBg: "bg-blue-50 dark:bg-blue-950/60",
         iconColor: "text-blue-700 dark:text-blue-300",
-        roles: ["owner", "admin"],
+        roles: ["admin"],
       },
       {
         label: "WhatsApp Cloud API",
@@ -403,7 +413,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: MessageSquare,
         iconBg: "bg-emerald-50 dark:bg-emerald-950/60",
         iconColor: "text-emerald-700 dark:text-emerald-300",
-        roles: ["owner", "admin"],
+        roles: ["admin"],
       },
       {
         label: "Activity & Audit Log",
@@ -412,7 +422,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Activity,
         iconBg: "bg-amber-50 dark:bg-amber-950/60",
         iconColor: "text-amber-700 dark:text-amber-300",
-        roles: ["owner", "admin"],
+        roles: ["admin"],
       },
       {
         label: "Backup & Recovery",
@@ -421,7 +431,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Database,
         iconBg: "bg-purple-50 dark:bg-purple-950/60",
         iconColor: "text-purple-700 dark:text-purple-300",
-        roles: ["owner"],
+        roles: ["admin"],
       },
       {
         label: "Data Migration",
@@ -430,7 +440,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Database,
         iconBg: "bg-slate-100 dark:bg-slate-800",
         iconColor: "text-slate-700 dark:text-slate-200",
-        roles: ["owner"],
+        roles: ["admin"],
       },
     ],
   },
@@ -443,7 +453,7 @@ export const MenuPage: React.FC = () => {
   const q = searchQuery.trim().toLowerCase();
   const roleSpec = getRoleSpecification(role);
 
-  const canExport = ["owner", "admin", "accountant"].includes(role);
+  const canExport = ["admin", "admin", "accountant"].includes(role);
 
   const visibleGroups = MENU_GROUPS.map((g) => ({
     ...g,
@@ -465,6 +475,9 @@ export const MenuPage: React.FC = () => {
             <img
               src="/logo.webp"
               alt="Pradeep Classes"
+              width={48}
+              height={48}
+              decoding="async"
               referrerPolicy="no-referrer"
               className="w-12 h-12 rounded-2xl object-contain border border-slate-200 dark:border-slate-700 bg-white p-1 shrink-0"
             />
@@ -473,7 +486,7 @@ export const MenuPage: React.FC = () => {
                 <span className="text-xs font-bold text-[#16466f] dark:text-blue-400">
                   {roleSpec.displayTitle}
                 </span>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-50 text-[#16466f] border border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-blue-50 text-[#16466f] border border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800">
                   {roleSpec.shortBadge}
                 </span>
               </div>
@@ -514,10 +527,10 @@ export const MenuPage: React.FC = () => {
         {canExport ? (
           <Link
             to="/reports"
-            className="lg:col-span-4 bg-gradient-to-br from-[#102f50] via-[#16466f] to-[#1d5284] dark:from-[#0f1d33] dark:to-[#172e4f] dark:border dark:border-slate-800 rounded-2xl p-5 text-white shadow-sm hover:shadow-md transition-all duration-200 hover:scale-[1.01] flex flex-col justify-between gap-2.5 group"
+            className="lg:col-span-4 bg-gradient-to-br from-[#102f50] via-[#16466f] to-[#1d5284] dark:from-[#0f1d33] dark:to-[#172e4f] dark:border dark:border-slate-800 rounded-2xl p-5 text-white shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between gap-2.5 group"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-[11px] font-extrabold text-amber-300 tracking-wide">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/40 text-[11px] font-extrabold text-amber-300 tracking-wide">
                 <Download size={12} />
                 CENTRALIZED EXPORT HUB
               </span>
@@ -618,13 +631,18 @@ export const MenuPage: React.FC = () => {
           {visibleGroups.map((group) => (
             <section
               key={group.id}
-              className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-3"
+              className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-3"
             >
-              <div>
-                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
-                  {group.title}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">{group.subtitle}</p>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+                    {group.title}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{group.subtitle}</p>
+                </div>
+                <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
+                  {group.items.length}
+                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -634,10 +652,10 @@ export const MenuPage: React.FC = () => {
                     <Link
                       key={item.path}
                       to={item.path}
-                      className="group flex items-center gap-3 p-3 min-h-[62px] rounded-xl border border-slate-100 dark:border-slate-800 hover:border-blue-200 dark:hover:border-blue-800 hover:bg-slate-50/80 dark:hover:bg-slate-800/60 active:scale-[0.99] transition"
+                      className="group flex items-center gap-3 p-3 min-h-[62px] rounded-xl border border-slate-200/70 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition"
                     >
                       <span
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${item.iconBg} ${item.iconColor}`}
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${item.iconBg} ${item.iconColor}`}
                       >
                         <Icon size={19} />
                       </span>

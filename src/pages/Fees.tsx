@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Plus, RefreshCw, MessageSquare, Layers, Users, History, Edit2, Search, IndianRupee } from "lucide-react";
+import { Plus, RefreshCw, MessageSquare, Layers, Users, History, Edit2, Search, IndianRupee, BellRing, Send, AlertTriangle } from "lucide-react";
 import { Button, AlertNotice, LoadingSpinner, EmptyState } from "../components/common";
 import {
   FeeStatsSummary,
@@ -16,13 +16,20 @@ import { HistoricalFeeModal } from "../components/fees/HistoricalFeeModal";
 import { WhatsAppNotificationModal, type NotificationTarget } from "../components/whatsapp/WhatsAppNotificationModal";
 import { feesService } from "../services/feesService";
 import { studentsService } from "../services/studentsService";
+import { whatsappAutomationService } from "../services/whatsappAutomationService";
+import {
+  computeFeeReceivablesAgingAndReminders,
+  type FeeReminderCadence,
+} from "../utils/phase6Analytics";
 import { useAuth } from "../hooks/useAuth";
 import type { FeeRecord, FeeSummary, FeeStatus } from "../types/fees";
 import type { Student } from "../types";
 
 export const Fees: React.FC = () => {
   const { role } = useAuth();
-  const canManageFees = role === "owner" || role === "admin" || role === "accountant";
+  const canManageFees =
+    role === "admin" ||
+    role === "accountant";
 
   const [records, setRecords] = useState<FeeRecord[]>([]);
   const [summary, setSummary] = useState<FeeSummary>({
@@ -41,7 +48,9 @@ export const Fees: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ type: "success" | "error" | "info"; message: string } | null>(null);
 
-  const [activeTab, setActiveTab] = useState<"ledger" | "student_plans">("ledger");
+  const [activeTab, setActiveTab] = useState<"ledger" | "student_plans" | "reminders_aging">("ledger");
+  const [agingBucketFilter, setAgingBucketFilter] = useState<FeeReminderCadence>("all_pending");
+  const [isRunningAutoSweep, setIsRunningAutoSweep] = useState(false);
   const [allStudents, setAllStudents] = useState<Student[]>([]);
   const [studentPlanQuery, setStudentPlanQuery] = useState("");
   const [editRecord, setEditRecord] = useState<FeeRecord | null>(null);
@@ -103,32 +112,50 @@ export const Fees: React.FC = () => {
   };
 
   const requestSeqRef = useRef(0);
+  const [studentPlansPage, setStudentPlansPage] = useState(1);
+  const studentPlansPageSize = 25;
 
   useEffect(() => {
     loadFeesData();
   }, [statusFilter, startDate, endDate]);
+
+  useEffect(() => {
+    setStudentPlansPage(1);
+  }, [studentPlanQuery, activeTab]);
 
   const loadFeesData = async () => {
     const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
       const hasLedgerFilter = statusFilter !== "all" || Boolean(startDate) || Boolean(endDate);
-      const [recordsRes, unfilteredRes, summaryRes, studentsRes] = await Promise.all([
-        feesService.getFeeRecords({
-          status: statusFilter,
-          startDate: startDate || undefined,
-          endDate: endDate || undefined,
-        }),
-        hasLedgerFilter ? feesService.getFeeRecords({ status: "all" }) : Promise.resolve(null),
+      // Fetch all records once via cached/single call and filter locally if status/date filters are active,
+      // eliminating the duplicate 2,000-row network round-trip on every filter click!
+      const [allRecordsRes, summaryRes, studentsRes] = await Promise.all([
+        feesService.getFeeRecords({ status: "all" }),
         feesService.getFeeSummary(),
         studentsService.getStudents({ status: "Active" }),
       ]);
 
       if (reqId !== requestSeqRef.current) return;
-      setRecords(recordsRes.data);
-      setUnfilteredRecords(unfilteredRes ? unfilteredRes.data : recordsRes.data);
+      if (allRecordsRes.error) throw new Error(allRecordsRes.error);
+
+      const allData = allRecordsRes.data || [];
+      const filteredData = hasLedgerFilter
+        ? allData.filter((r) => {
+            if (statusFilter !== "all" && r.status !== statusFilter) return false;
+            if (startDate && r.created_at && r.created_at < startDate) return false;
+            if (endDate && r.created_at && r.created_at > `${endDate}T23:59:59`) return false;
+            return true;
+          })
+        : allData;
+
+      setUnfilteredRecords(allData);
+      setRecords(filteredData);
       setSummary(summaryRes);
       setAllStudents(studentsRes.data || []);
+      if (studentsRes.error) {
+        setNotice({ type: "error", message: `Fee ledger loaded, but student directory failed: ${studentsRes.error}` });
+      }
     } catch (err: any) {
       if (reqId !== requestSeqRef.current) return;
       console.error("Failed to load fee ledger:", err);
@@ -175,18 +202,59 @@ export const Fees: React.FC = () => {
       }));
   }, [allStudents, unfilteredRecords, studentPlanQuery]);
 
+  const studentPlansTotalPages = Math.max(1, Math.ceil(studentFeeRows.length / studentPlansPageSize));
+  const safeStudentPlansPage = Math.min(studentPlansPage, studentPlansTotalPages);
+  const paginatedStudentFeeRows = useMemo(() => {
+    const start = (safeStudentPlansPage - 1) * studentPlansPageSize;
+    return studentFeeRows.slice(start, start + studentPlansPageSize);
+  }, [studentFeeRows, safeStudentPlansPage, studentPlansPageSize]);
+
   // Filter client-side on searchTerm as well
-  const displayedRecords = records.filter((r) => {
-    if (!searchTerm.trim()) return true;
+  const displayedRecords = useMemo(() => {
+    if (!searchTerm.trim()) return records;
     const q = searchTerm.toLowerCase();
-    return (
-      r.student_name?.toLowerCase().includes(q) ||
-      r.admission_no?.toLowerCase().includes(q) ||
-      r.receipt_no?.toLowerCase().includes(q) ||
-      r.title.toLowerCase().includes(q) ||
-      r.batch_name?.toLowerCase().includes(q)
+    return records.filter(
+      (r) =>
+        r.student_name?.toLowerCase().includes(q) ||
+        r.admission_no?.toLowerCase().includes(q) ||
+        r.receipt_no?.toLowerCase().includes(q) ||
+        r.title.toLowerCase().includes(q) ||
+        r.batch_name?.toLowerCase().includes(q)
     );
-  });
+  }, [records, searchTerm]);
+
+  const agingReport = useMemo(
+    () => computeFeeReceivablesAgingAndReminders(unfilteredRecords),
+    [unfilteredRecords]
+  );
+
+  const filteredReminderCandidates = useMemo(() => {
+    if (agingBucketFilter === "all_pending") return agingReport.candidates;
+    return agingReport.candidates.filter((c) => c.bucket === agingBucketFilter);
+  }, [agingReport.candidates, agingBucketFilter]);
+
+  const handleRunAutomatedReminderSweep = async () => {
+    if (isRunningAutoSweep) return;
+    setIsRunningAutoSweep(true);
+    setNotice(null);
+    try {
+      const res = await whatsappAutomationService.scanAndQueueMonthlyFeeReminders({
+        bucketFilter: agingBucketFilter,
+      });
+      if (res.error) {
+        setNotice({ type: "error", message: res.error });
+      } else {
+        setNotice({ type: "success", message: res.details });
+      }
+    } catch (err: any) {
+      setNotice({
+        type: "error",
+        message: err?.message || "Failed to execute automated fee reminder sweep.",
+      });
+    } finally {
+      setIsRunningAutoSweep(false);
+    }
+  };
 
   const handlePaymentSuccess = (receiptData: any) => {
     setNotice({
@@ -241,8 +309,8 @@ export const Fees: React.FC = () => {
             <Button
               variant="outline"
               onClick={handleSendBulkFeeReminders}
-              icon={<MessageSquare size={14} className="text-emerald-600" />}
-              className="border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+              icon={<MessageSquare size={14} className="text-emerald-600 dark:text-emerald-400" />}
+              className="border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60"
             >
               Remind Pending
             </Button>
@@ -261,15 +329,15 @@ export const Fees: React.FC = () => {
               <Button
                 variant="outline"
                 onClick={() => setIsFeeStructuresOpen(true)}
-                icon={<Layers size={14} className="text-amber-600" />}
+                icon={<Layers size={14} className="text-amber-600 dark:text-amber-400" />}
               >
                 Fee Plans
               </Button>
               <Button
                 variant="outline"
                 onClick={() => setIsHistoricalFeeOpen(true)}
-                icon={<History size={14} className="text-amber-700" />}
-                className="border-amber-200 bg-amber-50/70 text-amber-900 hover:bg-amber-100"
+                icon={<History size={14} className="text-amber-700 dark:text-amber-400" />}
+                className="border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50"
               >
                 Record Historical
               </Button>
@@ -295,15 +363,15 @@ export const Fees: React.FC = () => {
       {/* KPI Stats */}
       <FeeStatsSummary summary={summary} />
 
-      {/* Finance Portal Sub-Tabs: Fee Ledger vs Per-Student Custom Fee Plans */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+      {/* Finance Portal Sub-Tabs: Fee Ledger vs Per-Student Custom Fee Plans vs Automated Reminders & Aging */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
         <button
           type="button"
           onClick={() => setActiveTab("ledger")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
             activeTab === "ledger"
-              ? "bg-[#102f50] text-amber-300 shadow-sm"
-              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+              ? "bg-[#102f50] dark:bg-blue-600 text-amber-300 dark:text-white shadow-sm"
+              : "bg-white dark:bg-[#111c2e] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700"
           }`}
         >
           <IndianRupee size={14} />
@@ -313,29 +381,255 @@ export const Fees: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab("student_plans")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
             activeTab === "student_plans"
-              ? "bg-[#102f50] text-amber-300 shadow-sm"
-              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+              ? "bg-[#102f50] dark:bg-blue-600 text-amber-300 dark:text-white shadow-sm"
+              : "bg-white dark:bg-[#111c2e] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700"
           }`}
         >
           <Users size={14} />
           Student Custom Fee Plans ({allStudents.length})
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("reminders_aging")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
+            activeTab === "reminders_aging"
+              ? "bg-[#102f50] dark:bg-blue-600 text-amber-300 dark:text-white shadow-sm"
+              : "bg-white dark:bg-[#111c2e] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700"
+          }`}
+        >
+          <BellRing size={14} />
+          Automated Fee Reminders &amp; Aging ({agingReport.candidates.length})
+        </button>
       </div>
 
       {/* Content Area */}
       {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center bg-white rounded-xl border border-slate-200/80">
+        <div className="py-20 flex flex-col items-center justify-center bg-white dark:bg-[#111c2e] rounded-xl border border-slate-200/80 dark:border-slate-800">
           <LoadingSpinner size="lg" />
-          <span className="mt-3 text-xs text-slate-500 font-medium">Loading institute fee ledger...</span>
+          <span className="mt-3 text-xs text-slate-500 dark:text-slate-400 font-medium">Loading institute fee ledger...</span>
+        </div>
+      ) : activeTab === "reminders_aging" ? (
+        <div className="space-y-4">
+          {/* Aging Bucket Filter Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <button
+              type="button"
+              onClick={() => setAgingBucketFilter("all_pending")}
+              className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
+                agingBucketFilter === "all_pending"
+                  ? "bg-[#102f50] text-white border-[#102f50] dark:bg-blue-900/70 dark:border-blue-500"
+                  : "bg-white dark:bg-[#111c2e] text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:border-slate-300"
+              }`}
+            >
+              <div className="text-[11px] font-bold uppercase tracking-wider opacity-80">
+                All Pending Receivables
+              </div>
+              <div className="text-lg font-extrabold font-mono tabular-nums mt-1">
+                ₹{agingReport.totalOutstanding.toLocaleString("en-IN")}
+              </div>
+              <div className="text-xs opacity-75 mt-1 tabular-nums">
+                {agingReport.candidates.length} Invoices · {agingReport.distinctStudentsWithDues} Students
+              </div>
+            </button>
+
+            {agingReport.buckets
+              .filter((b) => b.bucket !== "unscheduled_due")
+              .map((b) => {
+                const isSelected = agingBucketFilter === b.bucket;
+                return (
+                  <button
+                    key={b.bucket}
+                    type="button"
+                    onClick={() => setAgingBucketFilter(b.bucket as FeeReminderCadence)}
+                    className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? "bg-[#102f50] text-white border-[#102f50] dark:bg-blue-900/70 dark:border-blue-500"
+                        : "bg-white dark:bg-[#111c2e] text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold uppercase tracking-wider opacity-80">
+                      {b.label}
+                    </div>
+                    <div className="text-lg font-extrabold font-mono tabular-nums mt-1">
+                      ₹{b.totalAmount.toLocaleString("en-IN")}
+                    </div>
+                    <div className="text-xs opacity-75 mt-1 tabular-nums">
+                      {b.count} Invoices · {b.sharePercent}% of Dues
+                    </div>
+                  </button>
+                );
+              })}
+          </div>
+
+          {/* Automated Reminder Engine Toolbar */}
+          <div className="bg-white dark:bg-[#111c2e] rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                Automated Fee Reminder &amp; WhatsApp Escalation Queue
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Automatically generates cadence-specific WhatsApp reminders (Pre-Due Courtesy, 1st/10th Standard Due, 8–30d Follow-Up, and 31+d Urgent Escalation) with same-day duplicate protection.
+              </p>
+            </div>
+            {canManageFees && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={filteredReminderCandidates.length === 0}
+                  icon={<MessageSquare size={14} />}
+                  onClick={() =>
+                    setWhatsappModalData({
+                      isOpen: true,
+                      targets: filteredReminderCandidates.map((c) => ({
+                        student_id: c.student_id,
+                        student_name: c.student_name,
+                        batch_name: c.batch_name,
+                        amount_due: c.amount_due,
+                        fee_title: c.fee_title,
+                        phone: c.student_phone,
+                        parent_name: c.parent_name,
+                        parent_phone: c.parent_phone,
+                        record_id: c.record_id,
+                      })),
+                    })
+                  }
+                >
+                  Preview &amp; Customize ({filteredReminderCandidates.length})
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  isLoading={isRunningAutoSweep}
+                  disabled={filteredReminderCandidates.length === 0}
+                  icon={<Send size={14} />}
+                  onClick={handleRunAutomatedReminderSweep}
+                >
+                  Run Automated Reminder Sweep
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Prioritized Receivables & Reminder Candidates Table */}
+          <div className="bg-white dark:bg-[#111c2e] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+            {filteredReminderCandidates.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+                No unpaid invoices in this aging bucket.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs tabular-nums">
+                  <thead>
+                    <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-[#0f1a2c] text-slate-600 dark:text-slate-400 font-semibold tracking-wider text-[11px] uppercase">
+                      <th className="py-3 px-4">Student &amp; Admission ID</th>
+                      <th className="py-3 px-4">Batch &amp; Fee Period</th>
+                      <th className="py-3 px-4">Due Date &amp; Aging Cadence</th>
+                      <th className="py-3 px-4 text-right">Balance Due</th>
+                      <th className="py-3 px-4 text-right">Reminder Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {filteredReminderCandidates.map((cand) => (
+                      <tr
+                        key={cand.record_id}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                      >
+                        <td className="py-3 px-4">
+                          <b className="text-slate-900 dark:text-slate-100 block">
+                            {cand.student_name}
+                          </b>
+                          <span className="font-mono text-[11px] text-slate-400">
+                            {cand.admission_no}
+                            {cand.parent_name ? ` · Guardian: ${cand.parent_name}` : ""}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 block">
+                            {cand.fee_title}
+                          </span>
+                          <span className="text-[11px] text-[#16466f] dark:text-blue-400">
+                            {cand.batch_name}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="font-mono text-slate-700 dark:text-slate-200 block">
+                            Due: {cand.due_date}
+                          </span>
+                          <span
+                            className={`text-[11px] font-semibold inline-flex items-center gap-1 ${
+                              cand.bucket === "critical_31_plus"
+                                ? "text-rose-600 dark:text-rose-400"
+                                : cand.bucket === "overdue_8_to_30"
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-slate-500 dark:text-slate-400"
+                            }`}
+                          >
+                            {cand.bucket === "critical_31_plus" && <AlertTriangle size={11} />}
+                            {cand.cadence_label}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-rose-700 dark:text-rose-400">
+                          ₹{cand.amount_due.toLocaleString("en-IN")}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {cand.whatsapp_web_url && (
+                              <a
+                                href={cand.whatsapp_web_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0"
+                              >
+                                <Send size={11} />
+                                WhatsApp Web
+                              </a>
+                            )}
+                            {canManageFees && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                  setWhatsappModalData({
+                                    isOpen: true,
+                                    targets: [
+                                      {
+                                        student_id: cand.student_id,
+                                        student_name: cand.student_name,
+                                        batch_name: cand.batch_name,
+                                        amount_due: cand.amount_due,
+                                        fee_title: cand.fee_title,
+                                        phone: cand.student_phone,
+                                        parent_name: cand.parent_name,
+                                        parent_phone: cand.parent_phone,
+                                        record_id: cand.record_id,
+                                      },
+                                    ],
+                                  })
+                                }
+                              >
+                                Queue Alert
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       ) : activeTab === "student_plans" ? (
-        <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
-          <div className="p-4 border-b border-slate-200/80 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-white dark:bg-[#111c2e] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="p-4 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0f1a2c] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-800">Per-Student Custom Fee &amp; Concession Manager</h3>
-              <p className="text-xs text-slate-500">
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Per-Student Custom Fee &amp; Concession Manager</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Set a custom fee plan or edit existing fees individually for any enrolled student.
               </p>
             </div>
@@ -346,81 +640,83 @@ export const Fees: React.FC = () => {
                 value={studentPlanQuery}
                 onChange={(e) => setStudentPlanQuery(e.target.value)}
                 placeholder="Search student, ID, batch..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#16466f]"
+                className="w-full h-9 pl-9 pr-3 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111c2e] text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#16466f] dark:focus:border-blue-500"
               />
             </div>
           </div>
 
-          <div className="md:hidden divide-y divide-slate-100">
-            {studentFeeRows.length === 0 ? (
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {paginatedStudentFeeRows.length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-400">
                 No matching students found.
               </div>
             ) : (
-              studentFeeRows.map(({ student: st, billed, paid, due, latestRecord }) => (
+              paginatedStudentFeeRows.map(({ student: st, billed, paid, due, latestRecord }) => (
                 <div key={st.id} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="font-bold text-slate-900 text-sm truncate">{st.full_name}</div>
+                      <div className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate">{st.full_name}</div>
                       <div className="font-mono text-[11px] text-slate-400">{st.admission_no}</div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-xs font-semibold text-slate-700">{st.class_name}</div>
-                      <div className="text-[11px] font-semibold text-[#16466f]">{st.batch_name || "Unassigned"}</div>
+                      <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">{st.class_name}</div>
+                      <div className="text-[11px] font-semibold text-[#16466f] dark:text-blue-400">{st.batch_name || "Unassigned"}</div>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 border border-slate-100 p-2.5 text-center">
+                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 dark:bg-[#0f1a2c] border border-slate-100 dark:border-slate-800 p-2.5 text-center tabular-nums">
                     <div>
                       <div className="text-[10px] font-bold uppercase text-slate-400">Plan</div>
-                      <div className="font-mono text-xs font-bold text-slate-900">
+                      <div className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
                         {billed > 0 ? `₹${billed.toLocaleString("en-IN")}` : "Not set"}
                       </div>
                     </div>
                     <div>
                       <div className="text-[10px] font-bold uppercase text-slate-400">Paid</div>
-                      <div className="font-mono text-xs font-semibold text-emerald-700">
+                      <div className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                         ₹{paid.toLocaleString("en-IN")}
                       </div>
                     </div>
                     <div>
                       <div className="text-[10px] font-bold uppercase text-slate-400">Due</div>
-                      <div className="font-mono text-xs font-bold text-rose-700">
+                      <div className="font-mono text-xs font-bold text-rose-700 dark:text-rose-400">
                         ₹{due.toLocaleString("en-IN")}
                       </div>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    {latestRecord && (
+                  {canManageFees && (
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {latestRecord && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          icon={<Edit2 size={12} />}
+                          onClick={() => setEditRecord(latestRecord)}
+                        >
+                          Edit Fee
+                        </Button>
+                      )}
                       <Button
-                        variant="outline"
+                        variant="primary"
                         size="sm"
-                        icon={<Edit2 size={12} />}
-                        onClick={() => setEditRecord(latestRecord)}
+                        icon={<Plus size={12} />}
+                        onClick={() => {
+                          setDefaultStudentForInvoice(st.id);
+                          setIsCreateInvoiceOpen(true);
+                        }}
                       >
-                        Edit Fee
+                        {latestRecord ? "Add Fee" : "Set Custom Fee"}
                       </Button>
-                    )}
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      icon={<Plus size={12} />}
-                      onClick={() => {
-                        setDefaultStudentForInvoice(st.id);
-                        setIsCreateInvoiceOpen(true);
-                      }}
-                    >
-                      {latestRecord ? "Add Fee" : "Set Custom Fee"}
-                    </Button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               ))
             )}
           </div>
 
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left border-collapse text-xs tabular-nums">
               <thead>
-                <tr className="border-b border-slate-200/80 bg-slate-50 text-slate-600 font-semibold tracking-wider text-[11px] uppercase">
+                <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-[#0f1a2c] text-slate-600 dark:text-slate-400 font-semibold tracking-wider text-[11px] uppercase">
                   <th className="py-3 px-4">Student &amp; ID</th>
                   <th className="py-3 px-4">Class &amp; Batch</th>
                   <th className="py-3 px-4">Total Fee Plan</th>
@@ -429,58 +725,93 @@ export const Fees: React.FC = () => {
                   <th className="py-3 px-4 text-right">Custom Fee Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {studentFeeRows.map(({ student: st, billed, paid, due, latestRecord }) => (
-                  <tr key={st.id} className="hover:bg-slate-50/70 transition-colors">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {paginatedStudentFeeRows.map(({ student: st, billed, paid, due, latestRecord }) => (
+                  <tr key={st.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                     <td className="py-3 px-4">
-                      <b className="text-slate-900 block">{st.full_name}</b>
+                      <b className="text-slate-900 dark:text-slate-100 block">{st.full_name}</b>
                       <span className="font-mono text-[11px] text-slate-400">{st.admission_no}</span>
                     </td>
                     <td className="py-3 px-4">
-                      <span className="font-semibold text-slate-700">{st.class_name}</span>
-                      <span className="block text-[11px] text-[#16466f] font-semibold">
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">{st.class_name}</span>
+                      <span className="block text-[11px] text-[#16466f] dark:text-blue-400 font-semibold">
                         {st.batch_name || "Unassigned"}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono font-bold text-slate-900">
+                    <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-slate-100">
                       {billed > 0 ? `₹${billed.toLocaleString("en-IN")}` : <span className="text-slate-400 font-sans italic font-normal">Not set</span>}
                     </td>
-                    <td className="py-3 px-4 font-mono text-emerald-700 font-semibold">
+                    <td className="py-3 px-4 font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
                       ₹{paid.toLocaleString("en-IN")}
                     </td>
-                    <td className="py-3 px-4 font-mono font-bold text-rose-700">
+                    <td className="py-3 px-4 font-mono font-bold text-rose-700 dark:text-rose-400">
                       ₹{due.toLocaleString("en-IN")}
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {latestRecord && (
+                      {canManageFees ? (
+                        <div className="flex items-center justify-end gap-1.5">
+                          {latestRecord && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              icon={<Edit2 size={12} />}
+                              onClick={() => setEditRecord(latestRecord)}
+                            >
+                              Edit Fee
+                            </Button>
+                          )}
                           <Button
-                            variant="outline"
+                            variant="primary"
                             size="sm"
-                            icon={<Edit2 size={12} />}
-                            onClick={() => setEditRecord(latestRecord)}
+                            icon={<Plus size={12} />}
+                            onClick={() => {
+                              setDefaultStudentForInvoice(st.id);
+                              setIsCreateInvoiceOpen(true);
+                            }}
                           >
-                            Edit Fee
+                            {latestRecord ? "Add Fee" : "Set Custom Fee"}
                           </Button>
-                        )}
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          icon={<Plus size={12} />}
-                          onClick={() => {
-                            setDefaultStudentForInvoice(st.id);
-                            setIsCreateInvoiceOpen(true);
-                          }}
-                        >
-                          {latestRecord ? "Add Fee" : "Set Custom Fee"}
-                        </Button>
-                      </div>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">View only</span>
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+
+          {studentFeeRows.length > studentPlansPageSize && (
+            <div className="p-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 bg-slate-50/40 dark:bg-[#0f1a2c] tabular-nums">
+              <span>
+                Showing {(safeStudentPlansPage - 1) * studentPlansPageSize + 1}–
+                {Math.min(safeStudentPlansPage * studentPlansPageSize, studentFeeRows.length)} of{" "}
+                {studentFeeRows.length} students
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={safeStudentPlansPage <= 1}
+                  onClick={() => setStudentPlansPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <span className="px-2 font-semibold text-slate-700 dark:text-slate-200">
+                  Page {safeStudentPlansPage} / {studentPlansTotalPages}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={safeStudentPlansPage >= studentPlansTotalPages}
+                  onClick={() => setStudentPlansPage((p) => Math.min(studentPlansTotalPages, p + 1))}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       ) : records.length === 0 && !searchTerm && statusFilter === "all" && !startDate && !endDate ? (
         <EmptyState
@@ -498,8 +829,18 @@ export const Fees: React.FC = () => {
           onSearchChange={handleSearchChange}
           startDate={startDate}
           endDate={endDate}
-          onStartDateChange={setStartDate}
-          onEndDateChange={setEndDate}
+          onStartDateChange={(val) => {
+            setStartDate(val);
+            if (val && endDate && val > endDate) {
+              setEndDate(val);
+            }
+          }}
+          onEndDateChange={(val) => {
+            setEndDate(val);
+            if (val && startDate && val < startDate) {
+              setStartDate(val);
+            }
+          }}
           onCollectPayment={(rec) => setCollectRecord(rec)}
           onEditRecord={(rec) => setEditRecord(rec)}
           onViewReceipt={handleViewReceipt}

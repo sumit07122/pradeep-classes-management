@@ -11,7 +11,7 @@ describe("Segmented Login Role Redirection", () => {
     expect(getDestinationForRole("student")).toBe("/portal");
     expect(getDestinationForRole("accountant")).toBe("/finance");
     expect(getDestinationForRole("finance_officer")).toBe("/finance");
-    expect(getDestinationForRole("owner")).toBe("/dashboard");
+    expect(getDestinationForRole("admin")).toBe("/dashboard");
     expect(getDestinationForRole("teacher")).toBe("/dashboard");
   });
 

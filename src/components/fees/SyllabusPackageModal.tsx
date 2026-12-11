@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Package, Plus, Trash2, BookOpen, AlertCircle, CheckCircle } from 'lucide-react';
-import { Modal, Button, LoadingSpinner } from '../common';
+import { Modal, Button, LoadingSpinner, confirmAction } from '../common';
 import { feesService } from '../../services/feesService';
+import { isValidUuid } from '../../utils/financeHelpers';
 import type { SyllabusPackage } from '../../types/fees';
 
 interface SyllabusPackageModalProps {
@@ -50,11 +51,12 @@ export const SyllabusPackageModal: React.FC<SyllabusPackageModalProps> = ({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!name.trim()) {
       setError('Please provide a package name');
       return;
     }
-    if (fee <= 0) {
+    if (!Number.isFinite(fee) || fee <= 0) {
       setError('Package fee must be greater than zero');
       return;
     }
@@ -94,9 +96,21 @@ export const SyllabusPackageModal: React.FC<SyllabusPackageModalProps> = ({
     }
   };
 
-  const handleDelete = async (pkgId: string) => {
+  const handleDelete = async (pkgId: string, pkgName: string) => {
+    const ok = await confirmAction({
+      title: 'Delete Syllabus Package',
+      message: `Are you sure you want to delete "${pkgName}"?`,
+      confirmLabel: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
+
+    setError(null);
     try {
-      await feesService.deleteSyllabusPackage(pkgId);
+      const res = await feesService.deleteSyllabusPackage(pkgId);
+      if (!res.success) {
+        throw new Error(res.error || 'Failed to delete package');
+      }
       setPackages((prev) => prev.filter((p) => p.id !== pkgId));
     } catch (err: any) {
       setError(err.message || 'Failed to delete package');
@@ -174,14 +188,23 @@ export const SyllabusPackageModal: React.FC<SyllabusPackageModalProps> = ({
                         Apply
                       </Button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(pkg.id)}
-                      className="p-1 text-slate-400 hover:text-rose-600 rounded transition"
-                      title="Delete package"
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                    {isValidUuid(pkg.id) ? (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(pkg.id, pkg.name)}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded transition"
+                        title="Delete package"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    ) : (
+                      <span
+                        className="px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-600 text-[10px] font-semibold"
+                        title="Starter template — add your own custom package below to customize"
+                      >
+                        Starter
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}

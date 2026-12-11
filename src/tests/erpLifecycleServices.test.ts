@@ -170,7 +170,30 @@ export async function runErpLifecycleTests() {
       params: { p_student_id: "s-456", p_force_cascade: false },
     });
 
-    console.log("✓ studentsService.deleteStudent sends safe deletion flag and surfaces blocking error");
+    // Also test real JSONB financial_lock response returned by hardened Migration 0045 RPC
+    resetMocks();
+    mockRpcHandler = async (fn) => {
+      if (fn === "admin_delete_student") {
+        return {
+          data: {
+            success: false,
+            blocked: true,
+            financial_lock: true,
+            counts: { fee_payments: 2, attendance: 14, documents: 1 },
+            error: "Permanent deletion blocked: student has 2 paid fee payment record(s). Please archive instead.",
+          },
+          error: null,
+        };
+      }
+      return { data: null, error: null };
+    };
+    const jsonbRes = await studentsService.deleteStudent("s-456", true);
+    assertEqual(jsonbRes.success, false);
+    assertEqual(jsonbRes.blocked, true);
+    assertEqual(jsonbRes.financialLock, true);
+    assertEqual(jsonbRes.counts?.fee_payments, 2);
+
+    console.log("✓ studentsService.deleteStudent sends safe deletion flag and surfaces blocking + financial_lock responses");
   }
 
   // --------------------------------------------------------------------------

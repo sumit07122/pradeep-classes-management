@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Bell,
   MessageSquare,
@@ -19,7 +19,7 @@ import {
   Receipt,
   BookOpen,
 } from "lucide-react";
-import { Button, Input, Select, Badge, LoadingSpinner, AlertNotice, Modal } from "../components/common";
+import { Button, Input, Select, Badge, LoadingSpinner, AlertNotice, Modal, confirmAction } from "../components/common";
 import { announcementsService } from "../services/announcementsService";
 import { whatsappService } from "../services/whatsappService";
 import { whatsappAutomationService, type AutomationExecutionResult } from "../services/whatsappAutomationService";
@@ -106,11 +106,14 @@ export const Announcements: React.FC = () => {
     }
   };
 
+  const requestSeqRef = useRef(0);
+
   useEffect(() => {
     loadData();
   }, [activeTab]);
 
   const loadData = async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
       if (activeTab === "broadcasts") {
@@ -118,16 +121,28 @@ export const Announcements: React.FC = () => {
           announcementsService.getAnnouncements(),
           batchesService.getBatches(),
         ]);
+        if (reqId !== requestSeqRef.current) return;
+        const errors = [aRes.error, bRes.error].filter(Boolean);
+        if (errors.length > 0) {
+          setErrorNotice(errors[0]!);
+        }
         setAnnouncements(aRes.data);
         setBatches(bRes.data);
-      } else {
+      } else if (activeTab === "whatsapp_queue") {
         const qRes = await whatsappService.getMessageQueue();
+        if (reqId !== requestSeqRef.current) return;
+        if (qRes.error) {
+          setErrorNotice(qRes.error);
+        }
         setQueueItems(qRes.data);
       }
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       setErrorNotice(err.message || "Failed to load communication data");
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -156,7 +171,14 @@ export const Announcements: React.FC = () => {
   };
 
   const handleDeleteAnnouncement = async (id: string) => {
-    if (!window.confirm("Are you sure you want to remove this announcement?")) {
+    if (deletingId) return;
+    const ok = await confirmAction({
+      title: "Remove Announcement",
+      message: "Are you sure you want to remove this announcement?",
+      confirmLabel: "Remove",
+      variant: "danger",
+    });
+    if (!ok) {
       return;
     }
     setDeletingId(id);
@@ -178,8 +200,13 @@ export const Announcements: React.FC = () => {
 
   const handleCreateOrUpdateAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.title || !form.message) {
+    if (isSubmitting) return;
+    if (!form.title.trim() || !form.message.trim()) {
       setErrorNotice("Title and message body are required.");
+      return;
+    }
+    if (form.target_role === "batch" && !form.batch_id) {
+      setErrorNotice("Please select a target batch.");
       return;
     }
 
@@ -190,19 +217,19 @@ export const Announcements: React.FC = () => {
       let res;
       if (editingId) {
         res = await announcementsService.updateAnnouncement(editingId, {
-          title: form.title,
-          message: form.message,
+          title: form.title.trim(),
+          message: form.message.trim(),
           target_role: form.target_role,
           priority: form.priority,
-          batch_id: form.batch_id || null,
+          batch_id: form.target_role === "batch" ? form.batch_id || null : null,
         });
       } else {
         res = await announcementsService.createAnnouncement({
-          title: form.title,
-          message: form.message,
+          title: form.title.trim(),
+          message: form.message.trim(),
           target_role: form.target_role,
           priority: form.priority,
-          batch_id: form.batch_id || null,
+          batch_id: form.target_role === "batch" ? form.batch_id || null : null,
         });
       }
 
@@ -236,7 +263,14 @@ export const Announcements: React.FC = () => {
   const [isClearingQueue, setIsClearingQueue] = useState(false);
 
   const handleClearPendingQueue = async () => {
-    if (!window.confirm(`Clear ALL messages from the WhatsApp dispatch queue? This cannot be undone.`)) return;
+    if (isClearingQueue) return;
+    const ok = await confirmAction({
+      title: "Clear WhatsApp Queue",
+      message: "Clear ALL messages from the WhatsApp dispatch queue? This cannot be undone.",
+      confirmLabel: "Clear Queue",
+      variant: "danger",
+    });
+    if (!ok) return;
     setIsClearingQueue(true);
     setErrorNotice(null);
     try {
@@ -255,7 +289,9 @@ export const Announcements: React.FC = () => {
   };
 
   const handleRetryMessage = async (msgId: string) => {
+    if (isRetryingId) return;
     setIsRetryingId(msgId);
+    setErrorNotice(null);
     try {
       const res = await whatsappService.retryMessage(msgId);
       if (res.success) {
@@ -272,7 +308,9 @@ export const Announcements: React.FC = () => {
   };
 
   const handleDispatchQueue = async () => {
+    if (isDispatching) return;
     setIsDispatching(true);
+    setErrorNotice(null);
     try {
       const res = await whatsappService.dispatchQueue();
       if (res.error) {
@@ -311,7 +349,13 @@ export const Announcements: React.FC = () => {
   };
 
   const handleDeleteWhatsAppDispatch = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this WhatsApp dispatch from queue?")) {
+    const ok = await confirmAction({
+      title: "Delete Dispatch Item",
+      message: "Are you sure you want to delete this WhatsApp dispatch from queue?",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!ok) {
       return;
     }
     setErrorNotice(null);
@@ -326,8 +370,9 @@ export const Announcements: React.FC = () => {
 
   const handleCreateOrUpdateWhatsAppDispatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!whatsappForm.recipient_phone.trim()) {
-      setErrorNotice("Recipient phone number is required.");
+    if (isSubmittingDispatch) return;
+    if (whatsappForm.recipient_phone.replace(/\D/g, "").length < 10) {
+      setErrorNotice("Recipient phone number must have at least 10 digits.");
       return;
     }
     if (!whatsappForm.message_body.trim()) {
@@ -380,7 +425,7 @@ export const Announcements: React.FC = () => {
     }
   };
 
-  const canBroadcast = role === "owner" || role === "admin";
+  const canBroadcast = role === "admin";
 
   return (
     <div className="space-y-6">

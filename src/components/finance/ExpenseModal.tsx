@@ -59,9 +59,24 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
       setError("Please enter a valid expense amount greater than ₹0");
       return;
     }
+    if (!expenseDate) {
+      setError("Please select an expense date");
+      return;
+    }
     if (!description.trim()) {
       setError("Please provide a brief description or purpose of this expense");
       return;
+    }
+    if (receiptFile) {
+      const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+      if (!allowedTypes.includes(receiptFile.type)) {
+        setError("Supporting receipt must be a JPG, PNG, WebP image or PDF.");
+        return;
+      }
+      if (receiptFile.size > 5 * 1024 * 1024) {
+        setError("Supporting receipt file size must be 5 MB or smaller.");
+        return;
+      }
     }
 
     try {
@@ -121,7 +136,9 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close expense modal"
             className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
           >
             <X size={18} />
@@ -241,7 +258,17 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
                 <input
                   type="file"
                   accept="image/*,application/pdf"
-                  onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    const selected = e.target.files?.[0] || null;
+                    if (selected && selected.size > 5 * 1024 * 1024) {
+                      setError("Supporting receipt file size must be 5 MB or smaller.");
+                      setReceiptFile(null);
+                      e.target.value = "";
+                      return;
+                    }
+                    setError(null);
+                    setReceiptFile(selected);
+                  }}
                   className="hidden"
                 />
               </label>

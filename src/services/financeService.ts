@@ -1,9 +1,12 @@
 // src/services/financeService.ts
 // Financial ledger, expense tracking, and teacher payroll service
-import { getSupabase } from "../lib/supabase";
+import { getSupabase, isSupabaseConfigured } from "../lib/supabase";
 import { sanitizeCsvCell } from "../utils/sanitize";
 import { getLocalIsoDate } from "../utils/dateHelpers";
 import { invalidateFinanceCache } from "../utils/queryCache";
+import { requireInstituteId, getActiveInstituteId } from "../utils/tenantContext";
+import { validateStorageObjectPath } from "../utils/securityValidation";
+import { validateDocumentBinarySignature } from "../utils/documentValidation";
 import type {
   FinancialDashboardSummary,
   InstituteIncome,
@@ -26,7 +29,11 @@ function getClient(): any {
   return mockClient || getSupabase();
 }
 
-const INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
+async function resolveFinanceInstituteId(client: any): Promise<string> {
+  return requireInstituteId(client, {
+    allowMockFallback: Boolean(mockClient || !isSupabaseConfigured),
+  });
+}
 
 /**
  * Fetch high-level aggregated financial dashboard summary
@@ -70,10 +77,11 @@ export async function getFinancialDashboard(
  */
 export async function getIncomes(filters?: { startDate?: string; endDate?: string }): Promise<InstituteIncome[]> {
   const supabase = getClient();
+  const instituteId = await resolveFinanceInstituteId(supabase);
   let query = supabase
     .from("institute_incomes")
     .select("*")
-    .eq("institute_id", INSTITUTE_ID)
+    .eq("institute_id", instituteId)
     .order("income_date", { ascending: false });
 
   if (filters?.startDate) {
@@ -98,7 +106,15 @@ export async function getIncomes(filters?: { startDate?: string; endDate?: strin
 export async function createIncome(
   payload: CreateIncomePayload
 ): Promise<InstituteIncome> {
+  const amt = Number(payload.amount);
+  if (!Number.isFinite(amt) || amt <= 0) {
+    throw new Error("Income amount must be greater than ₹0.");
+  }
+  if (!payload.description?.trim()) {
+    throw new Error("Income description is required.");
+  }
   const supabase = getClient();
+  const instituteId = await resolveFinanceInstituteId(supabase);
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -108,7 +124,9 @@ export async function createIncome(
     .insert([
       {
         ...payload,
-        institute_id: INSTITUTE_ID,
+        amount: amt,
+        description: payload.description.trim(),
+        institute_id: instituteId,
         recorded_by: user?.id || null,
       },
     ])
@@ -127,15 +145,24 @@ export async function createIncome(
  * Reverse an income transaction with audit reason
  */
 export async function reverseIncome(id: string, reason: string): Promise<void> {
+  const cleanReason = reason.trim();
+  if (cleanReason.length < 3) {
+    throw new Error("A formal reversal reason is required.");
+  }
   const supabase = getClient();
-  const { error } = await supabase
+  const instituteId = await resolveFinanceInstituteId(supabase);
+  let q: any = supabase
     .from("institute_incomes")
     .update({
       status: "reversed",
-      reversal_reason: reason,
+      reversal_reason: cleanReason,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
+  if (typeof q.eq === "function") {
+    q = q.eq("institute_id", instituteId);
+  }
+  const { error } = await q;
 
   if (error) {
     console.error("Error reversing income:", error);
@@ -151,16 +178,33 @@ export async function updateIncome(
   id: string,
   payload: Partial<CreateIncomePayload>
 ): Promise<InstituteIncome> {
+  const normalizedPayload: Partial<CreateIncomePayload> = { ...payload };
+  if (payload.amount !== undefined) {
+    const amt = Number(payload.amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      throw new Error("Income amount must be greater than ₹0.");
+    }
+    normalizedPayload.amount = amt;
+  }
+  if (payload.description !== undefined) {
+    if (!payload.description.trim()) {
+      throw new Error("Income description is required.");
+    }
+    normalizedPayload.description = payload.description.trim();
+  }
   const supabase = getClient();
-  const { data, error } = await supabase
+  const instituteId = await resolveFinanceInstituteId(supabase);
+  let q: any = supabase
     .from("institute_incomes")
     .update({
-      ...payload,
+      ...normalizedPayload,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", id)
-    .select()
-    .single();
+    .eq("id", id);
+  if (typeof q.eq === "function") {
+    q = q.eq("institute_id", instituteId);
+  }
+  const { data, error } = await q.select().single();
 
   if (error) {
     console.error("Error updating institute income:", error);
@@ -175,10 +219,15 @@ export async function updateIncome(
  */
 export async function deleteIncome(id: string): Promise<void> {
   const supabase = getClient();
-  const { error } = await supabase
+  const instituteId = await resolveFinanceInstituteId(supabase);
+  let q: any = supabase
     .from("institute_incomes")
     .delete()
     .eq("id", id);
+  if (typeof q.eq === "function") {
+    q = q.eq("institute_id", instituteId);
+  }
+  const { error } = await q;
 
   if (error) {
     console.error("Error deleting institute income:", error);
@@ -192,10 +241,11 @@ export async function deleteIncome(id: string): Promise<void> {
  */
 export async function getExpenses(filters?: { startDate?: string; endDate?: string }): Promise<InstituteExpense[]> {
   const supabase = getClient();
+  const instituteId = await resolveFinanceInstituteId(supabase);
   let query = supabase
     .from("institute_expenses")
     .select("*")
-    .eq("institute_id", INSTITUTE_ID)
+    .eq("institute_id", instituteId)
     .order("expense_date", { ascending: false });
 
   if (filters?.startDate) {
@@ -218,10 +268,24 @@ export async function getExpenses(filters?: { startDate?: string; endDate?: stri
  * Upload an expense supporting receipt to Supabase Storage
  */
 export async function uploadExpenseReceipt(file: File): Promise<string> {
+  const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error("Only JPG, PNG, WebP images or PDF files are allowed for receipts.");
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error("Receipt file size must be 5 MB or smaller.");
+  }
+  const rawExt = (file.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const fileExt = rawExt || (file.type === "application/pdf" ? "pdf" : "jpg");
+  const sigCheck = await validateDocumentBinarySignature(file, fileExt);
+  if (!sigCheck.valid) {
+    throw new Error(sigCheck.error || "Receipt binary signature verification failed.");
+  }
+
   const supabase = getClient();
-  const fileExt = file.name.split(".").pop();
-  const fileName = `receipt_${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
-  const filePath = `receipts/${fileName}`;
+  const instituteId = await resolveFinanceInstituteId(supabase);
+  const fileName = `receipt_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
+  const filePath = `${instituteId}/receipts/${fileName}`;
 
   const { error: uploadError } = await supabase.storage
     .from("expense-receipts")
@@ -248,13 +312,15 @@ export async function getExpenseReceiptSignedUrl(receiptUrl: string): Promise<st
 
   try {
     const supabase = getClient();
-    let path = receiptUrl;
-    if (path.includes("expense-receipts/")) {
-      path = path.split("expense-receipts/")[1];
+    const pathValidation = validateStorageObjectPath("expense-receipts", receiptUrl, {
+      instituteId: getActiveInstituteId(),
+    });
+    if (!pathValidation.valid || !pathValidation.value) {
+      throw new Error(pathValidation.error || "Invalid expense receipt path.");
     }
     const { data, error } = await supabase.storage
       .from("expense-receipts")
-      .createSignedUrl(path, 3600);
+      .createSignedUrl(pathValidation.value, 3600);
 
     if (error || !data?.signedUrl) {
       return receiptUrl;
@@ -273,7 +339,15 @@ export async function createExpense(
   payload: CreateExpensePayload,
   receiptFile?: File
 ): Promise<InstituteExpense> {
+  const amt = Number(payload.amount);
+  if (!Number.isFinite(amt) || amt <= 0) {
+    throw new Error("Expense amount must be greater than ₹0.");
+  }
+  if (!payload.description?.trim()) {
+    throw new Error("Expense description is required.");
+  }
   const supabase = getClient();
+  const instituteId = await resolveFinanceInstituteId(supabase);
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -288,8 +362,10 @@ export async function createExpense(
     .insert([
       {
         ...payload,
+        amount: amt,
+        description: payload.description.trim(),
         receipt_url: receiptUrl,
-        institute_id: INSTITUTE_ID,
+        institute_id: instituteId,
         recorded_by: user?.id || null,
       },
     ])
@@ -308,15 +384,24 @@ export async function createExpense(
  * Reverse an approved expense with audit reason
  */
 export async function reverseExpense(id: string, reason: string): Promise<void> {
+  const cleanReason = reason.trim();
+  if (cleanReason.length < 3) {
+    throw new Error("A formal reversal reason is required.");
+  }
   const supabase = getClient();
-  const { error } = await supabase
+  const instituteId = await resolveFinanceInstituteId(supabase);
+  let q: any = supabase
     .from("institute_expenses")
     .update({
       status: "reversed",
-      reversal_reason: reason,
+      reversal_reason: cleanReason,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
+  if (typeof q.eq === "function") {
+    q = q.eq("institute_id", instituteId);
+  }
+  const { error } = await q;
 
   if (error) {
     console.error("Error reversing expense:", error);
@@ -333,24 +418,41 @@ export async function updateExpense(
   payload: Partial<CreateExpensePayload>,
   receiptFile?: File
 ): Promise<InstituteExpense> {
+  const normalizedPayload: Partial<CreateExpensePayload> = { ...payload };
+  if (payload.amount !== undefined) {
+    const amt = Number(payload.amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      throw new Error("Expense amount must be greater than ₹0.");
+    }
+    normalizedPayload.amount = amt;
+  }
+  if (payload.description !== undefined) {
+    if (!payload.description.trim()) {
+      throw new Error("Expense description is required.");
+    }
+    normalizedPayload.description = payload.description.trim();
+  }
   const supabase = getClient();
+  const instituteId = await resolveFinanceInstituteId(supabase);
   let receiptUrl = payload.receipt_url;
   if (receiptFile) {
     receiptUrl = await uploadExpenseReceipt(receiptFile);
   }
 
   const updateData: any = {
-    ...payload,
+    ...normalizedPayload,
     ...(receiptUrl !== undefined && { receipt_url: receiptUrl }),
     updated_at: new Date().toISOString(),
   };
 
-  const { data, error } = await supabase
+  let q: any = supabase
     .from("institute_expenses")
     .update(updateData)
-    .eq("id", id)
-    .select()
-    .single();
+    .eq("id", id);
+  if (typeof q.eq === "function") {
+    q = q.eq("institute_id", instituteId);
+  }
+  const { data, error } = await q.select().single();
 
   if (error) {
     console.error("Error updating institute expense:", error);
@@ -365,10 +467,15 @@ export async function updateExpense(
  */
 export async function deleteExpense(id: string): Promise<void> {
   const supabase = getClient();
-  const { error } = await supabase
+  const instituteId = await resolveFinanceInstituteId(supabase);
+  let q: any = supabase
     .from("institute_expenses")
     .delete()
     .eq("id", id);
+  if (typeof q.eq === "function") {
+    q = q.eq("institute_id", instituteId);
+  }
+  const { error } = await q;
 
   if (error) {
     console.error("Error deleting institute expense:", error);
@@ -382,6 +489,7 @@ export async function deleteExpense(id: string): Promise<void> {
  */
 export async function getTeacherSalaryConfigs(): Promise<TeacherSalaryConfig[]> {
   const supabase = getClient();
+  const instituteId = await resolveFinanceInstituteId(supabase);
   const { data: configs, error: cfgError } = await supabase
     .from("teacher_salary_configs")
     .select(`
@@ -392,7 +500,7 @@ export async function getTeacherSalaryConfigs(): Promise<TeacherSalaryConfig[]> 
         subject
       )
     `)
-    .eq("institute_id", INSTITUTE_ID);
+    .eq("institute_id", instituteId);
 
   if (cfgError) {
     console.error("Error fetching teacher salary configs:", cfgError);
@@ -403,6 +511,7 @@ export async function getTeacherSalaryConfigs(): Promise<TeacherSalaryConfig[]> 
   const { data: teachers, error: tError } = await supabase
     .from("teachers")
     .select("id, full_name, subject, is_active")
+    .eq("institute_id", instituteId)
     .order("full_name");
 
   if (tError || !teachers || teachers.length === 0) {
@@ -426,10 +535,10 @@ export async function getTeacherSalaryConfigs(): Promise<TeacherSalaryConfig[]> 
         teacher_name: t.full_name || existing.teachers?.full_name || "Faculty Member",
       });
       existingMap.delete(t.id);
-    } else {
+    } else if (t.is_active !== false) {
       merged.push({
         id: `unconfigured-${t.id}`,
-        institute_id: INSTITUTE_ID,
+        institute_id: instituteId,
         teacher_id: t.id,
         calculation_type: "monthly_fixed",
         base_amount: 0,
@@ -461,12 +570,16 @@ export async function updateTeacherSalaryConfig(
   baseAmount: number,
   perLectureRate: number
 ): Promise<void> {
+  if (!Number.isFinite(baseAmount) || !Number.isFinite(perLectureRate) || baseAmount < 0 || perLectureRate < 0) {
+    throw new Error("Salary amounts must be valid non-negative numbers.");
+  }
   const supabase = getClient();
+  const instituteId = await resolveFinanceInstituteId(supabase);
   const { error } = await supabase
     .from("teacher_salary_configs")
     .upsert(
       {
-        institute_id: INSTITUTE_ID,
+        institute_id: instituteId,
         teacher_id: teacherId,
         calculation_type: calculationType,
         base_amount: baseAmount,
@@ -490,6 +603,7 @@ export async function getTeacherPayrolls(
   month?: string
 ): Promise<TeacherPayroll[]> {
   const supabase = getClient();
+  const instituteId = await resolveFinanceInstituteId(supabase);
   let query = supabase
     .from("teacher_payrolls")
     .select(`
@@ -499,7 +613,7 @@ export async function getTeacherPayrolls(
         subject
       )
     `)
-    .eq("institute_id", INSTITUTE_ID)
+    .eq("institute_id", instituteId)
     .order("created_at", { ascending: false });
 
   if (month) {
@@ -616,6 +730,7 @@ export async function getRecentFeePayments(filters?: {
   limit?: number;
 }): Promise<RecentFeePaymentRow[]> {
   const supabase = getClient();
+  const instituteId = await resolveFinanceInstituteId(supabase);
   let query = supabase
     .from("fee_payments")
     .select(`
@@ -635,7 +750,7 @@ export async function getRecentFeePayments(filters?: {
         batches ( name )
       )
     `)
-    .eq("institute_id", INSTITUTE_ID)
+    .eq("institute_id", instituteId)
     .order("payment_date", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(filters?.limit || 100);
@@ -650,7 +765,7 @@ export async function getRecentFeePayments(filters?: {
   const { data, error } = await query;
   if (error) {
     console.error("Error fetching fee payments:", error);
-    return [];
+    throw error;
   }
 
   return (data || []).map((row: any) => ({

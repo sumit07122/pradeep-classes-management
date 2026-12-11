@@ -1,7 +1,15 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { getLocalIsoDate } from "../utils/dateHelpers";
+import { requireInstituteId } from "../utils/tenantContext";
 import type { WhatsAppSettings, WhatsAppMessageQueueItem } from "../types";
 import { settingsService } from "./settingsService";
+
+function normalizeWhatsAppPhone(raw?: string | null): string | null {
+  const digits = (raw || "").replace(/\D/g, "");
+  if (digits.length < 10) return null;
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+}
 
 export const whatsappService = {
   /**
@@ -21,12 +29,23 @@ export const whatsappService = {
   },
 
   /**
+   * Build direct WhatsApp Web/App deep link (https://wa.me/...) for 1-click manual fallback
+   */
+  buildDirectWhatsAppUrl(phone?: string | null, message?: string): string | null {
+    const normalized = normalizeWhatsAppPhone(phone);
+    if (!normalized) return null;
+    const textParam = message ? `?text=${encodeURIComponent(message)}` : "";
+    return `https://wa.me/${normalized}${textParam}`;
+  },
+
+  /**
    * Fetch recent queued, sent, and pending notifications
    */
   async getMessageQueue(limit = 50): Promise<{ data: WhatsAppMessageQueueItem[]; error?: string }> {
     if (!isSupabaseConfigured || !supabase) return { data: [] };
 
     try {
+      const instituteId = await requireInstituteId(supabase);
       const { data, error } = await supabase
         .from("whatsapp_message_queue")
         .select(`
@@ -34,6 +53,7 @@ export const whatsappService = {
           event_type, template_name, message_body, status, attempts,
           max_attempts, provider_response_id, error_message, created_at, sent_at
         `)
+        .eq("institute_id", instituteId)
         .order("created_at", { ascending: false })
         .limit(limit);
 
@@ -75,6 +95,9 @@ export const whatsappService = {
       });
 
       if (error) throw error;
+      if (data?.error) {
+        return { processed: data?.processed ?? 0, error: String(data.error) };
+      }
       return { processed: data?.processed ?? 0 };
     } catch (err: any) {
       return { processed: 0, error: err.message || "Dispatch trigger failed" };
@@ -85,9 +108,10 @@ export const whatsappService = {
    * Reset failed notification for retry
    */
   async retryMessage(id: string): Promise<{ success: boolean; error?: string }> {
-    if (!isSupabaseConfigured || !supabase) return { success: false };
+    if (!isSupabaseConfigured || !supabase) return { success: false, error: "Database not configured" };
 
     try {
+      const instituteId = await requireInstituteId(supabase);
       const { error } = await supabase
         .from("whatsapp_message_queue")
         .update({
@@ -95,7 +119,8 @@ export const whatsappService = {
           attempts: 0,
           error_message: null,
         })
-        .eq("id", id);
+        .eq("id", id)
+        .eq("institute_id", instituteId);
 
       if (error) throw error;
       return { success: true };
@@ -127,10 +152,11 @@ export const whatsappService = {
         return { success: false, error: "Message body cannot be empty." };
       }
 
+      const instituteId = await requireInstituteId(supabase);
       const { data, error } = await supabase
         .from("whatsapp_message_queue")
         .insert({
-          institute_id: "11111111-2222-3333-4444-555555555555",
+          institute_id: instituteId,
           student_id: params.student_id || null,
           recipient_phone: cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone,
           recipient_name: params.recipient_name?.trim() || "Recipient",
@@ -168,10 +194,14 @@ export const whatsappService = {
     }
 
     try {
+      const instituteId = await requireInstituteId(supabase);
       const updateData: any = {};
-      if (params.recipient_phone) {
-        const cleanPhone = params.recipient_phone.replace(/\D/g, "");
-        updateData.recipient_phone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+      if (params.recipient_phone !== undefined) {
+        const normalized = normalizeWhatsAppPhone(params.recipient_phone);
+        if (!normalized) {
+          return { success: false, error: "Recipient phone number must have at least 10 digits." };
+        }
+        updateData.recipient_phone = normalized;
       }
       if (params.recipient_name !== undefined) {
         updateData.recipient_name = params.recipient_name.trim();
@@ -189,7 +219,8 @@ export const whatsappService = {
       const { error } = await supabase
         .from("whatsapp_message_queue")
         .update(updateData)
-        .eq("id", id);
+        .eq("id", id)
+        .eq("institute_id", instituteId);
 
       if (error) throw error;
       return { success: true };
@@ -206,14 +237,16 @@ export const whatsappService = {
       return { success: false, cleared: 0, error: "Database not configured" };
     }
     try {
+      const instituteId = await requireInstituteId(supabase);
       const { count } = await supabase
         .from("whatsapp_message_queue")
-        .select("*", { count: "exact", head: true });
+        .select("*", { count: "exact", head: true })
+        .eq("institute_id", instituteId);
 
       const { error } = await supabase
         .from("whatsapp_message_queue")
         .delete()
-        .neq("id", "00000000-0000-0000-0000-000000000000");
+        .eq("institute_id", instituteId);
 
       if (error) throw error;
       return { success: true, cleared: count ?? 0 };
@@ -231,10 +264,12 @@ export const whatsappService = {
     }
 
     try {
+      const instituteId = await requireInstituteId(supabase);
       const { error } = await supabase
         .from("whatsapp_message_queue")
         .delete()
-        .eq("id", id);
+        .eq("id", id)
+        .eq("institute_id", instituteId);
 
       if (error) throw error;
       return { success: true };
@@ -253,10 +288,12 @@ export const whatsappService = {
   ): Promise<boolean> {
     if (!isSupabaseConfigured || !supabase) return false;
     try {
+      const instituteId = await requireInstituteId(supabase);
       const today = getLocalIsoDate();
       let query = supabase
         .from("whatsapp_message_queue")
         .select("id")
+        .eq("institute_id", instituteId)
         .eq("student_id", studentId)
         .eq("event_type", eventType)
         .gte("created_at", `${today}T00:00:00+05:30`);
@@ -296,29 +333,42 @@ export const whatsappService = {
       const isLive = Boolean(settings?.is_enabled && settings?.phone_number_id && settings?.has_api_token);
       const queueStatus = isLive ? "pending" : "skipped_test_mode";
 
-      const rows = items.map((item) => ({
-        institute_id: "11111111-2222-3333-4444-555555555555",
-        student_id: item.student_id,
-        recipient_phone: item.recipient_phone?.trim() || "0000000000",
-        recipient_name: item.recipient_name?.trim() || item.student_name,
-        event_type: "attendance_absent",
-        template_name: "attendance_absent",
-        message_body: item.message_body,
-        parameters: {
-          student_name: item.student_name,
-          batch_name: item.batch_name,
-          date: item.date,
-          recipient_type: item.recipient_type || "parent",
-          initiated_by: item.initiated_by,
-        },
-        status: queueStatus,
-        attempts: 0,
-        max_attempts: 3,
-        error_message: isLive ? null : "Simulated in test mode (WhatsApp credentials not set).",
-        reference_id: item.reference_id || null,
-      }));
+      const instituteId = await requireInstituteId(supabase, {
+        explicitInstituteId: settings?.institute_id,
+      });
 
-      const { data, error } = await supabase.from("whatsapp_message_queue").insert(rows).select("id");
+      const validRows: any[] = [];
+      for (const item of items) {
+        const normalizedPhone = normalizeWhatsAppPhone(item.recipient_phone);
+        if (!normalizedPhone) continue;
+        validRows.push({
+          institute_id: instituteId,
+          student_id: item.student_id,
+          recipient_phone: normalizedPhone,
+          recipient_name: item.recipient_name?.trim() || item.student_name,
+          event_type: "attendance_absent",
+          template_name: "attendance_absent",
+          message_body: item.message_body,
+          parameters: {
+            student_name: item.student_name,
+            batch_name: item.batch_name,
+            date: item.date,
+            recipient_type: item.recipient_type || "parent",
+            initiated_by: item.initiated_by,
+          },
+          status: queueStatus,
+          attempts: 0,
+          max_attempts: 3,
+          error_message: isLive ? null : "Simulated in test mode (WhatsApp credentials not set).",
+          reference_id: item.reference_id || null,
+        });
+      }
+
+      if (validRows.length === 0) {
+        return { queuedCount: 0, error: "None of the selected recipients have a valid 10-digit phone number." };
+      }
+
+      const { data, error } = await supabase.from("whatsapp_message_queue").insert(validRows).select("id");
       if (error) throw error;
 
       return { queuedCount: data?.length || 0 };
@@ -357,29 +407,42 @@ export const whatsappService = {
         return { queuedCount: 0, error: "No eligible invoices with positive balance due found." };
       }
 
-      const rows = eligible.map((item) => ({
-        institute_id: "11111111-2222-3333-4444-555555555555",
-        student_id: item.student_id,
-        recipient_phone: item.recipient_phone?.trim() || "0000000000",
-        recipient_name: item.recipient_name?.trim() || item.student_name,
-        event_type: "fee_due_reminder",
-        template_name: "fee_due_reminder",
-        message_body: item.message_body,
-        parameters: {
-          student_name: item.student_name,
-          amount_due: item.amount_due,
-          fee_title: item.fee_title,
-          recipient_type: item.recipient_type || "parent",
-          initiated_by: item.initiated_by,
-        },
-        status: queueStatus,
-        attempts: 0,
-        max_attempts: 3,
-        error_message: isLive ? null : "Simulated in test mode (WhatsApp credentials not set).",
-        reference_id: item.reference_id || null,
-      }));
+      const instituteId = await requireInstituteId(supabase, {
+        explicitInstituteId: settings?.institute_id,
+      });
 
-      const { data, error } = await supabase.from("whatsapp_message_queue").insert(rows).select("id");
+      const validRows: any[] = [];
+      for (const item of eligible) {
+        const normalizedPhone = normalizeWhatsAppPhone(item.recipient_phone);
+        if (!normalizedPhone) continue;
+        validRows.push({
+          institute_id: instituteId,
+          student_id: item.student_id,
+          recipient_phone: normalizedPhone,
+          recipient_name: item.recipient_name?.trim() || item.student_name,
+          event_type: "fee_due_reminder",
+          template_name: "fee_due_reminder",
+          message_body: item.message_body,
+          parameters: {
+            student_name: item.student_name,
+            amount_due: item.amount_due,
+            fee_title: item.fee_title,
+            recipient_type: item.recipient_type || "parent",
+            initiated_by: item.initiated_by,
+          },
+          status: queueStatus,
+          attempts: 0,
+          max_attempts: 3,
+          error_message: isLive ? null : "Simulated in test mode (WhatsApp credentials not set).",
+          reference_id: item.reference_id || null,
+        });
+      }
+
+      if (validRows.length === 0) {
+        return { queuedCount: 0, error: "None of the selected students have a valid 10-digit phone number." };
+      }
+
+      const { data, error } = await supabase.from("whatsapp_message_queue").insert(validRows).select("id");
       if (error) throw error;
 
       return { queuedCount: data?.length || 0 };

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { X, Plus, Edit2, Trash2, Check, AlertCircle, Layers } from "lucide-react";
-import { Button, Input, LoadingSpinner, Badge } from "../common";
+import { Button, Input, LoadingSpinner, Badge, confirmAction } from "../common";
 import { feesService } from "../../services/feesService";
 import type { FeeStructure } from "../../types/fees";
 
@@ -71,11 +71,16 @@ export const FeeStructuresModal: React.FC<FeeStructuresModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     if (!courseName.trim()) {
       setErrorNotice("Course / Batch name is required.");
       return;
     }
-    if (!totalFee || Number(totalFee) <= 0) {
+    if (!academicYear.trim()) {
+      setErrorNotice("Academic session is required.");
+      return;
+    }
+    if (!totalFee || !Number.isFinite(Number(totalFee)) || Number(totalFee) <= 0) {
       setErrorNotice("Please enter a valid total fee greater than 0.");
       return;
     }
@@ -116,7 +121,13 @@ export const FeeStructuresModal: React.FC<FeeStructuresModalProps> = ({
   };
 
   const handleDelete = async (id: string, name: string) => {
-    if (!window.confirm(`Are you sure you want to delete the fee structure for "${name}"?`)) {
+    const ok = await confirmAction({
+      title: "Delete Fee Structure",
+      message: `Are you sure you want to delete the fee structure for "${name}"?`,
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!ok) {
       return;
     }
 
@@ -156,7 +167,9 @@ export const FeeStructuresModal: React.FC<FeeStructuresModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close fee structures modal"
             className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
           >
             <X size={18} />

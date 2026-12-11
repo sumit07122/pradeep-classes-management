@@ -1,4 +1,4 @@
-export type UserRole = "owner" | "admin" | "teacher" | "student" | "accountant";
+export type UserRole = "admin" | "manager" | "teacher" | "student" | "accountant";
 
 export interface UserProfile {
   id: string;
@@ -37,7 +37,7 @@ export interface RolePermissions {
 }
 
 export const ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
-  owner: {
+  admin: {
     canManageInstitute: true,
     canManageStudents: true,
     canManageTeachers: true,
@@ -52,14 +52,14 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
     canViewReports: true,
     canViewStudentPortal: false,
   },
-  admin: {
+  manager: {
     canManageInstitute: false,
     canManageStudents: true,
     canManageTeachers: true,
     canManageBatches: true,
     canManageAttendance: true,
     canMarkAttendance: true,
-    canManageFees: true,
+    canManageFees: false,
     canManageExams: true,
     canManageHomework: true,
     canManageTimetable: true,

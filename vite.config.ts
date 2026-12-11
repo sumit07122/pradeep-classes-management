@@ -1,5 +1,6 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { createApiMiddlewarePlugin } from "./server/apiMiddleware";
 
 const securityHeaders = {
   "X-Content-Type-Options": "nosniff",
@@ -9,8 +10,10 @@ const securityHeaders = {
   "Cross-Origin-Opener-Policy": "same-origin",
 };
 
-export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  return {
+  plugins: [react(), createApiMiddlewarePlugin(env)],
   esbuild:
     mode === "production"
       ? {
@@ -42,4 +45,5 @@ export default defineConfig(({ mode }) => ({
     port: 3000,
     headers: securityHeaders,
   },
-}));
+  };
+});

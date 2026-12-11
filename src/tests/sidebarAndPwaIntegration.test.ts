@@ -2,51 +2,12 @@ import React from "react";
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { Sidebar } from "../components/layout/Sidebar";
 import { Topbar } from "../components/layout/Topbar";
 import { AppShell } from "../components/layout/AppShell";
 
-describe("Persistent SaaS Sidebar, Topbar & AppShell Integration", () => {
-  it("renders Sidebar without legacy institute-switch dropdown", () => {
-    const sidebarMarkup = renderToStaticMarkup(
-      React.createElement(
-        MemoryRouter,
-        null,
-        React.createElement(Sidebar, {
-          isOpen: false,
-          onClose: () => {},
-          userRole: "student",
-          onSignOut: () => {},
-        })
-      )
-    );
-
-    expect(sidebarMarkup).not.toContain("institute-switch");
-    expect(sidebarMarkup).not.toContain("ChevronDown");
-    expect(sidebarMarkup).toContain("Pradeep Classes");
-    expect(sidebarMarkup).toContain("sidebar-close-btn");
-  });
-
-  it("applies sidebar-collapsed class when isCollapsed is true", () => {
-    const collapsedSidebarMarkup = renderToStaticMarkup(
-      React.createElement(
-        MemoryRouter,
-        null,
-        React.createElement(Sidebar, {
-          isOpen: false,
-          onClose: () => {},
-          isCollapsed: true,
-          userRole: "admin",
-          onSignOut: () => {},
-        })
-      )
-    );
-
-    expect(collapsedSidebarMarkup).toContain("sidebar-collapsed");
-  });
-
-  it("renders All Modules / Menu launcher button on Topbar for all operational roles", () => {
-    for (const role of ["student", "teacher", "admin", "owner", "accountant"] as const) {
+describe("Full-Width Topbar & Sidebar-Free AppShell Integration", () => {
+  it("renders Topbar with Brand Home link, All Modules Menu launcher, and breadcrumbs without header quick buttons", () => {
+    for (const role of ["student", "teacher", "admin", "admin", "accountant"] as const) {
       const topbarMarkup = renderToStaticMarkup(
         React.createElement(
           MemoryRouter,
@@ -59,12 +20,17 @@ describe("Persistent SaaS Sidebar, Topbar & AppShell Integration", () => {
         )
       );
 
+      expect(topbarMarkup).toContain("Pradeep Classes");
       expect(topbarMarkup).toContain('href="/menu"');
       expect(topbarMarkup).toContain("All Modules Menu");
+      expect(topbarMarkup).toContain('aria-label="Breadcrumb"');
+      expect(topbarMarkup).not.toContain('aria-label="Primary Workspace Navigation"');
+      expect(topbarMarkup).not.toContain("sidebar-toggle-btn");
+      expect(topbarMarkup).not.toContain("institute-switch");
     }
   });
 
-  it("integrates AppShell cleanly around route children", () => {
+  it("integrates AppShell cleanly around route children without any left sidebar element", () => {
     const appShellMarkup = renderToStaticMarkup(
       React.createElement(
         MemoryRouter,
@@ -83,6 +49,8 @@ describe("Persistent SaaS Sidebar, Topbar & AppShell Integration", () => {
 
     expect(appShellMarkup).toContain("main-area");
     expect(appShellMarkup).toContain("Hello Content");
+    expect(appShellMarkup).not.toContain("<aside");
+    expect(appShellMarkup).not.toContain("sidebar-is-collapsed");
     expect(appShellMarkup).not.toContain("institute-switch");
   });
 });

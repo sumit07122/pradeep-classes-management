@@ -1,46 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { buildCorsHeaders, readJsonBodyWithLimit, rejectUntrustedOrigin } from "../_shared/cors.ts";
 
-const DEFAULT_ALLOWED_ORIGINS = new Set([
-  "https://app.pradeepclasses.in",
-  "https://pradeepclasses.in",
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
-]);
-
-const ALLOWED_ORIGIN_PATTERNS = [
-  /^https:\/\/[a-z0-9-]+\.pradeepclasses\.in$/i,
-  /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-east1\.run\.app$/i,
-  /^https:\/\/[a-z0-9-]+\.vercel\.app$/i,
-  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i,
-];
-
-const VALID_TARGET_ROLES = new Set(["admin", "accountant", "teacher", "student"]);
-
-function isTrustedOrigin(origin: string, configuredOrigins: string[]): boolean {
-  if (!origin) return false;
-  if (configuredOrigins.includes(origin)) return true;
-  if (DEFAULT_ALLOWED_ORIGINS.has(origin)) return true;
-  return ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin));
-}
-
-function buildCorsHeaders(req: Request): Record<string, string> {
-  const configuredOrigins = (Deno.env.get("ALLOWED_ORIGIN") || "")
-    .split(",")
-    .map((o) => o.trim())
-    .filter(Boolean);
-  const reqOrigin = (req.headers.get("origin") || "").trim();
-  const allowOrigin = isTrustedOrigin(reqOrigin, configuredOrigins)
-    ? reqOrigin
-    : configuredOrigins[0] || "https://app.pradeepclasses.in";
-
-  return {
-    "Access-Control-Allow-Origin": allowOrigin,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Vary": "Origin",
-  };
-}
+const VALID_TARGET_ROLES = new Set(["admin", "manager", "accountant", "teacher", "student"]);
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -49,7 +11,10 @@ function isUuid(value: string): boolean {
 }
 
 Deno.serve(async (req: Request) => {
-  const corsHeaders = buildCorsHeaders(req);
+  const originReject = rejectUntrustedOrigin(req, "POST, OPTIONS");
+  if (originReject) return originReject;
+
+  const corsHeaders = buildCorsHeaders(req, "POST, OPTIONS");
 
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -65,9 +30,9 @@ Deno.serve(async (req: Request) => {
   try {
     const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").trim();
     const supabaseServiceKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
-    const supabaseAnonKey = (Deno.env.get("SUPABASE_ANON_KEY") ?? supabaseServiceKey).trim();
+    const supabaseAnonKey = (Deno.env.get("SUPABASE_ANON_KEY") ?? "").trim();
 
-    if (!supabaseUrl || !supabaseServiceKey) {
+    if (!supabaseUrl || !supabaseServiceKey || !supabaseAnonKey) {
       return new Response(JSON.stringify({ error: "Service configuration unavailable." }), {
         status: 503,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -83,7 +48,14 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const body = await req.json().catch(() => null);
+    const parsed = await readJsonBodyWithLimit(req, 8_192);
+    if (!parsed.ok) {
+      return new Response(JSON.stringify({ error: parsed.error }), {
+        status: parsed.status,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const body = parsed.data;
     const targetUserId = typeof body?.targetUserId === "string" ? body.targetUserId.trim() : "";
     if (!targetUserId || !isUuid(targetUserId)) {
       return new Response(JSON.stringify({ error: "Valid targetUserId is required." }), {
@@ -114,17 +86,12 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // 2. Verify caller role and institute (fail closed on missing institute_id)
+    // 2. Verify caller role and assigned institute (fail closed — never synthesize a default tenant)
     const { data: callerProfile, error: callerProfErr } = await adminClient
       .from("profiles")
       .select("id, full_name, role, institute_id, is_active")
       .eq("id", callerUser.id)
       .maybeSingle();
-
-    const DEFAULT_INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
-    if (callerProfile && !callerProfile.institute_id) {
-      callerProfile.institute_id = DEFAULT_INSTITUTE_ID;
-    }
 
     if (
       callerProfErr ||
@@ -134,7 +101,7 @@ Deno.serve(async (req: Request) => {
       !["owner", "admin"].includes(String(callerProfile.role || ""))
     ) {
       return new Response(
-        JSON.stringify({ error: "Unauthorized: Management clearance is required to impersonate accounts." }),
+        JSON.stringify({ error: "Unauthorized: Management clearance with assigned institute is required to impersonate accounts." }),
         {
           status: 403,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -142,7 +109,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 3. Load target profile and enforce tenant isolation + privilege hierarchy
+    // 3. Load target profile and enforce strict tenant isolation + privilege hierarchy
     const { data: targetProfile, error: targetProfErr } = await adminClient
       .from("profiles")
       .select("id, full_name, role, phone, created_at, institute_id, is_active")
@@ -156,11 +123,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if (!targetProfile.institute_id) {
-      targetProfile.institute_id = DEFAULT_INSTITUTE_ID;
-    }
-
-    if (targetProfile.institute_id !== callerProfile.institute_id) {
+    if (!targetProfile.institute_id || targetProfile.institute_id !== callerProfile.institute_id) {
       return new Response(JSON.stringify({ error: "Unauthorized: Cross-tenant impersonation denied." }), {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -236,7 +199,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // 5. Record immutable audit trail entry
+    // 5. Record immutable audit trail entry strictly under caller's institute
     await adminClient.from("audit_logs").insert({
       actor_id: callerUser.id,
       action: "ADMIN_IMPERSONATE_USER",
@@ -263,6 +226,7 @@ Deno.serve(async (req: Request) => {
           id: targetProfile.id,
           full_name: targetProfile.full_name,
           role: targetRole,
+          institute_id: targetProfile.institute_id,
           phone: targetProfile.phone || undefined,
           created_at: targetProfile.created_at,
         },

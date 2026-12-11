@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   RefreshCw,
   Layers,
+  Printer,
 } from "lucide-react";
 import { Button, LoadingSpinner, Badge, AlertNotice } from "../components/common";
 import { WaveHeroCard } from "../components/hub";
@@ -23,6 +24,7 @@ import { feesService } from "../services/feesService";
 import { batchesService } from "../services/batchesService";
 import { academicsService } from "../services/academicsService";
 import { attendanceService } from "../services/attendanceService";
+import { enquiryService, type AdmissionEnquiry } from "../services/enquiryService";
 import {
   getFinancialDashboard,
   getIncomes,
@@ -32,6 +34,14 @@ import {
 } from "../services/financeService";
 import { backupService } from "../services/backupService";
 import { exportStudentsToCSV, exportToCSV } from "../utils/csvExport";
+import {
+  computeFinancialAnalytics,
+  computeEnquiryFunnelAnalytics,
+} from "../utils/phase6Analytics";
+import {
+  printExecutiveFinancialReportPdf,
+  printEnquiryFunnelReportPdf,
+} from "../utils/pdfReportGenerator";
 import { sanitizeCsvCell } from "../utils/sanitize";
 import { getLocalIsoDate } from "../utils/dateHelpers";
 import { useAuth } from "../hooks/useAuth";
@@ -48,7 +58,7 @@ import type {
 export const Reports: React.FC = () => {
   const { role } = useAuth();
   const isOwnerOrAdmin =
-    role === "owner" || role === "admin";
+    role === "admin";
 
   const todayStr = getLocalIsoDate();
   const requestSeqRef = useRef(0);
@@ -63,7 +73,12 @@ export const Reports: React.FC = () => {
   // Global Filters for Exports
   const [selectedBatchId, setSelectedBatchId] = useState<string>("all");
   const [attendanceDate, setAttendanceDate] = useState<string>(todayStr);
-  const [startDate, setStartDate] = useState<string>("2026-12-02");
+  const defaultFiscalStart = (() => {
+    const now = new Date();
+    const fyYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+    return `${fyYear}-04-01`;
+  })();
+  const [startDate, setStartDate] = useState<string>(defaultFiscalStart);
   const [endDate, setEndDate] = useState<string>(todayStr);
 
   // Loaded Datasets
@@ -76,6 +91,7 @@ export const Reports: React.FC = () => {
   const [incomes, setIncomes] = useState<InstituteIncome[]>([]);
   const [expenses, setExpenses] = useState<InstituteExpense[]>([]);
   const [feePayments, setFeePayments] = useState<RecentFeePaymentRow[]>([]);
+  const [enquiries, setEnquiries] = useState<AdmissionEnquiry[]>([]);
   const [auditLogsCount, setAuditLogsCount] = useState<number>(0);
 
   useEffect(() => {
@@ -87,7 +103,7 @@ export const Reports: React.FC = () => {
     setLoading(true);
     try {
       const filters = {
-        startDate: startDate || "2026-12-02",
+        startDate: startDate || undefined,
         endDate: endDate || undefined,
       };
       const [
@@ -96,11 +112,12 @@ export const Reports: React.FC = () => {
         feeRes,
         fSum,
         examRes,
-        dashSum,
-        incRes,
-        expRes,
-        payRes,
-        auditRes,
+        dashOutcome,
+        incOutcome,
+        expOutcome,
+        payOutcome,
+        enqOutcome,
+        auditOutcome,
       ] = await Promise.all([
         studentsService.getStudents(),
         batchesService.getBatches(),
@@ -111,26 +128,55 @@ export const Reports: React.FC = () => {
         }),
         feesService.getFeeSummary(),
         academicsService.getExams(selectedBatchId !== "all" ? selectedBatchId : undefined),
-        getFinancialDashboard(filters.startDate, filters.endDate).catch(() => null),
-        getIncomes(filters).catch(() => []),
-        getExpenses(filters).catch(() => []),
-        getRecentFeePayments({ ...filters, limit: 2000 }).catch(() => []),
+        getFinancialDashboard(filters.startDate, filters.endDate)
+          .then((data) => ({ data, error: null as string | null }))
+          .catch((e: any) => ({ data: null, error: e?.message || "Financial summary unavailable" })),
+        getIncomes(filters)
+          .then((data) => ({ data, error: null as string | null }))
+          .catch((e: any) => ({ data: [] as InstituteIncome[], error: e?.message || "Income ledger unavailable" })),
+        getExpenses(filters)
+          .then((data) => ({ data, error: null as string | null }))
+          .catch((e: any) => ({ data: [] as InstituteExpense[], error: e?.message || "Expense ledger unavailable" })),
+        getRecentFeePayments({ ...filters, limit: 2000 })
+          .then((data) => ({ data, error: null as string | null }))
+          .catch((e: any) => ({ data: [] as RecentFeePaymentRow[], error: e?.message || "Payment receipts unavailable" })),
+        enquiryService.listEnquiries().catch((e: any) => ({ data: [] as AdmissionEnquiry[], error: e?.message })),
         isOwnerOrAdmin
-          ? backupService.listAuditLogs(250).catch(() => ({ data: [] }))
-          : Promise.resolve({ data: [] }),
+          ? backupService.listAuditLogs(250).catch((e: any) => ({ data: [], error: e?.message || "Audit logs unavailable" }))
+          : Promise.resolve({ data: [], error: undefined }),
       ]);
 
       if (reqId !== requestSeqRef.current) return;
+      const warnings = [
+        stuRes.error,
+        batchRes.error,
+        feeRes.error,
+        examRes.error,
+        dashOutcome.error,
+        incOutcome.error,
+        expOutcome.error,
+        payOutcome.error,
+        auditOutcome.error,
+      ].filter(Boolean) as string[];
+
       setStudents(stuRes.data || []);
       setBatches(batchRes.data || []);
       setFeeRecords(feeRes.data || []);
       setFeeSummary(fSum);
       setExams(examRes.data || []);
-      setFinSummary(dashSum);
-      setIncomes(incRes || []);
-      setExpenses(expRes || []);
-      setFeePayments(payRes || []);
-      setAuditLogsCount((auditRes.data || []).length);
+      setFinSummary(dashOutcome.data);
+      setIncomes(incOutcome.data || []);
+      setExpenses(expOutcome.data || []);
+      setFeePayments(payOutcome.data || []);
+      setEnquiries(enqOutcome.data || []);
+      setAuditLogsCount((auditOutcome.data || []).length);
+
+      if (warnings.length > 0) {
+        setNotice({
+          type: "error",
+          message: `Some report datasets failed to load cleanly: ${warnings[0]}`,
+        });
+      }
     } catch (err: any) {
       if (reqId !== requestSeqRef.current) return;
       console.error("Failed to load Export Hub data:", err);
@@ -162,9 +208,41 @@ export const Reports: React.FC = () => {
   const filteredFeeRecords = useMemo(() => {
     if (selectedBatchId === "all") return feeRecords;
     return feeRecords.filter(
-      (r) => Boolean(selectedBatch && r.batch_name === selectedBatch.name)
+      (r) =>
+        (r.batch_id && r.batch_id === selectedBatchId) ||
+        Boolean(selectedBatch && r.batch_name === selectedBatch.name)
     );
   }, [feeRecords, selectedBatchId, selectedBatch]);
+
+  const financialAnalytics = useMemo(
+    () =>
+      computeFinancialAnalytics({
+        feeRecords: filteredFeeRecords,
+        incomes,
+        expenses,
+        feePayments,
+      }),
+    [filteredFeeRecords, incomes, expenses, feePayments]
+  );
+
+  const enquiryFunnelAnalytics = useMemo(
+    () => computeEnquiryFunnelAnalytics(enquiries),
+    [enquiries]
+  );
+
+  const handlePrintExecutiveFinancialPdf = () => {
+    printExecutiveFinancialReportPdf({
+      analytics: financialAnalytics,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+    });
+  };
+
+  const handlePrintEnquiryFunnelPdf = () => {
+    printEnquiryFunnelReportPdf({
+      enquiries,
+    });
+  };
 
   // 1. Export Student Directory CSV
   const handleExportStudents = () => {
@@ -194,6 +272,10 @@ export const Reports: React.FC = () => {
 
   // 3. Export Daily Attendance Roll Call CSV
   const handleExportAttendanceRoll = async () => {
+    if (!attendanceDate || attendanceDate > todayStr) {
+      setNotice({ type: "error", message: "Attendance export date cannot be in the future." });
+      return;
+    }
     const targetBatchId =
       selectedBatchId !== "all" ? selectedBatchId : batches[0]?.id || "";
     if (!targetBatchId) {
@@ -263,7 +345,7 @@ export const Reports: React.FC = () => {
           parent_phone: d.parent_phone || "",
           student_phone: d.phone || "",
         })),
-        `Defaulters_${(targetBatch?.name || "Batch").replace(/\s+/g, "_")}_${todayStr}`,
+        `Defaulters_${(targetBatch?.name || "Batch").replace(/[^a-zA-Z0-9_-]+/g, "_")}_${todayStr}`,
         [
           { key: "admission_no", label: "Admission No" },
           { key: "full_name", label: "Student Name" },
@@ -488,7 +570,11 @@ export const Reports: React.FC = () => {
             <input
               type="date"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setStartDate(val);
+                if (val && endDate && val > endDate) setEndDate(val);
+              }}
               className="bg-transparent font-semibold text-slate-800 dark:text-slate-100 focus:outline-none tabular-nums"
             />
           </div>
@@ -500,7 +586,11 @@ export const Reports: React.FC = () => {
             <input
               type="date"
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setEndDate(val);
+                if (val && startDate && val < startDate) setStartDate(val);
+              }}
               className="bg-transparent font-semibold text-slate-800 dark:text-slate-100 focus:outline-none tabular-nums"
             />
           </div>
@@ -611,18 +701,28 @@ export const Reports: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
               Surplus: ₹{(finSummary?.net_operating_surplus ?? 0).toLocaleString("en-IN")}
             </span>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handleExportFinancialPnl}
-              icon={<Download size={14} />}
-            >
-              Download P&amp;L CSV
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handlePrintExecutiveFinancialPdf}
+                icon={<Printer size={14} />}
+              >
+                PDF
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleExportFinancialPnl}
+                icon={<Download size={14} />}
+              >
+                CSV
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -765,19 +865,128 @@ export const Reports: React.FC = () => {
                 </div>
               </div>
 
-              <Button
-                variant="primary"
-                size="sm"
-                isLoading={exportingKey === "audit_log"}
-                onClick={handleExportAuditLog}
-                icon={<Download size={14} />}
-                className="shrink-0"
-              >
-                Download Security Audit CSV
-              </Button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handlePrintEnquiryFunnelPdf}
+                  icon={<Printer size={14} />}
+                >
+                  Admissions Funnel PDF
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handlePrintExecutiveFinancialPdf}
+                  icon={<Printer size={14} />}
+                >
+                  Executive Financial PDF
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  isLoading={exportingKey === "audit_log"}
+                  onClick={handleExportAuditLog}
+                  icon={<Download size={14} />}
+                >
+                  Download Security Audit CSV
+                </Button>
+              </div>
             </div>
           </div>
         )}
+      </div>
+
+      {/* Phase 6: Receivables Aging & Batch Fee Realization Analytics Table */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-base font-['Manrope']">
+                Receivables Aging &amp; Automated Reminder Summary
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Overdue fee distribution by aging tier ({financialAnalytics.aging.candidates.length} unpaid invoices)
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handlePrintExecutiveFinancialPdf}
+              icon={<Printer size={13} />}
+            >
+              Print PDF
+            </Button>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 text-xs tabular-nums">
+            {financialAnalytics.aging.buckets.slice(0, 4).map((b) => {
+              const cardClass =
+                b.bucket === "critical_31_plus"
+                  ? "bg-rose-50/70 dark:bg-rose-950/40 border-rose-200/70 dark:border-rose-800 text-rose-900 dark:text-rose-200"
+                  : b.bucket === "overdue_8_to_30"
+                  ? "bg-orange-50/70 dark:bg-orange-950/40 border-orange-200/70 dark:border-orange-800 text-orange-900 dark:text-orange-200"
+                  : b.bucket === "current_due"
+                  ? "bg-amber-50/70 dark:bg-amber-950/40 border-amber-200/70 dark:border-amber-800 text-amber-900 dark:text-amber-200"
+                  : "bg-blue-50/70 dark:bg-blue-950/40 border-blue-200/70 dark:border-blue-800 text-blue-900 dark:text-blue-200";
+              return (
+                <div key={b.bucket} className={`p-3 rounded-xl border ${cardClass}`}>
+                  <div className="font-bold">{b.label}</div>
+                  <div className="text-base font-extrabold mt-1">
+                    ₹{b.totalAmount.toLocaleString("en-IN")}
+                  </div>
+                  <div className="text-[11px] opacity-75">
+                    {b.count} invoices ({b.sharePercent}%)
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-base font-['Manrope']">
+                Admissions &amp; Enquiry Funnel Analytics
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Conversion velocity across {enquiryFunnelAnalytics.totalLeads} recorded enquiries
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handlePrintEnquiryFunnelPdf}
+              icon={<Printer size={13} />}
+            >
+              Funnel PDF
+            </Button>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5 text-xs tabular-nums">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Contacted Rate</div>
+              <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5">
+                {enquiryFunnelAnalytics.contactEngagementRatePercent}%
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/40">
+              <div className="text-[11px] text-amber-800 dark:text-amber-300">Demo Scheduled</div>
+              <div className="text-lg font-extrabold text-amber-900 dark:text-amber-200 mt-0.5">
+                {enquiryFunnelAnalytics.demoBookingRatePercent}%
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/40">
+              <div className="text-[11px] text-emerald-800 dark:text-emerald-300">Enrolled Rate</div>
+              <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                {enquiryFunnelAnalytics.enrollmentConversionRatePercent}%
+              </div>
+            </div>
+          </div>
+          <div className="text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between pt-1 tabular-nums">
+            <span>Active Follow-Up Pipeline: <b>{enquiryFunnelAnalytics.activePipelineCount} leads</b></span>
+            <span>Enrolled: <b className="text-emerald-700 dark:text-emerald-400">{enquiryFunnelAnalytics.enrolledCount} students</b></span>
+          </div>
+        </div>
       </div>
 
       {/* Live Batch Enrollment & Financial Summary Preview */}

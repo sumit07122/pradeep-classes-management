@@ -89,7 +89,7 @@ export const DashboardRoleSettingsPanel: React.FC<DashboardRoleSettingsPanelProp
                 <Activity size={13} />
                 <span>Audit Log</span>
               </Link>
-              {role === "owner" && (
+              {role === "admin" && (
                 <Link
                   to="/settings/backup"
                   className="px-3 py-1.5 rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/70 dark:bg-purple-950/50 text-xs font-bold text-purple-800 dark:text-purple-300 hover:bg-purple-100/70 inline-flex items-center gap-1.5"

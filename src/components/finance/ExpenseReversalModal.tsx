@@ -21,12 +21,20 @@ export const ExpenseReversalModal: React.FC<ExpenseReversalModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (isOpen) {
+      setReason("");
+      setError(null);
+    }
+  }, [isOpen, expense?.id]);
+
   if (!isOpen || !expense) return null;
 
   const handleReverse = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reason.trim()) {
-      setError("A formal reversal reason is required for financial audit tracking.");
+    if (isSubmitting) return;
+    if (reason.trim().length < 3) {
+      setError("A formal reversal reason (at least 3 characters) is required for financial audit tracking.");
       return;
     }
 
@@ -55,7 +63,9 @@ export const ExpenseReversalModal: React.FC<ExpenseReversalModalProps> = ({
             <h3 className="text-sm font-bold font-['Manrope']">Audit Expense Reversal</h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close expense reversal modal"
             className="p-1 rounded-lg text-rose-200 hover:text-white hover:bg-white/10"
           >
             <X size={18} />

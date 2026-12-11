@@ -1,49 +1,17 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
-
-const DEFAULT_ALLOWED_ORIGINS = new Set([
-  "https://app.pradeepclasses.in",
-  "https://pradeepclasses.in",
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
-]);
-
-const ALLOWED_ORIGIN_PATTERNS = [
-  /^https:\/\/[a-z0-9-]+\.pradeepclasses\.in$/i,
-  /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-east1\.run\.app$/i,
-  /^https:\/\/[a-z0-9-]+\.vercel\.app$/i,
-  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i,
-];
+import {
+  buildCorsHeaders,
+  getTrustedClientIp,
+  isTrustedOrigin,
+  readJsonBodyWithLimit,
+  rejectUntrustedOrigin,
+} from "../_shared/cors.ts";
 
 const VALID_APP_ROLES = new Set(["owner", "admin", "accountant", "teacher", "student"]);
 const MAX_ATTEMPTS = 5;
-const WINDOW_MS = 60_000;
-const LOCKOUT_MS = 60_000;
-
-function isTrustedOrigin(origin: string, configuredOrigins: string[]): boolean {
-  if (!origin) return false;
-  if (configuredOrigins.includes(origin)) return true;
-  if (DEFAULT_ALLOWED_ORIGINS.has(origin)) return true;
-  return ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin));
-}
-
-function buildCorsHeaders(req: Request): Record<string, string> {
-  const configuredOrigins = (Deno.env.get("ALLOWED_ORIGIN") || "")
-    .split(",")
-    .map((o) => o.trim())
-    .filter(Boolean);
-  const reqOrigin = (req.headers.get("origin") || "").trim();
-  const allowOrigin = isTrustedOrigin(reqOrigin, configuredOrigins)
-    ? reqOrigin
-    : configuredOrigins[0] || "https://app.pradeepclasses.in";
-
-  return {
-    "Access-Control-Allow-Origin": allowOrigin,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Vary": "Origin",
-  };
-}
+const WINDOW_SECONDS = 60;
+const LOCKOUT_SECONDS = 60;
 
 async function sha256Hex(value: string): Promise<string> {
   const data = new TextEncoder().encode(value);
@@ -53,21 +21,13 @@ async function sha256Hex(value: string): Promise<string> {
     .join("");
 }
 
-function getClientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return (
-    req.headers.get("cf-connecting-ip") ||
-    req.headers.get("x-real-ip") ||
-    "unknown-ip"
-  ).trim();
-}
-
 Deno.serve(async (req: Request) => {
-  const corsHeaders = buildCorsHeaders(req);
+  const reqOrigin = (req.headers.get("origin") || "").trim();
+  if (reqOrigin && !isTrustedOrigin(reqOrigin)) {
+    return rejectUntrustedOrigin(req, "POST, OPTIONS")!;
+  }
+
+  const corsHeaders = buildCorsHeaders(req, "POST, OPTIONS");
 
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -83,16 +43,23 @@ Deno.serve(async (req: Request) => {
   try {
     const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").trim();
     const supabaseServiceKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
-    const supabaseAnonKey = (Deno.env.get("SUPABASE_ANON_KEY") ?? supabaseServiceKey).trim();
+    const supabaseAnonKey = (Deno.env.get("SUPABASE_ANON_KEY") ?? "").trim();
 
-    if (!supabaseUrl || !supabaseServiceKey) {
+    if (!supabaseUrl || !supabaseServiceKey || !supabaseAnonKey) {
       return new Response(JSON.stringify({ error: "Authentication service unavailable" }), {
         status: 503,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const body = await req.json().catch(() => null);
+    const parsed = await readJsonBodyWithLimit(req, 8_192);
+    if (!parsed.ok) {
+      return new Response(JSON.stringify({ error: parsed.error }), {
+        status: parsed.status,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const body = parsed.data;
     const rawIdentifier = typeof body?.identifier === "string" ? body.identifier.trim() : "";
     const password = typeof body?.password === "string" ? body.password : "";
 
@@ -104,7 +71,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const normalizedIdentifier = rawIdentifier.toLowerCase();
-    const clientIp = getClientIp(req);
+    const clientIp = getTrustedClientIp(req);
 
     const [identifierHash, ipHash] = await Promise.all([
       sha256Hex(`id:${normalizedIdentifier}`),
@@ -112,64 +79,46 @@ Deno.serve(async (req: Request) => {
     ]);
 
     const adminClient = createClient(supabaseUrl, supabaseServiceKey);
-    const now = new Date();
 
-    // 1. Enforce persistent server-side rate limit
-    const { data: attemptRow } = await adminClient
-      .from("auth_login_attempts")
-      .select("id, failed_count, first_failed_at, locked_until")
-      .eq("identifier_hash", identifierHash)
-      .eq("ip_hash", ipHash)
-      .maybeSingle();
+    // 1. Check atomic PostgreSQL rate-limit status before any credential work
+    const { data: rateStatus } = await adminClient.rpc("auth_check_rate_limit", {
+      p_identifier_hash: identifierHash,
+      p_ip_hash: ipHash,
+    });
 
-    if (attemptRow?.locked_until) {
-      const lockedUntilMs = Date.parse(attemptRow.locked_until);
-      if (!Number.isNaN(lockedUntilMs) && lockedUntilMs > now.getTime()) {
-        const retryAfter = Math.max(1, Math.ceil((lockedUntilMs - now.getTime()) / 1000));
-        return new Response(
-          JSON.stringify({
-            error: `Too many failed sign-in attempts. Wait ${retryAfter}s before trying again.`,
-            retryAfterSeconds: retryAfter,
-          }),
-          {
-            status: 429,
-            headers: {
-              ...corsHeaders,
-              "Content-Type": "application/json",
-              "Retry-After": String(retryAfter),
-            },
-          }
-        );
-      }
+    if (rateStatus?.locked) {
+      const retryAfter = Math.max(1, Number(rateStatus.retry_after_seconds || LOCKOUT_SECONDS));
+      return new Response(
+        JSON.stringify({
+          error: `Too many failed sign-in attempts. Wait ${retryAfter}s before trying again.`,
+          retryAfterSeconds: retryAfter,
+        }),
+        {
+          status: 429,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+            "Retry-After": String(retryAfter),
+          },
+        }
+      );
     }
 
     const recordFailure = async (): Promise<number | null> => {
-      const firstFailedMs = attemptRow?.first_failed_at
-        ? Date.parse(attemptRow.first_failed_at)
-        : 0;
-      const withinWindow = firstFailedMs > 0 && now.getTime() - firstFailedMs <= WINDOW_MS;
-      const nextCount = withinWindow ? (attemptRow?.failed_count || 0) + 1 : 1;
-      const lockedUntil =
-        nextCount >= MAX_ATTEMPTS ? new Date(now.getTime() + LOCKOUT_MS).toISOString() : null;
-
-      await adminClient.from("auth_login_attempts").upsert(
-        {
-          identifier_hash: identifierHash,
-          ip_hash: ipHash,
-          failed_count: nextCount,
-          first_failed_at: withinWindow && attemptRow?.first_failed_at
-            ? attemptRow.first_failed_at
-            : now.toISOString(),
-          last_failed_at: now.toISOString(),
-          locked_until: lockedUntil,
-        },
-        { onConflict: "identifier_hash,ip_hash" }
-      );
-
-      return lockedUntil ? Math.ceil(LOCKOUT_MS / 1000) : null;
+      const { data: failRes } = await adminClient.rpc("auth_record_failed_login", {
+        p_identifier_hash: identifierHash,
+        p_ip_hash: ipHash,
+        p_max_attempts: MAX_ATTEMPTS,
+        p_window_seconds: WINDOW_SECONDS,
+        p_lockout_seconds: LOCKOUT_SECONDS,
+      });
+      if (failRes?.locked) {
+        return Math.max(1, Number(failRes.retry_after_seconds || LOCKOUT_SECONDS));
+      }
+      return null;
     };
 
-    // 2. Resolve login identifier strictly server-side (never exposed to browser)
+    // 2. Resolve login identifier strictly server-side
     const { data: resolvedEmail } = await adminClient.rpc("resolve_login_identifier", {
       p_input: rawIdentifier,
     });
@@ -216,10 +165,10 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 4. Verify active provisioned institute profile with valid non-legacy role (fail closed)
+    // 4. Verify active provisioned institute profile with valid role AND assigned institute_id (fail closed)
     const { data: profile, error: profileError } = await adminClient
       .from("profiles")
-      .select("id, full_name, role, phone, created_at, is_active")
+      .select("id, full_name, role, institute_id, phone, created_at, is_active")
       .eq("id", signInData.user.id)
       .maybeSingle();
 
@@ -227,6 +176,7 @@ Deno.serve(async (req: Request) => {
       profileError ||
       !profile ||
       profile.is_active === false ||
+      !profile.institute_id ||
       !VALID_APP_ROLES.has(String(profile.role || ""))
     ) {
       await recordFailure();
@@ -241,12 +191,12 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 5. Clear server-side failure counter on valid login
-    if (attemptRow?.id) {
-      await adminClient.from("auth_login_attempts").delete().eq("id", attemptRow.id);
-    }
+    // 5. Clear server-side failure counter atomically on valid login
+    await adminClient.rpc("auth_clear_login_attempts", {
+      p_identifier_hash: identifierHash,
+      p_ip_hash: ipHash,
+    });
 
-    // Return ONLY opaque session tokens + authorized user profile (never leak internal account heuristics)
     return new Response(
       JSON.stringify({
         success: true,
@@ -259,6 +209,7 @@ Deno.serve(async (req: Request) => {
           id: profile.id,
           full_name: profile.full_name,
           role: profile.role,
+          institute_id: profile.institute_id,
           phone: profile.phone || undefined,
           created_at: profile.created_at,
         },

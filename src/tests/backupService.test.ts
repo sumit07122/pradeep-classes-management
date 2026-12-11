@@ -55,6 +55,10 @@ export async function runBackupServiceTests() {
         mockTableCalls.push({ table, query: { ...queryState, isSingle: true } });
         return mockFromHandler(table, { ...queryState, isSingle: true });
       },
+      maybeSingle: async () => {
+        mockTableCalls.push({ table, query: { ...queryState, isSingle: true } });
+        return mockFromHandler(table, { ...queryState, isSingle: true });
+      },
       then(resolve: any, reject: any) {
         mockTableCalls.push({ table, query: { ...queryState } });
         return mockFromHandler(table, queryState).then(resolve, reject);
@@ -398,7 +402,7 @@ export async function runBackupServiceTests() {
         institute_id: "inst-1",
         backup_type: "manual_export",
         created_at: "2026-11-22T09:00:00Z",
-        created_by: "u-owner-1",
+        created_by: "u-admin-1",
         record_counts: { students: 10, teachers: 2 },
         checksum: "abc1234",
         notes: "Manual export via admin_export_institute_backup",
@@ -408,7 +412,7 @@ export async function runBackupServiceTests() {
         institute_id: "inst-1",
         backup_type: "pre_restore_snapshot",
         created_at: "2026-11-21T18:00:00Z",
-        created_by: "u-owner-1",
+        created_by: "u-admin-1",
         record_counts: { students: 8, teachers: 2 },
         checksum: "def5678",
         notes: "Automatic pre-restore safety snapshot",

@@ -3,6 +3,13 @@ import { Link, useNavigate } from "react-router-dom";
 import { openExternalUrl } from "../utils/domHelpers";
 import { sanitizeSafeUrl } from "../utils/sanitize";
 import { getQueryCache, setQueryCache, invalidateQueryCache } from "../utils/queryCache";
+import { requireInstituteId } from "../utils/tenantContext";
+import {
+  validateStudentDocumentFile,
+  validateDocumentBinarySignature,
+  buildSafeStudentDocumentPath,
+  extractSafeStorageObjectPath,
+} from "../utils/documentValidation";
 import {
   IndianRupee,
   Flame,
@@ -15,7 +22,13 @@ import {
   KeyRound,
   Camera,
   AlertTriangle,
+  Printer,
+  Users,
 } from "lucide-react";
+import {
+  printStudentProgressReportCardPdf,
+  printStudentFeeStatementPdf,
+} from "../utils/pdfReportGenerator";
 import { useAuth } from "../hooks/useAuth";
 import { Badge, Button, AlertNotice, Modal } from "../components/common";
 import { BentoSkeleton } from "../components/hub";
@@ -38,6 +51,7 @@ import { getFinanceSettings } from "../utils/roleCapabilities";
 import { buildPortalFeeInstructions } from "../utils/portalHubHelpers";
 import {
   getRoleSpecification,
+  canUseRolePreviewFallback,
   getStudentSettings,
   saveStudentSettings,
   type StudentPortalSettings,
@@ -86,7 +100,7 @@ export interface PortalProps {
 }
 
 export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
-  const { user } = useAuth();
+  const { user, impersonation } = useAuth();
   const navigate = useNavigate();
   const hasLoadedOnceRef = useRef(false);
   const requestSeqRef = useRef(0);
@@ -109,7 +123,23 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
     photo_url?: string | null;
     is_profile_locked?: boolean;
     phone?: string;
+    parent_name?: string;
   } | null>(null);
+  const [linkedWards, setLinkedWards] = useState<
+    {
+      id: string;
+      full_name: string;
+      admission_no: string;
+      batch_id: string;
+      batch_name: string;
+      course_name: string;
+      photo_url?: string | null;
+      is_profile_locked?: boolean;
+      phone?: string;
+      parent_name?: string;
+    }[]
+  >([]);
+  const [selectedWardId, setSelectedWardId] = useState<string>("");
 
   const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
   const [attendanceStats, setAttendanceStats] = useState<StudentAttendanceStats | null>(null);
@@ -196,19 +226,22 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
     navigate(pathMap[tab]);
   };
 
-  const loadPortalData = async (forceRefresh = false) => {
+  const loadPortalData = async (forceRefresh = false, explicitWardId?: string) => {
     const reqId = ++requestSeqRef.current;
     if (!supabase || !user) {
       setLoading(false);
       return;
     }
 
-    const cacheKey = `portal:${user.id}:${user.role}`;
+    const activeWardId = explicitWardId ?? selectedWardId;
+    const modeTag = impersonation?.isActive ? "preview" : "direct";
+    const cacheKey = `portal:${user.id}:${user.role}:${modeTag}:${activeWardId || "primary"}`;
     if (!forceRefresh) {
       const cached = getQueryCache<any>(cacheKey);
       if (cached?.data) {
         const d = cached.data;
         setStudentInfo(d.studentInfo);
+        if (d.linkedWards) setLinkedWards(d.linkedWards);
         setAttendanceStats(d.attendanceStats);
         setRecentLogs(d.recentLogs);
         setFeeRecords(d.feeRecords);
@@ -235,36 +268,79 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
     }
     setLoadError(null);
     try {
-      let { data: studentData, error: studentErr } = await supabase
+      const studentSelect =
+        "id, full_name, admission_no, batch_id, photo_url, is_profile_locked, phone, parent_name, batches(name, course_name)";
+
+      let wardCandidates: any[] = [];
+      const { data: directStudent, error: studentErr } = await supabase
         .from("students")
-        .select("id, full_name, admission_no, batch_id, photo_url, is_profile_locked, phone, batches(name, course_name)")
+        .select(studentSelect)
         .eq("profile_id", user.id)
         .maybeSingle();
 
       if (studentErr) throw studentErr;
+      if (directStudent) {
+        wardCandidates.push(directStudent);
+      }
 
-      // Fallback to first active student when previewing Student Portal via Role Switcher or unlinked student profile
-      if (!studentData) {
-        const { data: fallbackStudent } = await supabase
+      // Check parent_students links for Parent multi-ward access
+      const { data: parentLinks } = await supabase
+        .from("parent_students")
+        .select(`student_id, students(${studentSelect})`)
+        .eq("parent_profile_id", user.id);
+
+      if (Array.isArray(parentLinks)) {
+        parentLinks.forEach((link: any) => {
+          const st = Array.isArray(link.students) ? link.students[0] : link.students;
+          if (st && !wardCandidates.some((w) => w.id === st.id)) {
+            wardCandidates.push(st);
+          }
+        });
+      }
+
+      // Fallback to active students ONLY during Owner/Admin synthetic Role Switcher preview
+      if (wardCandidates.length === 0 && canUseRolePreviewFallback(impersonation)) {
+        const { data: fallbackStudents } = await supabase
           .from("students")
-          .select("id, full_name, admission_no, batch_id, photo_url, is_profile_locked, phone, batches(name, course_name)")
+          .select(studentSelect)
           .eq("status", "active")
           .order("created_at", { ascending: true })
-          .limit(1)
-          .maybeSingle();
-        if (fallbackStudent) {
-          studentData = fallbackStudent;
+          .limit(3);
+        if (Array.isArray(fallbackStudents) && fallbackStudents.length > 0) {
+          wardCandidates = fallbackStudents;
         }
       }
 
       if (reqId !== requestSeqRef.current) return;
-      const targetStudentId = studentData?.id;
-      const targetStudent = studentData;
+
+      const normalizedWards = wardCandidates.map((w: any) => ({
+        id: w.id,
+        full_name: w.full_name,
+        admission_no: w.admission_no,
+        batch_id: w.batch_id,
+        batch_name: (w.batches as any)?.name || "Assigned Batch",
+        course_name: (w.batches as any)?.course_name || "Enrolled Course",
+        photo_url: w.photo_url || null,
+        is_profile_locked: Boolean(w.is_profile_locked),
+        phone: w.phone,
+        parent_name: w.parent_name || undefined,
+      }));
+      setLinkedWards(normalizedWards);
+
+      const targetStudent =
+        (activeWardId && wardCandidates.find((w) => w.id === activeWardId)) ||
+        wardCandidates[0] ||
+        null;
+      const targetStudentId = targetStudent?.id;
 
       if (!targetStudentId || !targetStudent) {
         setStudentInfo(null);
         setLoading(false);
         return;
+      }
+
+      if (selectedWardId !== targetStudentId) {
+        setSelectedWardId(targetStudentId);
       }
 
       const nextStudentInfo = {
@@ -277,6 +353,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
         photo_url: targetStudent.photo_url || null,
         is_profile_locked: Boolean(targetStudent.is_profile_locked),
         phone: targetStudent.phone,
+        parent_name: targetStudent.parent_name || undefined,
       };
       setStudentInfo(nextStudentInfo);
 
@@ -295,6 +372,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
         doubtsRes,
         hwRes,
         subsRes,
+        sRes,
       ] = await Promise.all([
         attendanceService.getStudentAttendanceSummary(targetStudentId).catch(() => null),
         attendanceService.getStudentRecentAttendance(targetStudentId, 10).catch(() => []),
@@ -319,6 +397,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
         materialsService.getStudentDoubts(targetStudentId).catch(() => ({ data: [] })),
         materialsService.getHomework(targetStudent.batch_id).catch(() => ({ data: [] })),
         materialsService.getHomeworkSubmissions(undefined, targetStudentId).catch(() => ({ data: [] })),
+        settingsService.getInstituteSettings().catch(() => null),
       ]);
 
       if (reqId !== requestSeqRef.current) return;
@@ -336,8 +415,6 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
       setDoubts(doubtsRes.data || []);
       setHomeworkList(hwRes.data || []);
 
-      const sRes = await settingsService.getInstituteSettings().catch(() => null);
-      if (reqId !== requestSeqRef.current) return;
       const nextInstituteInfo = sRes?.data
         ? {
             name: sRes.data.institute_name || "Pradeep Classes",
@@ -356,6 +433,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
 
       setQueryCache(cacheKey, {
         studentInfo: nextStudentInfo,
+        linkedWards: normalizedWards,
         instituteInfo: nextInstituteInfo,
         attendanceStats: statsRes,
         recentLogs: logsRes,
@@ -386,7 +464,7 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
 
   useEffect(() => {
     loadPortalData();
-  }, [user?.id, user?.role]);
+  }, [user?.id, user?.role, impersonation?.isActive]);
 
   useEffect(() => {
     const onRefresh = () => {
@@ -394,26 +472,41 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
     };
     window.addEventListener("pc:refresh", onRefresh);
     return () => window.removeEventListener("pc:refresh", onRefresh);
-  }, [user?.id, user?.role]);
+  }, [user?.id, user?.role, impersonation?.isActive]);
 
   const handleUploadStudentDoc = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!studentInfo || !docFile || !docTitle.trim() || !supabase) return;
 
+    const validation = validateStudentDocumentFile(docFile);
+    if (!validation.valid || !validation.extension) {
+      setPortalNotice({ type: "error", message: validation.error || "Invalid document file." });
+      return;
+    }
+
+    const sigValidation = await validateDocumentBinarySignature(docFile, validation.extension);
+    if (!sigValidation.valid) {
+      setPortalNotice({ type: "error", message: sigValidation.error || "Document binary signature check failed." });
+      return;
+    }
+
     setIsUploadingDoc(true);
     setPortalNotice(null);
     try {
-      const ext = docFile.name.split(".").pop();
-      const filePath = `${studentInfo.id}/${Date.now()}_${Math.random().toString(36).substring(7)}.${ext}`;
+      const filePath = buildSafeStudentDocumentPath(studentInfo.id, validation.extension);
 
       const { error: upErr } = await supabase.storage
         .from("student-documents")
-        .upload(filePath, docFile);
+        .upload(filePath, docFile, { contentType: docFile.type || undefined, upsert: false });
 
       if (upErr) throw upErr;
 
+      const instituteId = await requireInstituteId(supabase, {
+        explicitInstituteId: user?.institute_id,
+      });
+
       const { error: insErr } = await supabase.from("student_documents").insert({
-        institute_id: user?.institute_id || "11111111-2222-3333-4444-555555555555",
+        institute_id: instituteId,
         student_id: studentInfo.id,
         document_type: docType,
         title: docTitle.trim(),
@@ -421,11 +514,14 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
         is_verified: false,
       });
 
-      if (insErr) throw insErr;
+      if (insErr) {
+        await supabase.storage.from("student-documents").remove([filePath]).catch(() => {});
+        throw insErr;
+      }
 
       setDocTitle("");
       setDocFile(null);
-      setPortalNotice({ type: "success", message: "Document uploaded successfully to your vault." });
+      setPortalNotice({ type: "success", message: "Document uploaded securely to your private vault." });
 
       const { data: updatedDocs } = await supabase
         .from("student_documents")
@@ -442,11 +538,18 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
   };
 
   const handleDownloadStudentDoc = async (doc: any) => {
-    if (!supabase) return;
+    if (!supabase || !studentInfo) return;
     try {
+      const pathCheck = extractSafeStorageObjectPath("student-documents", doc.file_url, {
+        studentId: studentInfo.id,
+        instituteId: user?.institute_id,
+      });
+      if (!pathCheck.valid || !pathCheck.path) {
+        throw new Error(pathCheck.error || "Invalid document storage path.");
+      }
       const { data, error } = await supabase.storage
         .from("student-documents")
-        .createSignedUrl(doc.file_url, 3600);
+        .createSignedUrl(pathCheck.path, 3600);
       if (error) throw error;
       if (data?.signedUrl) {
         openExternalUrl(data.signedUrl);
@@ -576,6 +679,40 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
     });
   };
 
+  const handleDownloadReportCardPdf = () => {
+    if (!studentInfo) return;
+    printStudentProgressReportCardPdf({
+      studentName: studentInfo.full_name,
+      admissionNo: studentInfo.admission_no,
+      batchName: studentInfo.batch_name,
+      courseName: studentInfo.course_name,
+      parentName: studentInfo.parent_name,
+      attendanceRate,
+      attendedSessions,
+      totalSessions,
+      examResults,
+      instituteName: instituteInfo.name,
+      institutePhone: instituteInfo.phone || undefined,
+    });
+  };
+
+  const handleDownloadFeeStatementPdf = () => {
+    if (!studentInfo) return;
+    printStudentFeeStatementPdf({
+      studentName: studentInfo.full_name,
+      admissionNo: studentInfo.admission_no,
+      batchName: studentInfo.batch_name,
+      parentName: studentInfo.parent_name,
+      phone: studentInfo.phone,
+      feeRecords,
+      totalBilled: totalFeeBilled,
+      totalPaid: totalFeePaid,
+      totalDue: totalFeeDue,
+      instituteName: instituteInfo.name,
+      institutePhone: instituteInfo.phone || undefined,
+    });
+  };
+
   if (loading) {
     return <BentoSkeleton />;
   }
@@ -655,14 +792,14 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
       <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
+            <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope'] tracking-tight">
               {timeGreeting}, {displayName.split(" ")[0]}
             </h1>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-50 text-indigo-800 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-indigo-50 text-indigo-800 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
               {roleSpec.shortBadge}
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
             {currentDayName} • {todayClasses.length}{" "}
             {todayClasses.length === 1 ? "class" : "classes"} today • Adm #{studentInfo.admission_no}
           </p>
@@ -673,13 +810,13 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
             <button
               type="button"
               onClick={() => openTab("homework")}
-              className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 text-[11px] font-bold hover:bg-amber-100 transition cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 text-[11px] font-bold hover:bg-amber-100 transition cursor-pointer"
             >
               {pendingHomeworkCount} Homework Due
             </button>
           )}
           <span
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold border tabular-nums ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border tabular-nums ${
               totalFeeDue > 0
                 ? "bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/60 dark:border-rose-800 dark:text-rose-300"
                 : "bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-300"
@@ -696,13 +833,16 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
           <button
             type="button"
             onClick={() => openTab("overview")}
-            className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white dark:bg-slate-900 border-2 border-emerald-500 shadow-sm shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-emerald-400 dark:border-emerald-600 shadow-sm shrink-0 cursor-pointer"
           >
             <span className="w-6 h-6 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-[10px] font-extrabold text-[#16466f] dark:text-blue-300">
               {studentInfo.photo_url && sanitizeSafeUrl(studentInfo.photo_url) !== "#" ? (
                 <img
                   src={sanitizeSafeUrl(studentInfo.photo_url)}
                   alt={displayName}
+                  width={24}
+                  height={24}
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
@@ -715,19 +855,19 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
                   .toUpperCase()
               )}
             </span>
-            <span className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-tight">
+            <span className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">
               {displayName}
             </span>
           </button>
 
           {gamification.streak && gamification.streak.current_attendance_streak > 0 && (
-            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
               <Flame size={13} className="text-amber-500" />
               {gamification.streak.current_attendance_streak}d Streak
             </span>
           )}
 
-          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 dark:bg-indigo-950/60 dark:border-indigo-800 dark:text-indigo-300 text-[11px] font-bold shrink-0 tabular-nums">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 dark:bg-indigo-950/60 dark:border-indigo-800 dark:text-indigo-300 text-[11px] font-bold shrink-0 tabular-nums">
             <Sparkles size={13} />
             {gamification.totalPoints} Pts
           </span>
@@ -762,6 +902,14 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
           </button>
           <button
             type="button"
+            onClick={handleDownloadReportCardPdf}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:border-blue-300 transition cursor-pointer"
+          >
+            <Printer size={13} className="text-[#16466f] dark:text-blue-400" />
+            <span>Report Card PDF</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setIsStudentSettingsOpen((prev) => !prev)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
               isStudentSettingsOpen
@@ -774,6 +922,40 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
           </button>
         </div>
       </div>
+
+      {/* Parent Multi-Ward Switcher Bar (when multiple wards are linked or in Parent view) */}
+      {linkedWards.length > 1 && (
+        <div className="bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/80 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 text-xs font-extrabold text-indigo-950 dark:text-indigo-200">
+            <Users size={15} className="text-indigo-600 dark:text-indigo-400" />
+            <span>Parent Ward Switcher ({linkedWards.length} Linked Students):</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {linkedWards.map((ward) => {
+              const isSelected = ward.id === studentInfo.id;
+              return (
+                <button
+                  key={ward.id}
+                  type="button"
+                  onClick={() => {
+                    if (!isSelected) {
+                      setSelectedWardId(ward.id);
+                      loadPortalData(false, ward.id);
+                    }
+                  }}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    isSelected
+                      ? "bg-[#102f50] dark:bg-blue-600 text-white shadow-sm"
+                      : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100/70"
+                  }`}
+                >
+                  {ward.full_name} ({ward.batch_name})
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Horizontal Portal Module Tab Switcher */}
       <nav
@@ -1024,6 +1206,8 @@ export const Portal: React.FC<PortalProps> = ({ initialTab = "overview" }) => {
           totalFeePaid={totalFeePaid}
           totalFeeDue={totalFeeDue}
           onOpenReceipt={handleOpenReceipt}
+          onDownloadReportCardPdf={handleDownloadReportCardPdf}
+          onDownloadFeeStatementPdf={handleDownloadFeeStatementPdf}
         />
       )}
 

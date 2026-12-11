@@ -4,10 +4,13 @@ import { feesService } from '../services/feesService';
 async function testHistoricalFees() {
   console.log('Testing historical fee payment recording...');
 
-  const { error: authErr } = await supabase.auth.signInWithPassword({
-    email: 'admin@pradeepclasses.in',
-    password: 'Pradeep@2026',
-  });
+  const email = process.env.E2E_ADMIN_EMAIL || '';
+  const password = process.env.E2E_ADMIN_PASSWORD || '';
+  if (!supabase || !email || !password) {
+    console.log('SKIPPED: Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to test historical fees.');
+    return;
+  }
+  const { error: authErr } = await supabase.auth.signInWithPassword({ email, password });
   if (authErr) throw new Error(`Auth failed: ${authErr.message}`);
 
   const { data: student } = await supabase

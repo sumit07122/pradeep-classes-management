@@ -23,6 +23,8 @@ export interface FeePayment {
   collected_by: string | null;
   institute_id: string;
   payment_date: string;
+  is_reversal?: boolean;
+  reversal_reason?: string | null;
   created_at: string;
   student_name?: string;
   admission_no?: string;
@@ -33,6 +35,7 @@ export interface FeeRecord {
   student_id: string;
   student_name?: string;
   admission_no?: string;
+  batch_id?: string;
   batch_name?: string;
   student_phone?: string;
   parent_name?: string;

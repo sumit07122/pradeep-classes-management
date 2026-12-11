@@ -1,13 +1,22 @@
 import { supabase } from '../lib/supabase';
 
 async function testStudentStorageUpload() {
+  const studentEmail = process.env.E2E_STUDENT_EMAIL;
+  const studentPassword = process.env.E2E_STUDENT_PASSWORD;
+  const adminEmail = process.env.E2E_ADMIN_EMAIL;
+  const adminPassword = process.env.E2E_ADMIN_PASSWORD;
+  if (!studentEmail || !studentPassword || !adminEmail || !adminPassword) {
+    console.log('SKIPPED: Set E2E_STUDENT_EMAIL, E2E_STUDENT_PASSWORD, E2E_ADMIN_EMAIL, and E2E_ADMIN_PASSWORD to run live storage RLS checks.');
+    return;
+  }
+
   console.log('=== VERIFYING STUDENT PHOTO STORAGE RLS POLICIES ===\n');
 
-  // 1. Authenticate as Student Aarohi Singh (PC-2025-0001)
-  console.log('--- Step 1: Sign in as Student PC-2025-0001 ---');
+  // 1. Authenticate as Student
+  console.log('--- Step 1: Sign in as Student ---');
   const { data: auth, error: authErr } = await supabase.auth.signInWithPassword({
-    email: 'pc-2025-0001@student.pradeepclasses.in',
-    password: 'PRADEEPCLASSES',
+    email: studentEmail,
+    password: studentPassword,
   });
   if (authErr) throw new Error(`Student auth failed: ${authErr.message}`);
   console.log(`✓ Student authenticated successfully (User ID: ${auth.user?.id})`);
@@ -79,8 +88,8 @@ async function testStudentStorageUpload() {
   // 7. Reset student photo lock for continued user testing
   console.log('\n--- Step 5: Reset student for test repeatability ---');
   await supabase.auth.signInWithPassword({
-    email: 'admin@pradeepclasses.in',
-    password: 'Pradeep@2026',
+    email: adminEmail,
+    password: adminPassword,
   });
   await supabase
     .from('students')

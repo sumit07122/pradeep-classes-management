@@ -26,7 +26,7 @@ import {
   LogIn,
   Lock,
 } from "lucide-react";
-import { Button, Input, Badge, LoadingSpinner, AlertNotice, Modal } from "../common";
+import { Button, Input, Badge, LoadingSpinner, AlertNotice, Modal, confirmAction } from "../common";
 import { userService } from "../../services/userService";
 import { studentsService } from "../../services/studentsService";
 import { teachersService } from "../../services/teachersService";
@@ -35,180 +35,30 @@ import { resolveWorkspacePath } from "../../utils/financeHelpers";
 import type { InstituteUser, CreateUserDTO } from "../../types/user";
 import type { UserRole } from "../../types/auth";
 
+import {
+  canImpersonateUser,
+  canManageTargetAccount,
+  getPrimaryLoginId,
+  generateSecurePassword,
+  formatWhatsAppUrl,
+  buildCredentialsMessage,
+  filterUsers,
+} from "../../utils/userAccountHelpers";
+import type { AccountManagementAction } from "../../utils/userAccountHelpers";
+
+export {
+  canImpersonateUser,
+  canManageTargetAccount,
+  getPrimaryLoginId,
+  generateSecurePassword,
+  formatWhatsAppUrl,
+  buildCredentialsMessage,
+  filterUsers,
+};
+export type { AccountManagementAction };
+
 export interface UserManagementTabProps {
   initialUsers?: InstituteUser[];
-}
-
-/**
- * Determine whether the signed-in management user can impersonate ("Login As")
- * a target institute account without privilege escalation.
- */
-export function canImpersonateUser(
-  callerRole: UserRole | string | undefined,
-  callerUserId: string | undefined,
-  target: Pick<InstituteUser, "id" | "role" | "is_active">
-): boolean {
-  if (!target.is_active) return false;
-  if (callerUserId && target.id === callerUserId) return false;
-  if (callerRole !== "owner" && callerRole !== "admin") return false;
-  if (target.role === "owner") return false;
-  if (callerRole === "admin" && target.role === "admin") return false;
-  return true;
-}
-
-export function getPrimaryLoginId(u: InstituteUser): string {
-  if (u.role === "student") {
-    return u.linked_admission_no || u.email.split("@")[0].toUpperCase();
-  }
-  if (u.role === "teacher") {
-    return u.linked_teacher_name || u.full_name;
-  }
-  return u.email;
-}
-
-/**
- * Generate a strong, secure random password containing uppercase,
- * lowercase, numbers, and symbols.
- */
-export function generateSecurePassword(length = 10): string {
-  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const lower = "abcdefghjkmnpqrstuvwxyz";
-  const numbers = "23456789";
-  const symbols = "!@#$%&*";
-  const all = upper + lower + numbers + symbols;
-
-  // Guarantee at least one character from each set
-  const guaranteed = [
-    upper[Math.floor(Math.random() * upper.length)],
-    lower[Math.floor(Math.random() * lower.length)],
-    numbers[Math.floor(Math.random() * numbers.length)],
-    symbols[Math.floor(Math.random() * symbols.length)],
-  ];
-
-  const remaining: string[] = [];
-  for (let i = 0; i < Math.max(0, length - 4); i++) {
-    remaining.push(all[Math.floor(Math.random() * all.length)]);
-  }
-
-  return [...guaranteed, ...remaining]
-    .sort(() => 0.5 - Math.random())
-    .join("");
-}
-
-/**
- * Clean phone number and construct a WhatsApp direct messaging URL.
- * Automatically adds the 91 country code prefix if 10 digits are supplied.
- */
-export function formatWhatsAppUrl(phone: string, text: string): string {
-  const digits = (phone || "").replace(/\D/g, "");
-  const cleanPhone = digits.length === 10 ? `91${digits}` : digits;
-  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
-}
-
-/**
- * Build formatted credentials notification text for clipboard and WhatsApp dispatch.
- */
-export function buildCredentialsMessage(params: {
-  name: string;
-  username: string;
-  password: string;
-  portalUrl: string;
-  isReset?: boolean;
-}): string {
-  if (params.isReset) {
-    return `*Pradeep Classes - Password Reset*
-
-Hello ${params.name},
-Your login password for the Pradeep Classes Portal has been successfully updated:
-
-*Portal URL:* ${params.portalUrl}
-*Login Username / Reg No:* ${params.username}
-*New Password:* ${params.password}
-
-Please log in and keep your password secure. Do not share your login credentials with anyone.`;
-  }
-
-  return `*Pradeep Classes - Account Credentials*
-
-Hello ${params.name},
-Your login credentials for the Pradeep Classes Portal have been set up:
-
-*Portal URL:* ${params.portalUrl}
-*Login Username / Reg No:* ${params.username}
-*Password:* ${params.password}
-
-Please log in and update your password if desired. Do not share your login credentials with anyone.`;
-}
-
-/**
- * Filter users by role pill and search keyword across name, email, phone, and linked records.
- */
-export function filterUsers(
-  users: InstituteUser[],
-  roleFilter: string,
-  searchQuery: string
-): InstituteUser[] {
-  let filtered = [...users];
-
-  // Role pill filter
-  const rf = roleFilter.toLowerCase();
-  if (rf === "teachers") {
-    filtered = filtered.filter((u) => u.role === "teacher");
-  } else if (rf === "students") {
-    filtered = filtered.filter((u) => u.role === "student");
-  } else if (rf === "finance") {
-    filtered = filtered.filter((u) => u.role === "accountant");
-  } else if (rf === "admins") {
-    filtered = filtered.filter((u) =>
-      ["admin", "owner"].includes(u.role)
-    );
-  }
-
-  // Search keyword filter
-  if (searchQuery.trim()) {
-    const q = searchQuery.toLowerCase().trim();
-    filtered = filtered.filter((u) => {
-      const name = (u.full_name || "").toLowerCase();
-      const email = (u.email || "").toLowerCase();
-      const phone = (u.phone || "").toLowerCase();
-      const studentName = (
-        u.linked_student_name ||
-        u.linked_student?.full_name ||
-        ""
-      ).toLowerCase();
-      const teacherName = (
-        u.linked_teacher_name ||
-        u.linked_teacher?.full_name ||
-        ""
-      ).toLowerCase();
-      const admissionNo = (
-        u.linked_admission_no ||
-        u.linked_student?.admission_no ||
-        ""
-      ).toLowerCase();
-
-      return (
-        name.includes(q) ||
-        email.includes(q) ||
-        phone.includes(q) ||
-        studentName.includes(q) ||
-        teacherName.includes(q) ||
-        admissionNo.includes(q)
-      );
-    });
-  }
-
-  // Always sort ascending cleanly (role order -> Admission/Username -> Name)
-  const getKey = (u: InstituteUser) =>
-    (u.linked_admission_no || u.linked_student?.admission_no || u.full_name || u.email || "").trim();
-
-  filtered.sort((a, b) => {
-    const keyCmp = getKey(a).localeCompare(getKey(b), "en", { numeric: true, sensitivity: "base" });
-    if (keyCmp !== 0) return keyCmp;
-    return (a.full_name || "").localeCompare(b.full_name || "", "en", { sensitivity: "base" });
-  });
-
-  return filtered;
 }
 
 export const UserManagementTab: React.FC<UserManagementTabProps> = ({
@@ -312,7 +162,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   const handleUpdateUsernameSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editUsernameTargetUser) return;
+    if (!editUsernameTargetUser || isUpdatingUsername) return;
     if (!newUsernameValue.trim()) {
       setEditUsernameError("Username / Registration Code cannot be empty.");
       return;
@@ -366,7 +216,11 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   };
 
   const handleDeleteUser = async () => {
-    if (!deleteTargetUser) return;
+    if (!deleteTargetUser || isDeletingUser) return;
+    if (!canManageTargetAccount(callerRole, callerUserId, deleteTargetUser, "delete")) {
+      setDeleteError("You do not have permission to delete this account.");
+      return;
+    }
     setIsDeletingUser(true);
     setDeleteError(null);
     try {
@@ -461,14 +315,14 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   // Filtered & sorted users calculation
   const filteredUsers = useMemo(() => {
-    const list = filterUsers(users, roleFilter, searchQuery);
+    const list = filterUsers(users, roleFilter, searchQuery, callerRole);
     if (sortBy === "name_asc") {
       return [...list].sort((a, b) =>
         (a.full_name || "").localeCompare(b.full_name || "", "en", { sensitivity: "base" })
       );
     }
     if (sortBy === "role") {
-      const rank: Record<string, number> = { owner: 1, admin: 2, accountant: 3, teacher: 4, student: 5 };
+      const rank: Record<string, number> = { admin: 1, manager: 2, accountant: 3, teacher: 4, student: 5 };
       return [...list].sort((a, b) => {
         const r = (rank[a.role] ?? 9) - (rank[b.role] ?? 9);
         return r !== 0 ? r : (a.full_name || "").localeCompare(b.full_name || "");
@@ -484,7 +338,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       teachers: users.filter((u) => u.role === "teacher").length,
       students: users.filter((u) => u.role === "student").length,
       finance: users.filter((u) => u.role === "accountant").length,
-      admins: users.filter((u) => ["admin", "owner"].includes(u.role)).length,
+      admins: users.filter((u) => ["admin", "manager"].includes(u.role)).length,
     };
   }, [users]);
 
@@ -536,8 +390,13 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   // Submit Create User
   const handleCreateUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCreatingUser) return;
     setCreateModalError(null);
 
+    if (createRole === "admin" && callerRole !== "admin") {
+      setCreateModalError("Only an Institute Owner can provision another Owner account.");
+      return;
+    }
     if (!createFullName.trim()) {
       setCreateModalError("Please provide a full name for the user.");
       return;
@@ -549,14 +408,28 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     let effectiveEmail = createEmail.trim();
     if (!effectiveEmail) {
       if (createRole === "teacher") {
-        effectiveEmail = `${createFullName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@faculty.pradeepclasses.in`;
+        const cleanSlug =
+          createFullName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, ".")
+            .replace(/^\.+|\.+$/g, "") || "faculty";
+        effectiveEmail = `${cleanSlug}@faculty.pradeepclasses.in`;
       } else if (createRole === "student" && !selectedStudentId) {
         setCreateModalError("Please select a student record to link or enter a registration number.");
         return;
-      } else if (createRole === "admin" || createRole === "owner" || createRole === "accountant") {
+      } else if (createRole === "manager") {
+        const cleanSlug =
+          createFullName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, ".")
+            .replace(/^\.+|\.+$/g, "") || "manager";
+        effectiveEmail = `${cleanSlug}@manager.pradeepclasses.in`;
+      } else if (createRole === "admin" || createRole === "accountant") {
         setCreateModalError("Username or email is required for staff/admin accounts.");
         return;
       }
+    } else if (createRole === "manager" && !effectiveEmail.includes("@")) {
+      effectiveEmail = `${effectiveEmail.toLowerCase().replace(/[^a-z0-9._-]/g, "")}@manager.pradeepclasses.in`;
     }
 
     setIsCreatingUser(true);
@@ -621,9 +494,13 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   // Submit Reset Password
   const handleResetPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!resetTargetUser) return;
+    if (!resetTargetUser || isResettingPassword) return;
     setResetModalError(null);
 
+    if (!canManageTargetAccount(callerRole, callerUserId, resetTargetUser, "reset_password")) {
+      setResetModalError("You do not have permission to reset this account's password.");
+      return;
+    }
     if (!resetPasswordValue || resetPasswordValue.length < 6) {
       setResetModalError("Password must be at least 6 characters long.");
       return;
@@ -706,16 +583,24 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   // Toggle User Status (Deactivate / Reactivate)
   const handleToggleStatus = async (user: InstituteUser) => {
+    if (togglingUserId === user.id) return;
+    if (!canManageTargetAccount(callerRole, callerUserId, user, "toggle_status")) {
+      setAlertNotice({
+        type: "error",
+        message: "You cannot deactivate your own account or an elevated Owner/Admin account.",
+      });
+      return;
+    }
     const newStatus = !user.is_active;
     const actionLabel = newStatus ? "activate" : "deactivate";
 
     if (!newStatus) {
-      const confirmed =
-        typeof window !== "undefined" && window.confirm
-          ? window.confirm(
-              `Are you sure you want to deactivate ${user.full_name}? They will not be able to log in to the portal.`
-            )
-          : true;
+      const confirmed = await confirmAction({
+        title: "Deactivate Account",
+        message: `Are you sure you want to deactivate ${user.full_name}? They will not be able to log in to the portal.`,
+        confirmLabel: "Deactivate",
+        variant: "warning",
+      });
       if (!confirmed) return;
     }
 
@@ -775,7 +660,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         return "success";
       case "admin":
         return "violet";
-      case "owner":
+      case "manager":
         return "amber";
       default:
         return "neutral";
@@ -1001,6 +886,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
               {filteredUsers.map((u) => {
                 const primaryLoginId = getPrimaryLoginId(u);
                 const allowImpersonate = canImpersonateUser(callerRole, callerUserId, u);
+                const allowEditId = canManageTargetAccount(callerRole, callerUserId, u, "edit_username");
+                const allowResetPwd = canManageTargetAccount(callerRole, callerUserId, u, "reset_password");
+                const allowToggle = canManageTargetAccount(callerRole, callerUserId, u, "toggle_status");
+                const allowDelete = canManageTargetAccount(callerRole, callerUserId, u, "delete");
                 return (
                   <div key={u.id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2">
@@ -1054,23 +943,67 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => handleOpenResetModal(u)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800"
-                      >
-                        <KeyRound size={12} className="text-amber-600" />
-                        <span>Reset</span>
-                      </button>
+                      {allowResetPwd && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenResetModal(u)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800"
+                        >
+                          <KeyRound size={12} className="text-amber-600" />
+                          <span>Reset</span>
+                        </button>
+                      )}
 
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditUsernameModal(u)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800"
-                      >
-                        <UserCog size={12} />
-                        <span>ID</span>
-                      </button>
+                      {allowEditId && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditUsernameModal(u)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800"
+                        >
+                          <UserCog size={12} />
+                          <span>ID</span>
+                        </button>
+                      )}
+
+                      {allowToggle && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStatus(u)}
+                          disabled={togglingUserId === u.id}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border ${
+                            u.is_active
+                              ? "border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40"
+                              : "border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40"
+                          }`}
+                        >
+                          {u.is_active ? (
+                            <>
+                              <ShieldAlert size={12} />
+                              <span>Disable</span>
+                            </>
+                          ) : (
+                            <>
+                              <ShieldCheck size={12} />
+                              <span>Enable</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+
+                      {allowDelete && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteTargetUser(u);
+                            setDeleteError(null);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 bg-white dark:bg-slate-800"
+                          aria-label={`Delete ${u.full_name}`}
+                        >
+                          <Trash2 size={12} />
+                          <span>Delete</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -1215,53 +1148,59 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                               </button>
                             )}
 
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditUsernameModal(u)}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
-                              title="Edit login username / registration handle"
-                            >
-                              <UserCog size={12} className="text-[#16466f] dark:text-blue-400" />
-                              <span>ID</span>
-                            </button>
+                            {canManageTargetAccount(callerRole, callerUserId, u, "edit_username") && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditUsernameModal(u)}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
+                                title="Edit login username / registration handle"
+                              >
+                                <UserCog size={12} className="text-[#16466f] dark:text-blue-400" />
+                                <span>ID</span>
+                              </button>
+                            )}
 
-                            <button
-                              type="button"
-                              onClick={() => handleOpenResetModal(u)}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
-                              title="Reset password and dispatch credentials"
-                              aria-label="Reset Password"
-                            >
-                              <KeyRound size={12} className="text-amber-600 dark:text-amber-400" />
-                              <span>Reset</span>
-                            </button>
+                            {canManageTargetAccount(callerRole, callerUserId, u, "reset_password") && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenResetModal(u)}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
+                                title="Reset password and dispatch credentials"
+                                aria-label="Reset Password"
+                              >
+                                <KeyRound size={12} className="text-amber-600 dark:text-amber-400" />
+                                <span>Reset</span>
+                              </button>
+                            )}
 
-                            <button
-                              type="button"
-                              onClick={() => handleToggleStatus(u)}
-                              disabled={togglingUserId === u.id}
-                              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border transition cursor-pointer ${
-                                u.is_active
-                                  ? "border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-amber-50/60 dark:bg-amber-950/40 hover:bg-amber-100/70"
-                                  : "border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/40 hover:bg-emerald-100/70"
-                              }`}
-                              title={u.is_active ? "Deactivate user login" : "Activate user login"}
-                              aria-label={u.is_active ? "Deactivate" : "Activate"}
-                            >
-                              {u.is_active ? (
-                                <>
-                                  <ShieldAlert size={12} />
-                                  <span>Disable</span>
-                                </>
-                              ) : (
-                                <>
-                                  <ShieldCheck size={12} />
-                                  <span>Enable</span>
-                                </>
-                              )}
-                            </button>
+                            {canManageTargetAccount(callerRole, callerUserId, u, "toggle_status") && (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleStatus(u)}
+                                disabled={togglingUserId === u.id}
+                                className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border transition cursor-pointer ${
+                                  u.is_active
+                                    ? "border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-amber-50/60 dark:bg-amber-950/40 hover:bg-amber-100/70"
+                                    : "border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/40 hover:bg-emerald-100/70"
+                                }`}
+                                title={u.is_active ? "Deactivate user login" : "Activate user login"}
+                                aria-label={u.is_active ? "Deactivate" : "Activate"}
+                              >
+                                {u.is_active ? (
+                                  <>
+                                    <ShieldAlert size={12} />
+                                    <span>Disable</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ShieldCheck size={12} />
+                                    <span>Enable</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
 
-                            {u.role !== "owner" && (
+                            {canManageTargetAccount(callerRole, callerUserId, u, "delete") && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1290,7 +1229,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       {/* MODAL 1: Create New User */}
       <Modal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={() => !isCreatingUser && setIsCreateModalOpen(false)}
         title="Create New User Account"
         subtitle="ADMINISTRATIVE PROVISIONING"
         maxWidth="md"
@@ -1324,10 +1263,14 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
               className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-[#16466f]"
             >
               <option value="student">Student (Portal Access)</option>
-              <option value="teacher">Teacher (Faculty Portal & Diary)</option>
-              <option value="accountant">Accountant (Fees, Accounts & Ledger)</option>
-              <option value="admin">Admin (Branch Administrator)</option>
-              <option value="owner">Owner (Full Management)</option>
+              {callerRole !== "manager" && (
+                <>
+                  <option value="teacher">Teacher (Faculty Portal & Diary)</option>
+                  <option value="manager">Manager (Coaching Operations)</option>
+                  <option value="accountant">Accountant (Fees, Accounts & Ledger)</option>
+                  <option value="admin">Admin (Branch Administrator / Full Management)</option>
+                </>
+              )}
             </select>
           </div>
 
@@ -1393,6 +1336,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                   ? "Registration Number (Optional if student selected)"
                   : createRole === "teacher"
                   ? "Faculty Login Name (Optional: auto-uses teacher name)"
+                  : createRole === "manager"
+                  ? "Manager Login Username"
                   : "Admin Login Username"
               }
               type="text"
@@ -1403,6 +1348,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                   ? "e.g. PC001 (auto-derived from admission no if empty)"
                   : createRole === "teacher"
                   ? "e.g. Avinash Sir (auto-derived from teacher name if empty)"
+                  : createRole === "manager"
+                  ? "e.g. Manager or Pragati"
                   : "admin@pradeepclasses.in"
               }
             />
@@ -1411,6 +1358,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                 ? "Students log in via registration number (e.g. PC001 or PC-2025-0001)."
                 : createRole === "teacher"
                 ? "Faculty log in directly using their name (e.g. Avinash Sir)."
+                : createRole === "manager"
+                ? "Managers log in using their username (e.g. manager) or full email."
                 : "Enter administrator username or email."}
             </p>
           </div>
@@ -1466,6 +1415,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             <Button
               type="button"
               variant="secondary"
+              disabled={isCreatingUser}
               onClick={() => setIsCreateModalOpen(false)}
             >
               Cancel
@@ -1484,7 +1434,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       {/* MODAL 2: Reset Password Modal */}
       <Modal
         isOpen={Boolean(resetTargetUser)}
-        onClose={() => setResetTargetUser(null)}
+        onClose={() => !isResettingPassword && setResetTargetUser(null)}
         title="Reset User Password"
         subtitle={
           resetTargetUser
@@ -1551,6 +1501,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             <Button
               type="button"
               variant="secondary"
+              disabled={isResettingPassword}
               onClick={() => setResetTargetUser(null)}
             >
               Cancel
@@ -1700,7 +1651,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       {/* MODAL: Delete User Confirmation */}
       <Modal
         isOpen={Boolean(deleteTargetUser)}
-        onClose={() => setDeleteTargetUser(null)}
+        onClose={() => !isDeletingUser && setDeleteTargetUser(null)}
         title="Delete User Login Account"
         subtitle="IMMUTABLE RECORD PRESERVATION"
         maxWidth="md"
@@ -1759,7 +1710,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       {/* MODAL: Edit Username */}
       <Modal
         isOpen={Boolean(editUsernameTargetUser)}
-        onClose={() => setEditUsernameTargetUser(null)}
+        onClose={() => !isUpdatingUsername && setEditUsernameTargetUser(null)}
         title="Edit Login Username"
         subtitle="ADMINISTRATIVE CREDENTIAL MANAGEMENT"
         maxWidth="md"

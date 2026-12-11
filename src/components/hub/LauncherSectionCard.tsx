@@ -58,10 +58,10 @@ export const LauncherSectionCard: React.FC<LauncherSectionCardProps> = ({
               key={item.id}
               type="button"
               onClick={item.onClick}
-              className="group flex flex-col items-center justify-start gap-2 p-2 sm:p-2.5 min-h-[76px] rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/70 active:scale-95 transition text-center"
+              className="group flex flex-col items-center justify-start gap-2 p-2 sm:p-2.5 min-h-[76px] rounded-xl border border-transparent hover:border-slate-200/80 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 active:scale-95 transition text-center"
             >
               <div
-                className={`relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 ${
+                className={`relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center transition-colors ${
                   item.iconBgClass || "bg-indigo-50 dark:bg-indigo-950/60"
                 } ${item.iconColorClass || "text-[#16466f] dark:text-blue-300"}`}
               >

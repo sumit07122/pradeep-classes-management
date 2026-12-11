@@ -27,18 +27,18 @@ export const StatCard: React.FC<StatCardProps> = ({
   };
 
   return (
-    <div className="bg-white dark:bg-[#111c2e] border border-[#e8edf2] dark:border-slate-800 rounded-xl p-4 shadow-sm transition-all duration-200 ease-out hover:scale-[1.02] hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 relative overflow-hidden">
+    <div className="bg-white dark:bg-[#111c2e] border border-[#e8edf2] dark:border-slate-800 rounded-xl p-4 shadow-sm transition-all duration-200 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 relative overflow-hidden">
       <div className="flex items-center justify-between text-[#788899] dark:text-slate-400 text-xs">
         <span className="font-semibold uppercase tracking-wider text-[10px]">{title}</span>
         <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${toneClasses[tone]}`}>
           <Icon size={17} />
         </div>
       </div>
-      <div className="font-extrabold text-2xl tracking-tight text-[#1c3045] dark:text-slate-100 my-2 font-['Manrope']">
+      <div className="font-extrabold text-2xl tracking-tight text-[#1c3045] dark:text-slate-100 my-2 font-['Manrope'] tabular-nums">
         {value}
       </div>
       {(delta || note) && (
-        <div className="flex items-center gap-1.5 text-[11px]">
+        <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
           {delta && <b className="text-emerald-600 dark:text-emerald-400 font-bold">{delta}</b>}
           {note && <span className="text-[#a0aab5] dark:text-slate-400">{note}</span>}
         </div>

@@ -76,10 +76,10 @@ export const AppRoutes: React.FC = () => {
         <Route path="/unauthorized" element={<Unauthorized />} />
         <Route path="/config-error" element={<ConfigError />} />
 
-        {/* Persistent Authenticated Shell (Sidebar + Topbar stay mounted across navigation) */}
+        {/* Persistent Authenticated Shell (Topbar + MobileBottomNav stay mounted across navigation) */}
         <Route
           element={
-            <ProtectedRoute allowedRoles={["owner", "admin", "accountant", "teacher", "student"]}>
+            <ProtectedRoute allowedRoles={["admin", "admin", "accountant", "teacher", "student"]}>
               <AppShell />
             </ProtectedRoute>
           }
@@ -93,7 +93,7 @@ export const AppRoutes: React.FC = () => {
               ) : role === "accountant" ? (
                 <Navigate to="/finance" replace />
               ) : (
-                <ProtectedRoute allowedRoles={["owner", "admin", "teacher"]}>
+                <ProtectedRoute allowedRoles={["admin", "admin", "teacher"]}>
                   <Dashboard />
                 </ProtectedRoute>
               )
@@ -104,7 +104,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/students"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin"]}>
+              <ProtectedRoute allowedRoles={["admin"]}>
                 <Students />
               </ProtectedRoute>
             }
@@ -114,7 +114,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/enquiries"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin"]}>
+              <ProtectedRoute allowedRoles={["admin"]}>
                 <Enquiries />
               </ProtectedRoute>
             }
@@ -124,7 +124,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/teachers"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin"]}>
+              <ProtectedRoute allowedRoles={["admin"]}>
                 <Teachers />
               </ProtectedRoute>
             }
@@ -134,7 +134,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/batches"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "teacher"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "teacher"]}>
                 <Batches />
               </ProtectedRoute>
             }
@@ -144,7 +144,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/attendance"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "teacher"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "teacher"]}>
                 <Attendance />
               </ProtectedRoute>
             }
@@ -154,7 +154,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/fees"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "accountant"]}>
                 <Fees />
               </ProtectedRoute>
             }
@@ -164,7 +164,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/finance"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "accountant"]}>
                 <FinanceDashboard initialView="overview" />
               </ProtectedRoute>
             }
@@ -172,7 +172,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/finance/cash-profit"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "accountant"]}>
                 <FinanceDashboard initialView="cash_profit" />
               </ProtectedRoute>
             }
@@ -180,7 +180,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/finance/sales-leads"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "accountant"]}>
                 <FinanceDashboard initialView="sales_leads" />
               </ProtectedRoute>
             }
@@ -188,7 +188,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/finance/stock-ops"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "accountant"]}>
                 <FinanceDashboard initialView="stock_ops" />
               </ProtectedRoute>
             }
@@ -196,7 +196,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/finance/expenses"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "accountant"]}>
                 <Expenses />
               </ProtectedRoute>
             }
@@ -204,7 +204,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/finance/payroll"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "accountant"]}>
                 <TeacherPayroll />
               </ProtectedRoute>
             }
@@ -214,7 +214,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/academics"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "teacher"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "teacher"]}>
                 <Academics />
               </ProtectedRoute>
             }
@@ -224,7 +224,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/diary"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "teacher", "student"]}>
                 <ClassDiary />
               </ProtectedRoute>
             }
@@ -234,7 +234,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/timetable"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "teacher", "student"]}>
                 <Timetable />
               </ProtectedRoute>
             }
@@ -244,7 +244,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/materials"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "teacher", "student"]}>
                 <HomeworkMaterials initialTab="materials" />
               </ProtectedRoute>
             }
@@ -252,7 +252,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/materials/homework"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "teacher", "student"]}>
                 <HomeworkMaterials initialTab="homework" />
               </ProtectedRoute>
             }
@@ -260,7 +260,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/materials/doubts"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "teacher", "student"]}>
                 <HomeworkMaterials initialTab="doubts" />
               </ProtectedRoute>
             }
@@ -270,7 +270,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/announcements"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "teacher", "student"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "teacher", "student"]}>
                 <Announcements />
               </ProtectedRoute>
             }
@@ -280,7 +280,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/reports"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "accountant"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "accountant"]}>
                 <Reports />
               </ProtectedRoute>
             }
@@ -290,7 +290,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/migration"
             element={
-              <ProtectedRoute allowedRoles={["owner"]}>
+              <ProtectedRoute allowedRoles={["admin"]}>
                 <DataMigration />
               </ProtectedRoute>
             }
@@ -300,7 +300,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/settings"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "accountant", "teacher", "student"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "accountant", "teacher", "student"]}>
                 <Settings initialTab="my-profile" />
               </ProtectedRoute>
             }
@@ -308,7 +308,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/settings/users"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin"]}>
+              <ProtectedRoute allowedRoles={["admin"]}>
                 <Settings initialTab="users" />
               </ProtectedRoute>
             }
@@ -316,7 +316,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/settings/whatsapp"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin"]}>
+              <ProtectedRoute allowedRoles={["admin"]}>
                 <Settings initialTab="whatsapp" />
               </ProtectedRoute>
             }
@@ -324,7 +324,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/settings/activity"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin"]}>
+              <ProtectedRoute allowedRoles={["admin"]}>
                 <Settings initialTab="activity" />
               </ProtectedRoute>
             }
@@ -332,7 +332,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/settings/backup"
             element={
-              <ProtectedRoute allowedRoles={["owner"]}>
+              <ProtectedRoute allowedRoles={["admin"]}>
                 <Settings initialTab="backup" />
               </ProtectedRoute>
             }
@@ -342,7 +342,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="/menu"
             element={
-              <ProtectedRoute allowedRoles={["owner", "admin", "accountant", "teacher", "student"]}>
+              <ProtectedRoute allowedRoles={["admin", "admin", "accountant", "teacher", "student"]}>
                 <MenuPage />
               </ProtectedRoute>
             }

@@ -2,8 +2,12 @@ import { supabase } from '../lib/supabase';
 
 async function testStudentAuth() {
   console.log('Testing authentication for student PC-2025-0001...');
-  const normalizedEmail = 'pc-2025-0001@student.pradeepclasses.in';
-  const password = 'PRADEEPCLASSES';
+  const normalizedEmail = process.env.E2E_STUDENT_EMAIL || 'pc-2025-0001@student.pradeepclasses.in';
+  const password = process.env.E2E_STUDENT_PASSWORD || '';
+  if (!supabase || !password) {
+    console.log('SKIPPED: Set VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, and E2E_STUDENT_PASSWORD.');
+    return;
+  }
 
   const { data: auth, error } = await supabase.auth.signInWithPassword({
     email: normalizedEmail,

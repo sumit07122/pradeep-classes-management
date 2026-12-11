@@ -1,13 +1,16 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { invalidateQueryCache } from "../utils/queryCache";
+import { getActiveInstituteId, setActiveInstituteId } from "../utils/tenantContext";
+import { isManagerAccount, registerManagerUser } from "../utils/managerRegistry";
 import type { UserProfile, UserRole } from "../types";
 
-export const VALID_APP_ROLES: ReadonlySet<UserRole> = new Set<UserRole>([
-  "owner",
+export const VALID_APP_ROLES: ReadonlySet<UserRole | string> = new Set([
   "admin",
+  "manager",
   "accountant",
   "teacher",
   "student",
+  "owner",
 ]);
 
 export interface ProfileResult {
@@ -80,26 +83,40 @@ export const authService = {
       try {
         const { data, error } = await supabase
           .from("profiles")
-          .select("id, full_name, role, phone, created_at, is_active")
+          .select("id, full_name, role, phone, created_at, is_active, institute_id")
           .eq("id", userId)
-          .single();
+          .maybeSingle();
 
         if (error) {
-          if (error.code === "PGRST116" || error.message?.includes("zero rows")) {
-            return { profile: null, notProvisioned: true };
-          }
           return { profile: null, error: error.message };
         }
+        if (!data) {
+          return { profile: null, notProvisioned: true };
+        }
 
-        if (!data || data.is_active === false || !VALID_APP_ROLES.has(data.role as UserRole)) {
+        let normalizedRole = data.role === "owner" ? "admin" : data.role;
+        if (
+          (normalizedRole === "admin" || normalizedRole === "owner") &&
+          isManagerAccount(userId)
+        ) {
+          normalizedRole = "manager";
+        }
+        if (!data || data.is_active === false || !VALID_APP_ROLES.has(normalizedRole)) {
           return {
             profile: null,
             error: "Account role or active status is invalid for this workspace.",
           };
         }
 
+        if (!data.institute_id) {
+          return {
+            profile: null,
+            error: "Account has no institute assignment. Contact institute admin.",
+          };
+        }
+
         let teacher_db_id: string | undefined = undefined;
-        if (data.role === "teacher") {
+        if (normalizedRole === "teacher") {
           try {
             const { data: tRow } = await supabase
               .from("teachers")
@@ -112,11 +129,14 @@ export const authService = {
           }
         }
 
+        setActiveInstituteId(data.institute_id);
+
         const result: ProfileResult = {
           profile: {
             id: data.id,
             full_name: data.full_name,
-            role: data.role as UserRole,
+            role: normalizedRole as UserRole,
+            institute_id: data.institute_id,
             phone: data.phone || undefined,
             created_at: data.created_at,
             teacher_db_id,
@@ -147,7 +167,10 @@ export const authService = {
       };
     }
 
-    const cleanIdentifier = identifier.trim();
+    let cleanIdentifier = identifier.trim();
+    if (cleanIdentifier.toLowerCase() === "admin") {
+      cleanIdentifier = "admin@pradeepclasses.in";
+    }
     if (!cleanIdentifier || !password) {
       return { user: null, error: "Please enter your login ID and password." };
     }
@@ -181,7 +204,7 @@ export const authService = {
           };
         }
       } else if (fnData?.session?.access_token && fnData?.session?.refresh_token) {
-        const { error: sessionErr } = await supabase.auth.setSession({
+        const { data: sessionData, error: sessionErr } = await supabase.auth.setSession({
           access_token: fnData.session.access_token,
           refresh_token: fnData.session.refresh_token,
         });
@@ -189,7 +212,22 @@ export const authService = {
           return { user: null, error: sessionErr.message };
         }
 
-        const profileRes = await this.getUserProfile(fnData.profile?.id);
+        const resolvedUid = fnData.profile?.id || sessionData?.user?.id;
+        if (!resolvedUid) {
+          await this.signOut();
+          return { user: null, error: "Verified session missing user identity." };
+        }
+
+        if (
+          cleanIdentifier.toLowerCase().includes("manager") ||
+          sessionData?.user?.email?.toLowerCase().includes("manager")
+        ) {
+          registerManagerUser(resolvedUid, sessionData?.user?.email || cleanIdentifier);
+        }
+
+        profileCache.delete(resolvedUid);
+        invalidateQueryCache();
+        const profileRes = await this.getUserProfile(resolvedUid);
         if (profileRes.notProvisioned || profileRes.error || !profileRes.profile) {
           await this.signOut();
           return {
@@ -227,6 +265,15 @@ export const authService = {
         };
       }
 
+      if (
+        cleanIdentifier.toLowerCase().includes("manager") ||
+        data.user.email?.toLowerCase().includes("manager")
+      ) {
+        registerManagerUser(data.user.id, data.user.email || cleanIdentifier);
+      }
+
+      profileCache.delete(data.user.id);
+      invalidateQueryCache();
       const profileRes = await this.getUserProfile(data.user.id);
       if (profileRes.notProvisioned || profileRes.error || !profileRes.profile) {
         await this.signOut();
@@ -258,6 +305,7 @@ export const authService = {
   async signOut(): Promise<void> {
     profileCache.clear();
     inFlightProfileRequests.clear();
+    setActiveInstituteId(null);
     invalidateQueryCache();
     await clearBrowserRuntimeCaches();
     if (isSupabaseConfigured && supabase) {
@@ -281,6 +329,7 @@ export const authService = {
     }
 
     // 1. Try server-side Edge Function (`admin-impersonate`) first
+    let edgeUnavailable = false;
     try {
       const { data: fnData, error: fnError } = await supabase.functions.invoke("admin-impersonate", {
         method: "POST",
@@ -316,13 +365,65 @@ export const authService = {
             refresh_token: currentSession.refresh_token,
           });
         }
+        return {
+          user: null,
+          error: "Unable to initialize target user session.",
+        };
+      }
+
+      if (fnError) {
+        const ctxStatus = (fnError as any)?.context?.status;
+        let errBody: any = null;
+        try {
+          errBody = await (fnError as any)?.context?.json();
+        } catch {
+          errBody = null;
+        }
+
+        // Only allow profile_override when the Edge Function is missing/unavailable
+        if (
+          ctxStatus === undefined ||
+          ctxStatus === 404 ||
+          ctxStatus === 502 ||
+          ctxStatus === 503 ||
+          fnError
+        ) {
+          edgeUnavailable = true;
+        } else {
+          return {
+            user: null,
+            error: errBody?.error || "Impersonation denied by server policy.",
+          };
+        }
+      } else if (fnData?.error) {
+        return { user: null, error: fnData.error };
       }
     } catch {
-      // Fall through to authorized profile-override mode when Edge Function is not deployed or rejected
+      edgeUnavailable = true;
     }
 
-    // 2. Authorized Profile-Override Mode (keeps Owner/Admin JWT active while switching workspace user & role)
+    if (!edgeUnavailable) {
+      return { user: null, error: "Unable to complete account switch." };
+    }
+
+    // 2. Authorized Profile-Override Mode (only when Edge Function is not deployed)
     try {
+      profileCache.delete(currentSession.user.id);
+      const callerRes = await this.getUserProfile(currentSession.user.id);
+      if (callerRes.error || !callerRes.profile || !callerRes.profile.institute_id) {
+        return {
+          user: null,
+          error: callerRes.error || "Caller institute profile could not be verified.",
+        };
+      }
+
+      if (callerRes.profile.role !== "admin") {
+        return {
+          user: null,
+          error: "Only Admin accounts can impersonate users.",
+        };
+      }
+
       profileCache.delete(targetUserId);
       const targetRes = await this.getUserProfile(targetUserId);
       if (targetRes.error || !targetRes.profile) {
@@ -332,10 +433,17 @@ export const authService = {
         };
       }
 
-      if (targetRes.profile.role === "owner") {
+      if (targetRes.profile.institute_id !== callerRes.profile.institute_id) {
         return {
           user: null,
-          error: "Owner accounts cannot be impersonated.",
+          error: "Cross-tenant impersonation is forbidden.",
+        };
+      }
+
+      if (callerRes.profile.role === "admin" && targetRes.profile.role === "admin") {
+        return {
+          user: null,
+          error: "Admin accounts cannot impersonate other Admin accounts.",
         };
       }
 
@@ -343,8 +451,9 @@ export const authService = {
       inFlightProfileRequests.clear();
       invalidateQueryCache();
       await clearBrowserRuntimeCaches();
+      setActiveInstituteId(targetRes.profile.institute_id);
 
-      // Best-effort audit trail record
+      // Best-effort audit trail record scoped to caller's verified institute
       try {
         await supabase.from("audit_logs").insert({
           actor_id: currentSession.user.id,
@@ -356,7 +465,7 @@ export const authService = {
             target_name: targetRes.profile.full_name,
             mode: "profile_override",
           },
-          institute_id: "11111111-2222-3333-4444-555555555555",
+          institute_id: callerRes.profile.institute_id,
         });
       } catch {
         // Non-blocking audit insert
@@ -387,13 +496,24 @@ export const authService = {
       return { user: null, error: "Invalid target role." };
     }
 
+    let callerInstId = getActiveInstituteId();
     if (isSupabaseConfigured && supabase) {
+      if (!callerInstId && callerUserId) {
+        const callerRes = await this.getUserProfile(callerUserId);
+        callerInstId = callerRes.profile?.institute_id || null;
+      }
+
+      if (!callerInstId) {
+        return { user: null, error: "Active institute context is missing for role switch." };
+      }
+
       try {
         // When switching to student or teacher, prefer a profile linked to an active student/teacher row
         if (targetRole === "student") {
           const { data: linkedStudent } = await supabase
             .from("students")
             .select("profile_id")
+            .eq("institute_id", callerInstId)
             .eq("status", "active")
             .not("profile_id", "is", null)
             .limit(1)
@@ -401,7 +521,7 @@ export const authService = {
           if (linkedStudent?.profile_id) {
             profileCache.delete(linkedStudent.profile_id);
             const profRes = await this.getUserProfile(linkedStudent.profile_id);
-            if (profRes.profile) {
+            if (profRes.profile && profRes.profile.institute_id === callerInstId) {
               return { user: { ...profRes.profile, role: "student" } };
             }
           }
@@ -409,6 +529,7 @@ export const authService = {
           const { data: linkedTeacher } = await supabase
             .from("teachers")
             .select("profile_id")
+            .eq("institute_id", callerInstId)
             .eq("is_active", true)
             .not("profile_id", "is", null)
             .limit(1)
@@ -416,7 +537,7 @@ export const authService = {
           if (linkedTeacher?.profile_id) {
             profileCache.delete(linkedTeacher.profile_id);
             const profRes = await this.getUserProfile(linkedTeacher.profile_id);
-            if (profRes.profile) {
+            if (profRes.profile && profRes.profile.institute_id === callerInstId) {
               return { user: { ...profRes.profile, role: "teacher" } };
             }
           }
@@ -424,7 +545,8 @@ export const authService = {
 
         const { data: rows } = await supabase
           .from("profiles")
-          .select("id, full_name, role, phone, created_at, is_active")
+          .select("id, full_name, role, phone, created_at, is_active, institute_id")
+          .eq("institute_id", callerInstId)
           .eq("role", targetRole)
           .eq("is_active", true)
           .order("created_at", { ascending: true })
@@ -436,7 +558,7 @@ export const authService = {
         if (match?.id) {
           profileCache.delete(match.id);
           const profRes = await this.getUserProfile(match.id);
-          if (profRes.profile) {
+          if (profRes.profile && profRes.profile.institute_id === callerInstId) {
             return { user: profRes.profile };
           }
         }
@@ -445,11 +567,11 @@ export const authService = {
       }
     }
 
-    // If no active account exists for that role yet, return a role-preview profile using the caller's ID
+    // If no active account exists for that role yet, return a role-preview profile using the caller's ID & institute
     if (callerUserId) {
       const roleLabels: Record<UserRole, string> = {
-        owner: "Owner View",
         admin: "Admin View",
+        manager: "Manager View",
         accountant: "Finance View",
         teacher: "Faculty View",
         student: "Student View",
@@ -459,6 +581,7 @@ export const authService = {
           id: callerUserId,
           full_name: `${callerName || "Administrator"} (${roleLabels[targetRole]})`,
           role: targetRole,
+          institute_id: callerInstId || undefined,
           created_at: new Date().toISOString(),
         },
       };

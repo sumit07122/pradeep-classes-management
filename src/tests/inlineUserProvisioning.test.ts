@@ -300,7 +300,10 @@ export async function runInlineUserProvisioningTests() {
       )
     );
 
-    assertTrue(html.includes("New Admission"), "Students page should render New Admission action");
+    assertTrue(
+      html.includes("Admit New Student") || html.includes("New Admission"),
+      "Students page should render Admit New Student action"
+    );
     console.log("✓ Students page renders and integrates with admission onboarding flow");
   }
 

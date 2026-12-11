@@ -4,6 +4,11 @@ import type {
   BackupOperationResult,
 } from "../types/backup";
 import { supabase } from "../lib/supabase";
+import { getActiveInstituteId, resolveInstituteId } from "../utils/tenantContext";
+import {
+  verifyBackupSnapshotIntegrity,
+  computeBackupSnapshotChecksum,
+} from "../utils/securityValidation";
 
 let mockClient: any = null;
 
@@ -16,6 +21,59 @@ export function setSupabaseClient(client: any) {
 
 function getClient(): any {
   return mockClient || supabase;
+}
+
+/**
+ * Dry-run verification of a backup snapshot object or JSON string.
+ * Validates version "1.0", table structure, prototype-pollution safety,
+ * tenant match (when activeInstituteId is set), and deterministic checksum.
+ */
+export function verifyBackupFile(
+  backupJson: unknown,
+  expectedInstituteId?: string | null
+): {
+  valid: boolean;
+  error?: string;
+  tableCount: number;
+  totalRecords: number;
+  computedChecksum?: string;
+  parsed?: InstituteBackupSnapshot;
+} {
+  if (!backupJson) {
+    return {
+      valid: false,
+      error: "Backup data is required.",
+      tableCount: 0,
+      totalRecords: 0,
+    };
+  }
+
+  let parsed: any = backupJson;
+  if (typeof backupJson === "string") {
+    try {
+      parsed = JSON.parse(backupJson);
+    } catch (e: any) {
+      return {
+        valid: false,
+        error: `Invalid JSON format: ${e?.message || "parse error"}`,
+        tableCount: 0,
+        totalRecords: 0,
+      };
+    }
+  }
+
+  const check = verifyBackupSnapshotIntegrity(parsed, {
+    expectedInstituteId: expectedInstituteId ?? getActiveInstituteId(),
+  });
+
+  if (!check.valid) {
+    return check;
+  }
+
+  return {
+    ...check,
+    parsed: parsed as InstituteBackupSnapshot,
+  };
 }
 
 /**
@@ -42,7 +100,16 @@ export async function exportBackup(): Promise<{
       return { error: "No backup data returned from server." };
     }
 
-    return { data: data as InstituteBackupSnapshot };
+    const snapshot = data as InstituteBackupSnapshot;
+    if (!snapshot.checksum && snapshot.tables) {
+      snapshot.checksum = computeBackupSnapshotChecksum({
+        version: snapshot.version,
+        institute_id: snapshot.institute_id,
+        tables: snapshot.tables as Record<string, unknown[]>,
+      });
+    }
+
+    return { data: snapshot };
   } catch (err: any) {
     return { error: err?.message || "Failed to export institute backup." };
   }
@@ -106,52 +173,17 @@ export async function downloadBackupFile(
 
 /**
  * Restores institute database from a valid JSON backup snapshot.
- * Performs client-side structural validation before invoking admin_restore_institute_backup.
+ * Performs deep client-side structural validation before invoking admin_restore_institute_backup.
  */
 export async function restoreBackup(
   backupJson: any
 ): Promise<BackupOperationResult> {
   try {
-    if (!backupJson) {
-      return { success: false, error: "Backup data is required." };
-    }
-
-    let parsed: any = backupJson;
-    if (typeof backupJson === "string") {
-      try {
-        parsed = JSON.parse(backupJson);
-      } catch (e: any) {
-        return {
-          success: false,
-          error: `Invalid JSON format: ${e?.message || "parse error"}`,
-        };
-      }
-    }
-
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    const verification = verifyBackupFile(backupJson);
+    if (!verification.valid || !verification.parsed) {
       return {
         success: false,
-        error: "Invalid backup payload: payload must be a JSON object.",
-      };
-    }
-
-    if (parsed.version !== "1.0") {
-      return {
-        success: false,
-        error:
-          'Invalid backup payload: must be JSON with version "1.0" and a valid "tables" object',
-      };
-    }
-
-    if (
-      !parsed.tables ||
-      typeof parsed.tables !== "object" ||
-      Array.isArray(parsed.tables)
-    ) {
-      return {
-        success: false,
-        error:
-          'Invalid backup payload: must be JSON with version "1.0" and a valid "tables" object',
+        error: verification.error || "Invalid backup payload.",
       };
     }
 
@@ -161,7 +193,7 @@ export async function restoreBackup(
     }
 
     const { data, error } = await client.rpc("admin_restore_institute_backup", {
-      p_backup_json: parsed,
+      p_backup_json: verification.parsed,
     });
 
     if (error) {
@@ -237,12 +269,15 @@ export async function getBackupSnapshot(
       .from("institute_backups")
       .select("snapshot_data")
       .eq("id", backupId.trim())
-      .single();
+      .maybeSingle();
 
     if (error) {
       return { error: error.message };
     }
-    return { data: data?.snapshot_data as InstituteBackupSnapshot };
+    if (!data) {
+      return { error: "Backup snapshot not found." };
+    }
+    return { data: data.snapshot_data as InstituteBackupSnapshot };
   } catch (err: any) {
     return { error: err?.message || "Failed to fetch backup snapshot." };
   }
@@ -363,7 +398,125 @@ export async function listAuditLogs(
   }
 }
 
+/**
+ * Records an explicit security/operational audit event via RPC with graceful direct insert fallback.
+ */
+export async function recordAuditEvent(params: {
+  action: string;
+  tableName: string;
+  recordId?: string | null;
+  previousState?: Record<string, any> | null;
+  newState?: Record<string, any> | null;
+}): Promise<{ success: boolean; auditId?: string; error?: string }> {
+  try {
+    const client = await getClient();
+    if (!client) {
+      return { success: false, error: "Supabase client is not configured." };
+    }
+
+    if (typeof client.rpc === "function") {
+      const rpcRes = await client
+        .rpc("record_security_audit_event", {
+          p_action: params.action,
+          p_table_name: params.tableName,
+          p_record_id: params.recordId || null,
+          p_previous_state: params.previousState || null,
+          p_new_state: params.newState || null,
+        })
+        .then(
+          (res: any) => res,
+          () => ({ data: null, error: { message: "RPC unavailable" } })
+        );
+
+      if (!rpcRes?.error && rpcRes?.data) {
+        return { success: true, auditId: String(rpcRes.data) };
+      }
+    }
+
+    const instituteId = await resolveInstituteId(client);
+    if (!instituteId || typeof client.from !== "function") {
+      return { success: false, error: "Active institute context is not available." };
+    }
+
+    let actorId: string | null = null;
+    if (typeof client.auth?.getUser === "function") {
+      const { data: userData } = await client.auth.getUser();
+      actorId = userData?.user?.id || null;
+    }
+
+    const { data, error } = await client
+      .from("audit_logs")
+      .insert({
+        institute_id: instituteId,
+        actor_id: actorId,
+        action: params.action,
+        table_name: params.tableName,
+        record_id: params.recordId || null,
+        before_data: params.previousState || null,
+        after_data: params.newState || null,
+        previous_state: params.previousState || null,
+        new_state: params.newState || null,
+      })
+      .select("id")
+      .maybeSingle();
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, auditId: data?.id };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || "Failed to record audit event.",
+    };
+  }
+}
+
+/**
+ * Executes a non-destructive backup export & restoration verification drill.
+ * Attempts a live snapshot export first (when connected to Supabase), and runs
+ * the 5-stage cryptographic round-trip, tamper, cross-tenant, and prototype-pollution
+ * verification suite.
+ */
+export async function runBackupRestoreVerificationTest(): Promise<{
+  passed: boolean;
+  usedLiveSnapshot: boolean;
+  tableCount: number;
+  totalRecords: number;
+  checksum: string;
+  checks: { name: string; passed: boolean; detail: string }[];
+}> {
+  const { verifyBackupRestorationRoundTrip } = await import(
+    "../utils/productionReadiness"
+  );
+  let liveSnapshot: InstituteBackupSnapshot | undefined;
+  try {
+    const exported = await exportBackup();
+    if (exported.data && exported.data.version === "1.0") {
+      liveSnapshot = exported.data;
+    }
+  } catch {
+    // Fallback to synthetic schema-complete snapshot if offline/unauthenticated
+  }
+
+  const report = verifyBackupRestorationRoundTrip(
+    liveSnapshot,
+    liveSnapshot?.institute_id || getActiveInstituteId() || undefined
+  );
+
+  return {
+    passed: report.passed,
+    usedLiveSnapshot: Boolean(liveSnapshot),
+    tableCount: report.tableCount,
+    totalRecords: report.totalRecords,
+    checksum: report.checksum,
+    checks: report.checks,
+  };
+}
+
 export const backupService = {
+  verifyBackupFile,
   exportBackup,
   downloadBackupFile,
   restoreBackup,
@@ -372,5 +525,7 @@ export const backupService = {
   undoAuditAction,
   purgeDemoData,
   listAuditLogs,
+  recordAuditEvent,
+  runBackupRestoreVerificationTest,
   setSupabaseClient,
 };

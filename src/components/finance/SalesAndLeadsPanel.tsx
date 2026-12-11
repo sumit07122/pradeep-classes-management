@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
   UserPlus,
   TrendingUp,
@@ -50,18 +50,24 @@ export const SalesAndLeadsPanel: React.FC<SalesAndLeadsPanelProps> = ({
   const [preferredBatch, setPreferredBatch] = useState("");
   const [notes, setNotes] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const requestSeqRef = useRef(0);
 
   const loadLeads = async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const res = await enquiryService.listEnquiries();
+      if (reqId !== requestSeqRef.current) return;
       if (res.error) setError(res.error);
       setLeads(res.data || []);
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       setError(err?.message || "Failed to load leads.");
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -105,7 +111,7 @@ export const SalesAndLeadsPanel: React.FC<SalesAndLeadsPanelProps> = ({
     setIsSaving(true);
     setError(null);
     try {
-      const res = await enquiryService.submitPublicEnquiry({
+      const res = await enquiryService.createManualEnquiry({
         student_name: studentName,
         parent_name: parentName,
         phone,

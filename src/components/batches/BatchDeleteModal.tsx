@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Modal, Button, Input } from "../common";
 import { AlertTriangle, Trash2, Users, ShieldAlert } from "lucide-react";
 import type { Batch } from "../../types";
@@ -17,14 +17,22 @@ export const BatchDeleteModal: React.FC<BatchDeleteModalProps> = ({
   batch,
   onSuccess,
 }) => {
+  const [confirmText, setConfirmText] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setConfirmText("");
+      setError(null);
+      setIsSubmitting(false);
+    }
+  }, [isOpen, batch?.id]);
+
   if (!batch) return null;
 
   const enrolledCount = batch.student_count || 0;
   const hasEnrolled = enrolledCount > 0;
-
-  const [confirmText, setConfirmText] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const handleDelete = async () => {
     if (hasEnrolled && confirmText.trim() !== "DELETE") {

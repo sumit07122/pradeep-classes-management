@@ -21,12 +21,20 @@ export const IncomeReversalModal: React.FC<IncomeReversalModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (isOpen) {
+      setReason("");
+      setError(null);
+    }
+  }, [isOpen, income?.id]);
+
   if (!isOpen || !income) return null;
 
   const handleReverse = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reason.trim()) {
-      setError("A formal reversal reason is required for audit and ledger reconciliation.");
+    if (isSubmitting) return;
+    if (reason.trim().length < 3) {
+      setError("A formal reversal reason (at least 3 characters) is required for audit and ledger reconciliation.");
       return;
     }
 
@@ -55,7 +63,9 @@ export const IncomeReversalModal: React.FC<IncomeReversalModalProps> = ({
             <h3 className="text-sm font-bold font-['Manrope']">Audit Income Reversal</h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close income reversal modal"
             className="p-1 rounded-lg text-rose-200 hover:text-white hover:bg-white/10"
           >
             <X size={18} />

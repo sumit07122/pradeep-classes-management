@@ -50,6 +50,7 @@ export const PaymentHistoryModal: React.FC<PaymentHistoryModalProps> = ({
 
   const handleConfirmReversal = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!reversingPaymentId || !reversalReason.trim()) {
       setErrorNotice("Please enter a valid reason for reversing this payment.");
       return;
@@ -136,23 +137,27 @@ export const PaymentHistoryModal: React.FC<PaymentHistoryModalProps> = ({
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <span className="font-bold text-sm text-emerald-700">
-                      ₹{p.amount.toLocaleString()}
+                    <span className={`font-bold text-sm ${p.is_reversal ? "text-rose-600" : "text-emerald-700"}`}>
+                      {p.is_reversal ? "-" : ""}₹{Math.abs(p.amount).toLocaleString()}
                     </span>
 
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-slate-400 hover:text-rose-600"
-                      icon={<RotateCcw size={13} />}
-                      onClick={() => {
-                        setReversingPaymentId(p.id);
-                        setErrorNotice(null);
-                      }}
-                      title="Reverse Payment"
-                    >
-                      Reverse
-                    </Button>
+                    {p.is_reversal ? (
+                      <Badge variant="danger" size="sm">REVERSAL</Badge>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-slate-400 hover:text-rose-600"
+                        icon={<RotateCcw size={13} />}
+                        onClick={() => {
+                          setReversingPaymentId(p.id);
+                          setErrorNotice(null);
+                        }}
+                        title="Reverse Payment"
+                      >
+                        Reverse
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))

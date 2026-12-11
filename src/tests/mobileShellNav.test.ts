@@ -18,8 +18,8 @@ describe("Mobile Bottom Nav & Quick Actions RBAC", () => {
     expect(studentPaths).not.toContain("/finance");
   });
 
-  it("keeps owner/admin bottom nav focused on operations & reports", () => {
-    for (const role of ["owner", "admin"] as const) {
+  it("keeps admin/admin bottom nav focused on operations & reports", () => {
+    for (const role of ["admin"] as const) {
       const paths = getMobileNavItemsForRole(role).map((n) => n.path);
       expect(paths).toContain("/dashboard");
       expect(paths).toContain("/attendance");

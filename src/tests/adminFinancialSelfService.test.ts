@@ -11,23 +11,30 @@ function assert(condition: any, message: string) {
 }
 
 async function runTests() {
+  console.log("1. Verifying Role Permissions for Accountant & Admin...");
+  assert(ROLE_PERMISSIONS.accountant.canManageFees === true, "Accountant must have canManageFees: true");
+  assert(ROLE_PERMISSIONS.accountant.canViewReports === true, "Accountant must have canViewReports: true");
+  assert(ROLE_PERMISSIONS.accountant.canManageInstitute === false, "Accountant must not manage institute-level settings");
+  assert(ROLE_PERMISSIONS.admin.canManageFees === true, "Owner must have canManageFees: true");
+  assert(ROLE_PERMISSIONS.admin.canManageFees === true, "Admin must have canManageFees: true");
+  console.log("✓ Role permissions strictly verified.");
+
+  const email = process.env.E2E_ADMIN_EMAIL;
+  const password = process.env.E2E_ADMIN_PASSWORD;
+  if (!email || !password) {
+    console.log("SKIPPED live DB checks: Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run financial CRUD checks.");
+    return;
+  }
+
   if (supabase) {
     const { error: authError } = await supabase.auth.signInWithPassword({
-      email: "admin@pradeepclasses.in",
-      password: "Pradeep@2026",
+      email,
+      password,
     });
     if (authError) {
       throw new Error(`Admin authentication failed: ${authError.message}`);
     }
   }
-
-  console.log("1. Verifying Role Permissions for Accountant & Admin...");
-  assert(ROLE_PERMISSIONS.accountant.canManageFees === true, "Accountant must have canManageFees: true");
-  assert(ROLE_PERMISSIONS.accountant.canViewReports === true, "Accountant must have canViewReports: true");
-  assert(ROLE_PERMISSIONS.accountant.canManageInstitute === false, "Accountant must not manage institute-level settings");
-  assert(ROLE_PERMISSIONS.owner.canManageFees === true, "Owner must have canManageFees: true");
-  assert(ROLE_PERMISSIONS.admin.canManageFees === true, "Admin must have canManageFees: true");
-  console.log("✓ Role permissions strictly verified.");
 
   console.log("2. Testing Institute Settings setup and editing...");
   const initialSettingsRes = await settingsService.getInstituteSettings();

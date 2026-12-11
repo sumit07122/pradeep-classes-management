@@ -1,0 +1,8 @@
+{
+  "name": "Pradeep Classes Management",
+  "description": "Coaching Institute ERP, Student Portal, Attendance, Finance, and Admission Triage Desk for Pradeep Classes Mathura.",
+  "requestFramePermissions": [],
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

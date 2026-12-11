@@ -1,4 +1,4 @@
--- Migration: 0036_fix_remaining_rls_and_finance_dues.sql
+-- Migration: 0040_fix_remaining_rls_and_finance_dues.sql
 -- Description: Non-destructive financial RPC accuracy fixes (concessions & outstanding dues)
 --              and role-isolated RLS hardening across Finance, Teacher, Student, and Admin desks.
 -- SAFETY GUARANTEE: Contains ZERO DELETE or TRUNCATE statements on application data.

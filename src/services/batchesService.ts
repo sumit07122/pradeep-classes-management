@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { getQueryCache, setQueryCache, invalidateQueryCache } from "../utils/queryCache";
+import { resolveInstituteId, requireInstituteId } from "../utils/tenantContext";
 import type { Batch, Student } from "../types";
 
 let mockClient: any = null;
@@ -43,11 +44,16 @@ export const batchesService = {
         return { data: [], error: error.message, isDemo: false };
       }
 
-      // Fetch student counts per batch separately to avoid RLS aggregate issues
-      const { data: countData } = await supabase
+      // Fetch active student counts per batch separately to avoid RLS aggregate issues
+      const { data: countData, error: countErr } = await supabase
         .from("students")
         .select("batch_id")
+        .eq("status", "active")
         .not("batch_id", "is", null);
+
+      if (countErr) {
+        console.warn("Could not fetch active student counts per batch:", countErr.message);
+      }
 
       const studentCountMap: Record<string, number> = {};
       (countData || []).forEach((s: any) => {
@@ -107,9 +113,11 @@ export const batchesService = {
     }
 
     try {
+      const instituteId = await requireInstituteId(supabase);
       const { data, error } = await supabase
         .from("batches")
         .insert({
+          institute_id: instituteId,
           name: batch.name.trim(),
           course_name: batch.course_name.trim(),
           academic_year: batch.academic_year || "2026-2027",
@@ -166,10 +174,10 @@ export const batchesService = {
       if (updates.course_name !== undefined) payload.course_name = updates.course_name.trim();
       if (updates.academic_year !== undefined) payload.academic_year = updates.academic_year;
       if (updates.max_capacity !== undefined) payload.max_capacity = updates.max_capacity;
-      if (updates.timing !== undefined) payload.timing = updates.timing;
-      if (updates.room_number !== undefined) payload.room_number = updates.room_number;
-      if (updates.start_date !== undefined) payload.start_date = updates.start_date;
-      if (updates.end_date !== undefined) payload.end_date = updates.end_date;
+      if (updates.timing !== undefined) payload.timing = updates.timing || null;
+      if (updates.room_number !== undefined) payload.room_number = updates.room_number || null;
+      if (updates.start_date !== undefined) payload.start_date = updates.start_date || null;
+      if (updates.end_date !== undefined) payload.end_date = updates.end_date || null;
       if (updates.status !== undefined) {
         payload.status = updates.status;
         payload.is_active = updates.status === "active";
@@ -232,17 +240,26 @@ export const batchesService = {
     }
   },
 
-  async getBatchRoster(batchId: string): Promise<{ data: Student[]; error?: string }> {
+  async getBatchRoster(
+    batchId: string,
+    includeInactive: boolean = false
+  ): Promise<{ data: Student[]; error?: string }> {
     if (!isSupabaseConfigured || !supabase) {
-      return { data: [] };
+      return { data: [], error: "Database service is not configured." };
     }
 
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from("students")
         .select("*")
         .eq("batch_id", batchId)
         .order("full_name");
+
+      if (!includeInactive) {
+        query = query.eq("status", "active");
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         return { data: [], error: error.message };
@@ -257,14 +274,13 @@ export const batchesService = {
         batch_id: row.batch_id,
         phone: row.phone || "",
         email: row.email,
-        parent_name: row.parent_name,
+        parent_name: row.parent_name || row.father_name || undefined,
+        father_name: row.father_name || undefined,
         parent_phone: row.parent_phone,
-        status:
-          row.status === "active"
-            ? "Active"
-            : row.status === "on_hold"
-            ? "On hold"
-            : "Inactive",
+        school_name: row.school_name || undefined,
+        joined_on: row.joined_on || undefined,
+        photo_url: row.photo_url || undefined,
+        status: (row.status || "active") as Student["status"],
         is_demo: false,
         created_at: row.created_at,
       }));
@@ -403,7 +419,10 @@ export const batchesService = {
 
     try {
       let dbCourses: string[] = [];
+      let instituteScope = "default";
       if (supabase) {
+        const instId = await resolveInstituteId(supabase);
+        if (instId) instituteScope = instId;
         const { data } = await supabase.from("courses").select("name").eq("is_active", true);
         if (data && Array.isArray(data)) {
           dbCourses = data.map((c: any) => c.name);
@@ -412,7 +431,7 @@ export const batchesService = {
 
       let localCourses: string[] = [];
       try {
-        const saved = localStorage.getItem("pradeep_classes_custom_courses");
+        const saved = localStorage.getItem(`pradeep_classes_custom_courses_${instituteScope}`);
         if (saved) {
           localCourses = JSON.parse(saved);
         }
@@ -429,23 +448,39 @@ export const batchesService = {
     const clean = name.trim();
     if (!clean) return { data: [], error: "Course name cannot be empty" };
 
+    let instituteScope = "default";
+    let dbError: string | undefined;
     try {
       if (supabase) {
-        await supabase.from("courses").insert({ name: clean, description }).select().maybeSingle();
+        const instId = await requireInstituteId(supabase);
+        instituteScope = instId;
+        const { error } = await supabase
+          .from("courses")
+          .insert({ institute_id: instId, name: clean, description: description?.trim() || null })
+          .select()
+          .maybeSingle();
+        if (error) {
+          dbError = error.message;
+        }
       }
-    } catch {}
+    } catch (err: any) {
+      dbError = err?.message || "Failed to save course to database.";
+    }
 
-    try {
-      const saved = localStorage.getItem("pradeep_classes_custom_courses");
-      const current: string[] = saved ? JSON.parse(saved) : [];
-      if (!current.includes(clean)) {
-        current.push(clean);
-        localStorage.setItem("pradeep_classes_custom_courses", JSON.stringify(current));
-      }
-    } catch {}
+    if (!dbError) {
+      try {
+        const key = `pradeep_classes_custom_courses_${instituteScope}`;
+        const saved = localStorage.getItem(key);
+        const current: string[] = saved ? JSON.parse(saved) : [];
+        if (!current.includes(clean)) {
+          current.push(clean);
+          localStorage.setItem(key, JSON.stringify(current));
+        }
+      } catch {}
+    }
 
     const res = await this.getCourses();
-    return { data: res.data };
+    return dbError ? { data: res.data, error: dbError } : { data: res.data };
   },
 
   setSupabaseClient,
@@ -476,10 +511,11 @@ export const batchesService = {
 
       if (error) return { data: [], error: error.message };
 
-      // Student counts
+      // Active student counts only
       const { data: countData } = await supabase
         .from("students")
         .select("batch_id")
+        .eq("status", "active")
         .in("batch_id", batchIds);
       const studentCountMap: Record<string, number> = {};
       (countData || []).forEach((s: any) => {

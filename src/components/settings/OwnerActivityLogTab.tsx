@@ -8,10 +8,12 @@ import {
   ChevronUp,
   UserCheck,
   Clock,
+  Download,
 } from "lucide-react";
 import { AlertNotice, Badge, Button, LoadingSpinner } from "../common";
 import { backupService } from "../../services/backupService";
 import { supabase } from "../../lib/supabase";
+import { sanitizeCsvCell } from "../../utils/sanitize";
 
 interface AuditLogRow {
   id: string;
@@ -165,10 +167,13 @@ export const OwnerActivityLogTab: React.FC = () => {
           : "";
         if (logDate !== todayStr) return false;
       } else if (dateFilter === "since_launch") {
+        const d30 = new Date();
+        d30.setDate(d30.getDate() - 30);
+        const cutoff = d30.toLocaleDateString("en-CA");
         const logDate = log.performed_at
           ? new Date(log.performed_at).toLocaleDateString("en-CA")
           : "";
-        if (logDate < "2026-12-02") return false;
+        if (logDate < cutoff) return false;
       }
 
       if (!q) return true;
@@ -198,6 +203,43 @@ export const OwnerActivityLogTab: React.FC = () => {
     [logs, todayStr]
   );
 
+  const handleExportAuditCsv = () => {
+    if (filteredLogs.length === 0 || typeof window === "undefined") return;
+    const headers = [
+      "Timestamp",
+      "Actor Name",
+      "Actor Role",
+      "Action",
+      "Module",
+      "Record ID",
+      "Reverted",
+      "Change Summary",
+    ];
+    const rows = filteredLogs.map((log) => {
+      const actor = log.performed_by ? actors[log.performed_by] : undefined;
+      return [
+        sanitizeCsvCell(log.performed_at || ""),
+        sanitizeCsvCell(actor?.full_name || (log.performed_by ? "Staff User" : "System")),
+        sanitizeCsvCell(actor?.role || ""),
+        sanitizeCsvCell(log.action || ""),
+        sanitizeCsvCell(log.entity_type || ""),
+        sanitizeCsvCell(log.entity_id || ""),
+        sanitizeCsvCell(log.is_reverted ? "Yes" : "No"),
+        sanitizeCsvCell(summarizeRecord(log.new_state || log.previous_state)),
+      ].join(",");
+    });
+    const csvContent = [headers.map((h) => sanitizeCsvCell(h)).join(","), ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `pradeep_classes_security_audit_log_${todayStr}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 100);
+  };
+
   if (loading) {
     return <LoadingSpinner label="Loading activity & audit trail..." size="md" />;
   }
@@ -213,22 +255,32 @@ export const OwnerActivityLogTab: React.FC = () => {
       )}
 
       {/* Header & Summary Strip */}
-      <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#111c2e] rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="p-2.5 rounded-xl bg-[#102f50]/10 text-[#102f50] shrink-0">
+          <div className="p-2.5 rounded-xl bg-[#102f50]/10 dark:bg-blue-950/60 text-[#102f50] dark:text-blue-300 shrink-0">
             <Activity size={20} />
           </div>
           <div>
-            <h3 className="text-base font-extrabold text-slate-900 font-['Manrope']">
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 font-['Manrope']">
               Owner Activity &amp; Security Audit Log
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Immutable ledger of staff, finance, and academic changes across Pradeep Classes ({logs.length} total · {todayCount} today).
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportAuditCsv}
+            disabled={filteredLogs.length === 0}
+            icon={<Download size={14} />}
+          >
+            Export CSV
+          </Button>
           <Button
             type="button"
             variant="outline"

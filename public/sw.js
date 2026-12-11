@@ -1,7 +1,7 @@
 // Pradeep Classes Management — Progressive Web App Service Worker
 // Security policy: ONLY cache public static shell assets.
 // NEVER cache supabase.co API calls, auth tokens, or authenticated student/finance data.
-const CACHE_NAME = 'pradeep-classes-static-v3';
+const CACHE_NAME = 'pradeep-classes-static-v4';
 
 // Static public shell assets ONLY
 const STATIC_SHELL = [
@@ -124,7 +124,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // B. Public Static Assets (JS bundles, CSS, images, icons, fonts) -> Cache-First
+  // B. Unhashed root scripts/manifest -> Network-First with cache fallback so updates apply immediately
+  if (
+    url.pathname === '/manifest.json' ||
+    url.pathname === '/theme-init.js' ||
+    url.pathname === '/pwa-init.js'
+  ) {
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // C. Public Static Assets (hashed /assets/* bundles, images, icons, fonts) -> Cache-First
   const isStaticAsset =
     url.pathname.startsWith('/assets/') ||
     STATIC_SHELL.includes(url.pathname) ||

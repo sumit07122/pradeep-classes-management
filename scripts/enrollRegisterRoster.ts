@@ -6,7 +6,7 @@
  */
 import { supabase } from "../src/lib/supabase";
 
-const INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
+const INSTITUTE_ID = (process.env.INSTITUTE_ID || "").trim();
 
 export interface RegisterStudent {
   name: string;

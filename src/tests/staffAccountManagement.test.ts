@@ -3,9 +3,17 @@ import { userService } from '../services/userService';
 
 async function runTests() {
   console.log('--- TEST 1: Faculty Authentication with Canonical Email ---');
+  const facultyEmail = process.env.E2E_TEACHER_EMAIL || 'avinash.sir@faculty.pradeepclasses.in';
+  const facultyPassword = process.env.E2E_TEACHER_PASSWORD || '';
+  const adminEmail = process.env.E2E_ADMIN_EMAIL || '';
+  const adminPassword = process.env.E2E_ADMIN_PASSWORD || '';
+  if (!supabase || !facultyPassword || !adminEmail || !adminPassword) {
+    console.log('SKIPPED: Set E2E_TEACHER_PASSWORD, E2E_ADMIN_EMAIL, and E2E_ADMIN_PASSWORD.');
+    return;
+  }
   const { data: facultyAuth, error: authErr } = await supabase.auth.signInWithPassword({
-    email: 'avinash.sir@faculty.pradeepclasses.in',
-    password: 'PRADEEPCLASSES',
+    email: facultyEmail,
+    password: facultyPassword,
   });
 
   if (authErr || !facultyAuth.user) {
@@ -33,8 +41,8 @@ async function runTests() {
 
   console.log('--- TEST 2: Admin Sign-in & Staff Account Management Lifecycle ---');
   const { error: adminAuthErr } = await supabase.auth.signInWithPassword({
-    email: 'admin@pradeepclasses.in',
-    password: 'Pradeep@2026',
+    email: adminEmail,
+    password: adminPassword,
   });
   if (adminAuthErr) {
     throw new Error(`Admin auth failed: ${adminAuthErr.message}`);
@@ -94,20 +102,20 @@ async function runTests() {
   }
   console.log('✓ Verified user profile completely removed.');
 
-  // Test protection: cannot delete owner
+  // Test protection: cannot delete admin
   const { data: ownerUser } = await supabase
     .from('profiles')
     .select('id')
-    .eq('role', 'owner')
+    .eq('role', 'admin')
     .limit(1)
     .single();
 
   if (ownerUser) {
     const ownerDeleteRes = await userService.deleteInstituteUser(ownerUser.id);
     if (ownerDeleteRes.success) {
-      throw new Error('Expected owner deletion to fail, but it succeeded!');
+      throw new Error('Expected admin deletion to fail, but it succeeded!');
     }
-    console.log(`✓ Protected account safety check passed: cannot delete institute owner (${ownerDeleteRes.error})`);
+    console.log(`✓ Protected account safety check passed: cannot delete institute admin (${ownerDeleteRes.error})`);
   }
 
   console.log('--- ALL STAFF ACCOUNT MANAGEMENT TESTS PASSED (5/5) ---');

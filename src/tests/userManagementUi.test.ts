@@ -119,7 +119,7 @@ describe("User Management UI, Credentials & Admin Impersonation", () => {
         id: "u4",
         email: "owner1@pradeepclasses.in",
         full_name: "Institute Owner",
-        role: "owner",
+        role: "admin",
         phone: "9820044444",
         is_active: true,
       },
@@ -141,7 +141,7 @@ describe("User Management UI, Credentials & Admin Impersonation", () => {
     const activeTeacher = { id: "t1", role: "teacher" as const, is_active: true };
     const activeAccountant = { id: "f1", role: "accountant" as const, is_active: true };
     const activeAdmin = { id: "a1", role: "admin" as const, is_active: true };
-    const activeOwner = { id: "o1", role: "owner" as const, is_active: true };
+    const activeOwner = { id: "o1", role: "admin" as const, is_active: true };
 
     // Non-management roles cannot impersonate anyone
     expect(canImpersonateUser("student", "s-self", activeStudent)).toBe(false);
@@ -149,20 +149,18 @@ describe("User Management UI, Credentials & Admin Impersonation", () => {
     expect(canImpersonateUser("accountant", "f-self", activeStudent)).toBe(false);
 
     // Self & inactive targets are blocked
-    expect(canImpersonateUser("owner", "o1", activeOwner)).toBe(false);
+    expect(canImpersonateUser("admin", "o1", activeOwner)).toBe(false);
     expect(canImpersonateUser("admin", "a1", activeAdmin)).toBe(false);
-    expect(canImpersonateUser("owner", "o1", inactiveStudent)).toBe(false);
+    expect(canImpersonateUser("admin", "o1", inactiveStudent)).toBe(false);
 
-    // Owner cannot impersonate another owner, but can impersonate admin/accountant/teacher/student
-    expect(canImpersonateUser("owner", "o1", { id: "o2", role: "owner", is_active: true })).toBe(false);
-    expect(canImpersonateUser("owner", "o1", activeAdmin)).toBe(true);
-    expect(canImpersonateUser("owner", "o1", activeAccountant)).toBe(true);
-    expect(canImpersonateUser("owner", "o1", activeTeacher)).toBe(true);
-    expect(canImpersonateUser("owner", "o1", activeStudent)).toBe(true);
+    // Admin self-impersonation is blocked
+    expect(canImpersonateUser("admin", "o1", { id: "o1", role: "admin", is_active: true })).toBe(false);
+    expect(canImpersonateUser("admin", "o1", activeAccountant)).toBe(true);
+    expect(canImpersonateUser("admin", "o1", activeTeacher)).toBe(true);
+    expect(canImpersonateUser("admin", "o1", activeStudent)).toBe(true);
 
-    // Admin can impersonate accountant/teacher/student, never owner or peer admin
-    expect(canImpersonateUser("admin", "a-caller", activeOwner)).toBe(false);
-    expect(canImpersonateUser("admin", "a-caller", activeAdmin)).toBe(false);
+    // Admin can impersonate another admin (if not self)
+    expect(canImpersonateUser("admin", "a-caller", activeAdmin)).toBe(true);
     expect(canImpersonateUser("admin", "a-caller", activeAccountant)).toBe(true);
     expect(canImpersonateUser("admin", "a-caller", activeTeacher)).toBe(true);
     expect(canImpersonateUser("admin", "a-caller", activeStudent)).toBe(true);
@@ -194,12 +192,12 @@ describe("User Management UI, Credentials & Admin Impersonation", () => {
     expect(
       getPrimaryLoginId({
         id: "u3",
-        email: "owner@pradeepclasses.in",
+        email: "admin@pradeepclasses.in",
         full_name: "Institute Owner",
-        role: "owner",
+        role: "admin",
         is_active: true,
       })
-    ).toBe("owner@pradeepclasses.in");
+    ).toBe("admin@pradeepclasses.in");
   });
 
   it("UserManagementTab renders table, mobile cards, Creds action, and gated Login As action", () => {
@@ -231,7 +229,7 @@ describe("User Management UI, Credentials & Admin Impersonation", () => {
         null,
         React.createElement(
           AuthContext.Provider,
-          { value: createMockAuthContext("owner", "u-owner-caller") },
+          { value: createMockAuthContext("admin", "u-admin-caller") },
           React.createElement(UserManagementTab, { initialUsers })
         )
       )
@@ -252,8 +250,8 @@ describe("User Management UI, Credentials & Admin Impersonation", () => {
     expect(html).toContain("Login As");
   });
 
-  it("Settings grants User Accounts & Logins tab only to owner and admin", () => {
-    for (const allowedRole of ["admin", "owner"] as const) {
+  it("Settings grants User Accounts & Logins tab only to admin and admin", () => {
+    for (const allowedRole of ["admin"] as const) {
       const html = renderToStaticMarkup(
         React.createElement(
           MemoryRouter,
@@ -342,9 +340,9 @@ describe("User Management UI, Credentials & Admin Impersonation", () => {
       },
       impersonation: {
         isActive: true,
-        adminUserId: "u-owner-1",
+        adminUserId: "u-admin-1",
         adminName: "Pradeep Owner",
-        adminRole: "owner",
+        adminRole: "admin",
         targetUserId: "u-student-1",
         targetName: "Aarohi Sharma",
         targetRole: "student",
@@ -373,31 +371,27 @@ describe("User Management UI, Credentials & Admin Impersonation", () => {
     expect(html).toContain("Aarohi Sharma");
     expect(html).toContain("Pradeep Owner");
     expect(html).toContain("Exit &amp; Return to Admin");
-    expect(html).toContain('aria-label="Switch Role View"');
+    expect(html).not.toContain('aria-label="Switch Role View"');
   });
 
-  it("AppShell Topbar renders interactive 1-click Role Switcher for owner and admin roles", () => {
+  it("AppShell Topbar renders unified ADMIN role badge and omits role switcher dropdown", () => {
     const ownerHtml = renderToStaticMarkup(
       React.createElement(
         MemoryRouter,
         null,
         React.createElement(
           AuthContext.Provider,
-          { value: createMockAuthContext("owner", "u-owner-1") },
+          { value: createMockAuthContext("admin", "u-admin-1") },
           React.createElement(
             AppShell,
             { pageTitle: "Overview" },
-            React.createElement("div", null, "Owner Dashboard")
+            React.createElement("div", null, "Admin Dashboard")
           )
         )
       )
     );
 
-    expect(ownerHtml).toContain('aria-label="Switch Role View"');
-    expect(ownerHtml).toContain("OWNER");
-    expect(ownerHtml).toContain("ADMIN");
-    expect(ownerHtml).toContain("ACCOUNTANT");
-    expect(ownerHtml).toContain("TEACHER");
-    expect(ownerHtml).toContain("STUDENT");
+    expect(ownerHtml).not.toContain('aria-label="Switch Role View"');
+    expect(ownerHtml).toContain("admin");
   });
 });

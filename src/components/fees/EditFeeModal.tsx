@@ -46,16 +46,25 @@ export const EditFeeModal: React.FC<EditFeeModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!title.trim()) {
       setError("Fee title is required.");
       return;
     }
-    if (amount <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0) {
       setError("Fee amount must be greater than 0.");
       return;
     }
-    if (concessionAmount < 0 || concessionAmount > amount) {
+    if (!Number.isFinite(concessionAmount) || concessionAmount < 0 || concessionAmount > amount) {
       setError("Concession must be between 0 and the total fee amount.");
+      return;
+    }
+    if (netPayable < paid) {
+      setError(`Net payable (₹${netPayable.toLocaleString("en-IN")}) cannot be less than already collected ₹${paid.toLocaleString("en-IN")}.`);
+      return;
+    }
+    if (!dueDate) {
+      setError("Due date is required.");
       return;
     }
 
@@ -63,12 +72,12 @@ export const EditFeeModal: React.FC<EditFeeModalProps> = ({
     setError(null);
 
     const res = await feesService.updateFeeRecord(record.id, {
-      title,
+      title: title.trim(),
       amount,
       concession_amount: concessionAmount,
-      concession_reason: concessionReason,
+      concession_reason: concessionAmount > 0 ? concessionReason.trim() || null : null,
       due_date: dueDate,
-      notes,
+      notes: notes.trim() || null,
       paid_amount: paid,
     });
 

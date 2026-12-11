@@ -2,13 +2,13 @@ import { describe, it, expect } from "vitest";
 
 describe("Finance Portal Access Control", () => {
   const isFinanceAuthorized = (role: string) => {
-    return ["owner", "admin", "accountant", "finance_officer"].includes(role);
+    return ["admin", "admin", "accountant", "finance_officer"].includes(role);
   };
 
   it("authorizes finance roles and blocks student/teacher from financial ledger", () => {
     expect(isFinanceAuthorized("accountant")).toBe(true);
     expect(isFinanceAuthorized("finance_officer")).toBe(true);
-    expect(isFinanceAuthorized("owner")).toBe(true);
+    expect(isFinanceAuthorized("admin")).toBe(true);
     expect(isFinanceAuthorized("admin")).toBe(true);
     expect(isFinanceAuthorized("student")).toBe(false);
     expect(isFinanceAuthorized("teacher")).toBe(false);

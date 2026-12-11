@@ -1,15 +1,15 @@
-name: CI Verification
+name: CI Quality & Security Gate
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   pull_request:
-    branches: [main, master]
+    branches: [main]
 
 jobs:
   verify:
-    name: Typecheck, Unit Tests & Production Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -22,13 +22,25 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: TypeScript typecheck
         run: npm run lint
 
-      - name: Run deterministic unit & security test suite
+      - name: Run Vitest unit, security & RLS audit suite
         run: npm test
 
-      - name: Build production bundle
+      - name: Run Node pure-logic tests
+        run: npx --yes tsx --test src/tests/corePureLogic.node.test.ts src/tests/studentDeduplicationNode.test.ts
+
+      - name: Run ERP lifecycle & user service tests
+        run: |
+          npm run test:users
+          npm run test:backup
+          npm run test:lifecycle
+          npm run test:onboarding
+          npm run test:students-ui
+          npm run test:batches-payroll
+
+      - name: Production build check
         run: npm run build

@@ -1,43 +1,11 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
-
-const DEFAULT_ALLOWED_ORIGINS = new Set([
-  "https://app.pradeepclasses.in",
-  "https://pradeepclasses.in",
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
-]);
-
-const ALLOWED_ORIGIN_PATTERNS = [
-  /^https:\/\/[a-z0-9-]+\.pradeepclasses\.in$/i,
-  /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-east1\.run\.app$/i,
-  /^https:\/\/[a-z0-9-]+\.vercel\.app$/i,
-];
-
-function isTrustedOrigin(origin: string, configuredOrigins: string[]): boolean {
-  if (!origin) return false;
-  if (configuredOrigins.includes(origin)) return true;
-  if (DEFAULT_ALLOWED_ORIGINS.has(origin)) return true;
-  return ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin));
-}
-
-function buildCorsHeaders(req: Request): Record<string, string> {
-  const configuredOrigins = (Deno.env.get("ALLOWED_ORIGIN") || "")
-    .split(",")
-    .map((o) => o.trim())
-    .filter(Boolean);
-  const reqOrigin = (req.headers.get("origin") || "").trim();
-  const allowOrigin = isTrustedOrigin(reqOrigin, configuredOrigins)
-    ? reqOrigin
-    : configuredOrigins[0] || "https://app.pradeepclasses.in";
-
-  return {
-    "Access-Control-Allow-Origin": allowOrigin,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Vary": "Origin",
-  };
-}
+import { buildCorsHeaders, rejectUntrustedOrigin } from "../_shared/cors.ts";
+import {
+  decryptStoredTokenWithFallback,
+  encryptTokenV2,
+  type SecretCandidate,
+} from "../_shared/whatsappCrypto.ts";
 
 const AUTHORIZED_DISPATCH_ROLES = new Set([
   "owner",
@@ -46,55 +14,11 @@ const AUTHORIZED_DISPATCH_ROLES = new Set([
   "teacher",
 ]);
 
-function base64ToBytes(b64: string): Uint8Array {
-  const binary = atob(b64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
-}
-
-async function deriveEncryptionKey(secretMaterial: string, usage: KeyUsage): Promise<CryptoKey> {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secretMaterial));
-  return crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, [usage]);
-}
-
-async function encryptToken(plaintext: string, secretMaterial: string): Promise<string> {
-  const key = await deriveEncryptionKey(secretMaterial, "encrypt");
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encoded = new TextEncoder().encode(plaintext);
-  const cipherBuffer = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoded);
-  return `aesgcm:${bytesToBase64(iv)}:${bytesToBase64(new Uint8Array(cipherBuffer))}`;
-}
-
-async function decryptStoredToken(stored: string, secretMaterial: string): Promise<string | null> {
-  if (!stored) return null;
-  if (stored.startsWith("legacy:")) {
-    return stored.slice("legacy:".length).trim() || null;
-  }
-  if (!stored.startsWith("aesgcm:")) {
-    return null;
-  }
-  const parts = stored.split(":");
-  if (parts.length !== 3) return null;
-  const iv = base64ToBytes(parts[1]);
-  const ciphertext = base64ToBytes(parts[2]);
-  const key = await deriveEncryptionKey(secretMaterial, "decrypt");
-  const plainBuffer = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
-  return new TextDecoder().decode(plainBuffer).trim() || null;
-}
-
 Deno.serve(async (req: Request) => {
-  const corsHeaders = buildCorsHeaders(req);
+  const originReject = rejectUntrustedOrigin(req, "POST, OPTIONS");
+  if (originReject) return originReject;
+
+  const corsHeaders = buildCorsHeaders(req, "POST, OPTIONS");
 
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -110,7 +34,8 @@ Deno.serve(async (req: Request) => {
   try {
     const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").trim();
     const supabaseServiceKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
-    const encryptionSecret = (Deno.env.get("WHATSAPP_TOKEN_ENCRYPTION_KEY") || supabaseServiceKey).trim();
+    const dedicatedEncryptionSecret = (Deno.env.get("WHATSAPP_TOKEN_ENCRYPTION_KEY") ?? "").trim();
+    const previousEncryptionSecret = (Deno.env.get("PREVIOUS_WHATSAPP_TOKEN_ENCRYPTION_KEY") ?? "").trim();
 
     if (!supabaseUrl || !supabaseServiceKey) {
       return new Response(JSON.stringify({ error: "Server configuration incomplete" }), {
@@ -187,33 +112,76 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // Resolve API token: prefer explicit Edge secret env var, fallback to decrypted per-institute encrypted token
-    let apiToken = (Deno.env.get("WHATSAPP_ACCESS_TOKEN") || "").trim() || null;
-    if (!apiToken && secretRow?.encrypted_api_token) {
-      apiToken = await decryptStoredToken(secretRow.encrypted_api_token, encryptionSecret);
-      // Opportunistically upgrade any legacy-migrated entry to AES-256-GCM at rest
-      if (apiToken && secretRow.encrypted_api_token.startsWith("legacy:")) {
-        const upgraded = await encryptToken(apiToken, encryptionSecret);
+    // Resolve API token: ALWAYS prioritize per-institute encrypted token to prevent cross-tenant credential bleed;
+    // fall back to global WHATSAPP_ACCESS_TOKEN only when no per-institute token exists.
+    let apiToken: string | null = null;
+    if (secretRow?.encrypted_api_token) {
+      const candidates: SecretCandidate[] = [
+        ...(dedicatedEncryptionSecret ? [{ secret: dedicatedEncryptionSecret, label: "current" }] : []),
+        ...(previousEncryptionSecret ? [{ secret: previousEncryptionSecret, label: "previous" }] : []),
+        { secret: supabaseServiceKey, label: "legacy_service_key" },
+      ];
+      const decrypted = await decryptStoredTokenWithFallback(
+        secretRow.encrypted_api_token,
+        candidates
+      );
+      apiToken = decrypted.token;
+
+      // Opportunistically upgrade legacy/v1 ciphertext to AES-256-GCM v2 ONLY when dedicated key is configured
+      if (apiToken && decrypted.needsRotation && dedicatedEncryptionSecret.length >= 16) {
+        const nowIso = new Date().toISOString();
+        const upgraded = await encryptTokenV2(apiToken, dedicatedEncryptionSecret);
         await supabase
           .from("whatsapp_secrets")
-          .update({ encrypted_api_token: upgraded, updated_at: new Date().toISOString() })
+          .update({
+            encrypted_api_token: upgraded,
+            token_last4: apiToken.slice(-4),
+            key_version: "v2",
+            rotated_at: nowIso,
+            updated_at: nowIso,
+          })
+          .eq("institute_id", instituteId);
+
+        await supabase
+          .from("whatsapp_settings")
+          .update({
+            encryption_status: "encrypted_v2",
+            updated_at: nowIso,
+          })
           .eq("institute_id", instituteId);
       }
     }
+    if (!apiToken) {
+      apiToken = (Deno.env.get("WHATSAPP_ACCESS_TOKEN") || "").trim() || null;
+    }
 
-    // 4. Fetch pending messages strictly scoped to caller's institute (rate-limited to 20 per invocation)
-    const { data: queueItems, error: queueError } = await supabase
-      .from("whatsapp_message_queue")
-      .select("*")
-      .eq("institute_id", instituteId)
-      .eq("status", "pending")
-      .limit(20);
+    // 4. Atomically claim pending, due messages strictly scoped to caller's institute
+    const { data: claimedItems, error: claimError } = await supabase.rpc(
+      "claim_pending_whatsapp_messages",
+      {
+        p_institute_id: instituteId,
+        p_limit: 20,
+      }
+    );
 
-    if (queueError) {
-      return new Response(JSON.stringify({ error: "Failed to query message queue" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    let queueItems = claimedItems as any[] | null;
+    if (claimError) {
+      // Safe fallback if migration 0044 has not yet been pushed
+      const fallbackRes = await supabase
+        .from("whatsapp_message_queue")
+        .select("*")
+        .eq("institute_id", instituteId)
+        .eq("status", "pending")
+        .or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`)
+        .order("created_at", { ascending: true })
+        .limit(20);
+      if (fallbackRes.error) {
+        return new Response(JSON.stringify({ error: "Failed to query message queue" }), {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      queueItems = fallbackRes.data;
     }
 
     if (!queueItems || queueItems.length === 0) {
@@ -251,6 +219,8 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
+      const abortController = new AbortController();
+      const timeoutId = setTimeout(() => abortController.abort(), 15_000);
       try {
         const cleanPhoneId = String(settings.phone_number_id).replace(/[^0-9]/g, "");
         const metaUrl = `https://graph.facebook.com/v21.0/${cleanPhoneId}/messages`;
@@ -272,9 +242,10 @@ Deno.serve(async (req: Request) => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify(metaPayload),
+          signal: abortController.signal,
         });
 
-        const metaData = await res.json();
+        const metaData = await res.json().catch(() => ({}));
 
         if (res.ok && metaData.messages?.[0]?.id) {
           const wamid = String(metaData.messages[0].id).slice(0, 180);
@@ -322,6 +293,8 @@ Deno.serve(async (req: Request) => {
           .eq("institute_id", instituteId);
 
         results.push({ id: item.id, status: "error" });
+      } finally {
+        clearTimeout(timeoutId);
       }
     }
 

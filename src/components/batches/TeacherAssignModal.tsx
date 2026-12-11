@@ -32,6 +32,9 @@ export const TeacherAssignModal: React.FC<TeacherAssignModalProps> = ({
 
   const loadTeachers = async () => {
     const res = await teachersService.getTeachers();
+    if (res.error) {
+      setNotice({ message: res.error, type: "error" });
+    }
     setAllTeachers(res.data);
   };
 
@@ -39,7 +42,9 @@ export const TeacherAssignModal: React.FC<TeacherAssignModalProps> = ({
 
   const currentTeacherAssignments = batch.teacher_assignments || [];
   const assignedTeacherIds = new Set(currentTeacherAssignments.map((t) => t.id));
-  const availableTeachers = allTeachers.filter((t) => !assignedTeacherIds.has(t.id));
+  const availableTeachers = allTeachers.filter(
+    (t) => !assignedTeacherIds.has(t.id) && t.status !== "relieved" && t.is_active !== false
+  );
 
   const handleTeacherSelect = (teacherId: string) => {
     setSelectedTeacherId(teacherId);

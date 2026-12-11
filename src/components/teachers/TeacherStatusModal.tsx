@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Modal, Button, Input } from "../common";
 import { UserCheck, Clock, UserX, AlertCircle } from "lucide-react";
 import type { Teacher, TeacherStatus } from "../../types";
@@ -18,18 +18,24 @@ export const TeacherStatusModal: React.FC<TeacherStatusModalProps> = ({
   teacher,
   onSuccess,
 }) => {
-  if (!teacher) return null;
-
-  const currentStatus: TeacherStatus =
-    (teacher.status as TeacherStatus) || (teacher.is_active ? "active" : "relieved");
-
-  const [status, setStatus] = useState<TeacherStatus>(currentStatus);
-  const [reason, setReason] = useState(teacher.status_reason || "");
-  const [relievingDate, setRelievingDate] = useState(
-    teacher.relieving_date || getLocalIsoDate()
-  );
+  const [status, setStatus] = useState<TeacherStatus>("active");
+  const [reason, setReason] = useState("");
+  const [relievingDate, setRelievingDate] = useState(() => getLocalIsoDate());
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && teacher) {
+      const currentStatus: TeacherStatus =
+        (teacher.status as TeacherStatus) || (teacher.is_active ? "active" : "relieved");
+      setStatus(currentStatus);
+      setReason(teacher.status_reason || "");
+      setRelievingDate(teacher.relieving_date || getLocalIsoDate());
+      setError(null);
+    }
+  }, [isOpen, teacher?.id]);
+
+  if (!teacher) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

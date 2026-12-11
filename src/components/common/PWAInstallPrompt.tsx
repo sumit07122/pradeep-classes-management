@@ -49,7 +49,7 @@ export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className = 
       type="button"
       onClick={handleDirectInstall}
       disabled={isInstalling}
-      className={`inline-flex items-center justify-center gap-1.5 h-9 sm:h-10 px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#102f50] border border-amber-500/40 shadow-sm transition-all duration-150 active:scale-95 text-xs font-extrabold cursor-pointer select-none whitespace-nowrap shrink-0 ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 h-9 sm:h-10 px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#102f50] dark:text-[#102f50] border border-amber-500/40 shadow-sm transition-all duration-150 active:scale-95 text-xs font-extrabold cursor-pointer select-none whitespace-nowrap shrink-0 ${className}`}
       title="Install Pradeep Classes App"
       aria-label="Install App"
     >

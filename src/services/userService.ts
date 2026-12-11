@@ -1,6 +1,7 @@
 import type { InstituteUser, CreateUserDTO, ResetPasswordDTO } from "../types/user";
 import type { UserRole } from "../types/auth";
 import { supabase } from "../lib/supabase";
+import { isManagerAccount, registerManagerUser } from "../utils/managerRegistry";
 
 let mockClient: any = null;
 
@@ -49,11 +50,14 @@ export async function listInstituteUsers(): Promise<{ data: InstituteUser[]; err
             }
           : null;
 
+        const isManager = row.role === "admin" && isManagerAccount(row.id, row.email);
+        const resolvedRole: UserRole = isManager ? "manager" : (row.role as UserRole);
+
         return {
           id: row.id,
           email: row.email || "",
           full_name: row.full_name || "",
-          role: row.role as UserRole,
+          role: resolvedRole,
           phone: row.phone || null,
           is_active: Boolean(row.is_active),
           created_at: row.created_at,
@@ -98,11 +102,28 @@ export async function createInstituteUser(
       return { data: null, error: "Supabase client is not configured." };
     }
 
+    const isManager = dto.role === "manager";
+    const dbRole = isManager ? "admin" : dto.role;
+
+    let effectiveEmail = dto.email && dto.email.trim() ? dto.email.trim().toLowerCase() : null;
+    if (isManager) {
+      if (effectiveEmail && !effectiveEmail.includes("@")) {
+        effectiveEmail = `${effectiveEmail}@manager.pradeepclasses.in`;
+      } else if (!effectiveEmail) {
+        const cleanSlug =
+          dto.full_name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, ".")
+            .replace(/^\.+|\.+$/g, "") || "manager";
+        effectiveEmail = `${cleanSlug}@manager.pradeepclasses.in`;
+      }
+    }
+
     const { data, error } = await client.rpc("admin_create_institute_user", {
-      p_email: dto.email && dto.email.trim() ? dto.email.trim().toLowerCase() : null,
+      p_email: effectiveEmail,
       p_password: dto.password,
       p_full_name: dto.full_name.trim(),
-      p_role: dto.role,
+      p_role: dbRole,
       p_student_id: dto.student_id || null,
       p_teacher_id: dto.teacher_id || null,
       p_phone: dto.phone && dto.phone.trim() ? dto.phone.trim() : null,
@@ -120,6 +141,10 @@ export async function createInstituteUser(
       return { data: null, error: data.message || "Failed to create user." };
     }
 
+    if (isManager && data.id) {
+      registerManagerUser(data.id, data.email || effectiveEmail || undefined);
+    }
+
     const linkedStudent = data.linked_student_id
       ? {
           id: data.linked_student_id,
@@ -135,11 +160,13 @@ export async function createInstituteUser(
         }
       : null;
 
+    const resolvedRole: UserRole = isManager ? "manager" : (data.role as UserRole);
+
     const newUser: InstituteUser = {
       id: data.id,
-      email: data.email || "",
+      email: data.email || effectiveEmail || "",
       full_name: data.full_name || dto.full_name,
-      role: data.role as UserRole,
+      role: resolvedRole,
       phone: data.phone || null,
       is_active: data.is_active ?? true,
       created_at: data.created_at || new Date().toISOString(),

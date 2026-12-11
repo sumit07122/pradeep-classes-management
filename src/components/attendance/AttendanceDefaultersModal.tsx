@@ -124,7 +124,10 @@ export const AttendanceDefaultersModal: React.FC<AttendanceDefaultersModalProps>
                             {d.parent_phone}
                           </a>
                           <a
-                            href={`https://wa.me/${d.parent_phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Dear Parent, this is an official attendance notice from Pradeep Classes. ${d.full_name}'s attendance rate in ${batchName} is currently ${d.attendance_percentage}%, which is below the mandatory 75% requirement. Please contact the institute office.`)}`}
+                            href={`https://wa.me/${(() => {
+                              const digits = d.parent_phone.replace(/[^0-9]/g, '');
+                              return digits.length === 10 ? `91${digits}` : digits;
+                            })()}?text=${encodeURIComponent(`Dear Parent, this is an official attendance notice from Pradeep Classes. ${d.full_name}'s attendance rate in ${batchName} is currently ${d.attendance_percentage}%, which is below the mandatory 75% requirement. Please contact the institute office.`)}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="p-1 text-emerald-600 hover:bg-emerald-50 rounded transition"

@@ -572,23 +572,23 @@ const STUDENT_SETTINGS_SPECS: RoleSettingSpec[] = [
 ];
 
 export const ROLE_SPECIFICATIONS: Record<UserRole, RoleSpecification> = {
-  owner: {
-    role: "owner",
-    displayTitle: "Institute Owner & Director",
-    shortBadge: "INSTITUTE OWNER",
-    primaryDashboardPath: "/dashboard",
-    settingsPath: "/settings",
-    scopeSummary: "Executive oversight across admissions, faculty, attendance compliance, P&L finance ledgers, and staff audit trails.",
-    dashboardActions: ADMIN_ACTIONS,
-    roleSettings: ADMIN_SETTINGS_SPECS,
-  },
   admin: {
     role: "admin",
     displayTitle: "Campus Administrator",
-    shortBadge: "CAMPUS ADMIN",
+    shortBadge: "ADMIN",
     primaryDashboardPath: "/dashboard",
     settingsPath: "/settings",
-    scopeSummary: "Day-to-day administration of student admissions, walk-in enquiries, batches, timetables, user logins, and fee operations.",
+    scopeSummary: "Day-to-day administration of student admissions, walk-in enquiries, batches, timetables, user logins, and campus operations.",
+    dashboardActions: ADMIN_ACTIONS,
+    roleSettings: ADMIN_SETTINGS_SPECS,
+  },
+  manager: {
+    role: "manager",
+    displayTitle: "Operations Manager",
+    shortBadge: "MANAGER",
+    primaryDashboardPath: "/dashboard",
+    settingsPath: "/settings",
+    scopeSummary: "Coaching operations management across students, batches, teacher workloads, attendance compliance, enquiries, and academic performance.",
     dashboardActions: ADMIN_ACTIONS,
     roleSettings: ADMIN_SETTINGS_SPECS,
   },
@@ -629,4 +629,29 @@ export function getRoleSpecification(role?: UserRole | string | null): RoleSpeci
     return ROLE_SPECIFICATIONS[role as UserRole];
   }
   return ROLE_SPECIFICATIONS.student;
+}
+
+export interface RolePreviewFallbackContext {
+  isActive?: boolean;
+  adminRole?: UserRole | string | null;
+  adminUserId?: string;
+  targetUserId?: string;
+}
+
+/**
+ * Permit falling back to the first active student/teacher row ONLY when an
+ * authenticated Owner/Admin is actively using synthetic Role Switcher preview
+ * (where targetUserId === adminUserId). Real unlinked users must fail closed.
+ */
+export function canUseRolePreviewFallback(
+  impersonation?: RolePreviewFallbackContext | null
+): boolean {
+  if (!impersonation?.isActive) return false;
+  if (impersonation.adminRole !== "admin" && impersonation.adminRole !== "admin") {
+    return false;
+  }
+  if (!impersonation.adminUserId || !impersonation.targetUserId) {
+    return false;
+  }
+  return impersonation.targetUserId === impersonation.adminUserId;
 }

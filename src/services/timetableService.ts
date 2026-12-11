@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { requireInstituteId } from "../utils/tenantContext";
 import type { TimetableEntry } from "../types";
 
 export const COACHING_CLASSROOMS = ["Junior wing", "Senior wing", "Office-IN", "Office-OUT"] as const;
@@ -53,15 +54,15 @@ export const timetableService = {
   ): Promise<{ data: TimetableEntry | null; error?: string }> {
     if (!isSupabaseConfigured || !supabase) return { data: null, error: "Database not configured" };
 
-    try {
-      const { data: profile } = await supabase.auth.getUser();
-      const { data: userProfile } = await supabase
-        .from("profiles")
-        .select("institute_id")
-        .eq("id", profile.user?.id)
-        .single();
+    if (!entry.batch_id || !entry.subject?.trim()) {
+      return { data: null, error: "Batch and subject are required." };
+    }
+    if (!entry.start_time || !entry.end_time || entry.start_time.slice(0, 5) >= entry.end_time.slice(0, 5)) {
+      return { data: null, error: "End time must be after start time." };
+    }
 
-      const instId = userProfile?.institute_id || "11111111-2222-3333-4444-555555555555";
+    try {
+      const instId = await requireInstituteId(supabase);
 
       const { data, error } = await supabase
         .from("timetables")
@@ -69,7 +70,7 @@ export const timetableService = {
           institute_id: instId,
           batch_id: entry.batch_id,
           teacher_id: entry.teacher_id || null,
-          subject: entry.subject,
+          subject: entry.subject.trim(),
           day_of_week: entry.day_of_week,
           start_time: entry.start_time,
           end_time: entry.end_time,
@@ -109,10 +110,18 @@ export const timetableService = {
   ): Promise<{ data: TimetableEntry | null; error?: string }> {
     if (!isSupabaseConfigured || !supabase) return { data: null, error: "Database not configured" };
 
+    if (
+      entry.start_time !== undefined &&
+      entry.end_time !== undefined &&
+      entry.start_time.slice(0, 5) >= entry.end_time.slice(0, 5)
+    ) {
+      return { data: null, error: "End time must be after start time." };
+    }
+
     try {
       const payload: Record<string, any> = {};
       if (entry.batch_id !== undefined) payload.batch_id = entry.batch_id;
-      if (entry.subject !== undefined) payload.subject = entry.subject;
+      if (entry.subject !== undefined) payload.subject = entry.subject.trim();
       if (entry.day_of_week !== undefined) payload.day_of_week = entry.day_of_week;
       if (entry.start_time !== undefined) payload.start_time = entry.start_time;
       if (entry.end_time !== undefined) payload.end_time = entry.end_time;
@@ -192,6 +201,7 @@ export const timetableService = {
     existingList: TimetableEntry[]
   ): { hasClash: boolean; conflictingEntry?: TimetableEntry } {
     const sRoom = slot.room.trim().toLowerCase();
+    if (!sRoom) return { hasClash: false };
     const sDay = slot.day.trim().toLowerCase();
     const sStart = slot.start.slice(0, 5);
     const sEnd = slot.end.slice(0, 5);
@@ -212,18 +222,72 @@ export const timetableService = {
   },
 
   /**
+   * Check if a proposed slot clashes with the same teacher or same batch at overlapping times
+   */
+  checkSlotConflict(
+    slot: {
+      batchId: string;
+      teacherId?: string | null;
+      room?: string | null;
+      day: string;
+      start: string;
+      end: string;
+      excludeId?: string;
+    },
+    existingList: TimetableEntry[]
+  ): { type: "batch" | "faculty" | "room"; conflictingEntry: TimetableEntry; message: string } | null {
+    const sDay = slot.day.trim().toLowerCase();
+    const sStart = slot.start.slice(0, 5);
+    const sEnd = slot.end.slice(0, 5);
+    const sRoom = (slot.room || "").trim().toLowerCase();
+
+    for (const item of existingList) {
+      if (slot.excludeId && item.id === slot.excludeId) continue;
+      if (item.day_of_week.trim().toLowerCase() !== sDay) continue;
+
+      const itemStart = item.start_time.slice(0, 5);
+      const itemEnd = item.end_time.slice(0, 5);
+      if (!(sStart < itemEnd && itemStart < sEnd)) continue;
+
+      if (slot.batchId && item.batch_id === slot.batchId) {
+        return {
+          type: "batch",
+          conflictingEntry: item,
+          message: `Batch Conflict: "${item.batch_name || "Selected batch"}" already has "${item.subject}" on ${item.day_of_week} (${itemStart}–${itemEnd}).`,
+        };
+      }
+      if (slot.teacherId && item.teacher_id === slot.teacherId) {
+        return {
+          type: "faculty",
+          conflictingEntry: item,
+          message: `Faculty Conflict: ${item.teacher_name || "Assigned faculty"} is already teaching "${item.batch_name || "another batch"}" on ${item.day_of_week} (${itemStart}–${itemEnd}).`,
+        };
+      }
+      if (sRoom && item.room_number && item.room_number.trim().toLowerCase() === sRoom) {
+        return {
+          type: "room",
+          conflictingEntry: item,
+          message: `Room Conflict: ${item.room_number} is occupied by "${item.batch_name || "another batch"}" on ${item.day_of_week} (${itemStart}–${itemEnd}).`,
+        };
+      }
+    }
+    return null;
+  },
+
+  /**
    * Replicates source day lectures across target days (Monday through Saturday)
    */
   async syncScheduleToWeek(
     sourceDay: string = "Monday",
     targetDays: string[] = ["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-  ): Promise<{ success: boolean; createdCount: number; error?: string }> {
+  ): Promise<{ success: boolean; createdCount: number; failedCount?: number; error?: string }> {
     if (!isSupabaseConfigured || !supabase) return { success: false, createdCount: 0, error: "Database not configured" };
 
     try {
-      const { data: allEntries, error } = await this.getTimetables();
+      const { data: fetchedEntries, error } = await this.getTimetables();
       if (error) throw new Error(error);
 
+      const allEntries = [...fetchedEntries];
       const sourceEntries = allEntries.filter(
         (e) => e.day_of_week.trim().toLowerCase() === sourceDay.trim().toLowerCase()
       );
@@ -233,9 +297,11 @@ export const timetableService = {
       }
 
       let created = 0;
+      let failed = 0;
+      let firstError: string | undefined;
+
       for (const targetDay of targetDays) {
         for (const src of sourceEntries) {
-          // Check if already exists on target day for same batch, room, time
           const exists = allEntries.some(
             (e) =>
               e.day_of_week.trim().toLowerCase() === targetDay.trim().toLowerCase() &&
@@ -244,9 +310,11 @@ export const timetableService = {
           );
 
           if (!exists) {
-            const clash = this.checkRoomClash(
+            const conflict = this.checkSlotConflict(
               {
-                room: src.room_number || "",
+                batchId: src.batch_id,
+                teacherId: src.teacher_id,
+                room: src.room_number,
                 day: targetDay,
                 start: src.start_time,
                 end: src.end_time,
@@ -254,7 +322,7 @@ export const timetableService = {
               allEntries
             );
 
-            if (!clash.hasClash) {
+            if (!conflict) {
               const createdRes = await this.createTimetableEntry({
                 batch_id: src.batch_id,
                 subject: src.subject,
@@ -265,15 +333,33 @@ export const timetableService = {
                 room_number: src.room_number,
                 is_active: true,
               });
-              if (!createdRes.error) {
+              if (createdRes.error || !createdRes.data) {
+                failed++;
+                if (!firstError) firstError = createdRes.error || "Insert failed";
+              } else {
                 created++;
+                allEntries.push(createdRes.data);
               }
             }
           }
         }
       }
 
-      return { success: true, createdCount: created };
+      if (failed > 0 && created === 0) {
+        return {
+          success: false,
+          createdCount: 0,
+          failedCount: failed,
+          error: `Could not sync schedule (${failed} failed): ${firstError}`,
+        };
+      }
+
+      return {
+        success: failed === 0,
+        createdCount: created,
+        failedCount: failed,
+        error: failed > 0 ? `${created} slots synced, but ${failed} failed (${firstError}).` : undefined,
+      };
     } catch (err: any) {
       return { success: false, createdCount: 0, error: err.message || "Failed to auto-sync schedule" };
     }
@@ -286,7 +372,9 @@ export const timetableService = {
   async populateCoachingWeeklyTimetable(
     batches: Array<{ id: string; name: string }>
   ): Promise<{ success: boolean; createdCount: number; error?: string }> {
-    if (!isSupabaseConfigured || !supabase) return { success: false, createdCount: 0 };
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, createdCount: 0, error: "Database not configured" };
+    }
 
     const batchScheduleMapping = [
       {
@@ -312,7 +400,7 @@ export const timetableService = {
       },
       {
         pattern: /entrance.*7th.*8th/i,
-        room: "Junior Wing",
+        room: "Junior wing",
         start: "16:00",
         end: "18:00",
         subject: "Middle School Entrance & Foundation",
@@ -333,7 +421,7 @@ export const timetableService = {
       },
       {
         pattern: /batch.*10th/i,
-        room: "Junior Wing",
+        room: "Junior wing",
         start: "18:00",
         end: "20:00",
         subject: "Foundation 10th - Board Mastery & Science",
@@ -342,9 +430,16 @@ export const timetableService = {
 
     const weekDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     let inserted = 0;
+    let failed = 0;
+    let firstError: string | undefined;
 
     try {
-      const { data: existing } = await this.getTimetables();
+      const { data: fetchedExisting, error: loadErr } = await this.getTimetables();
+      if (loadErr) {
+        return { success: false, createdCount: 0, error: loadErr };
+      }
+
+      const existing = [...fetchedExisting];
 
       for (const b of batches) {
         const matchedConfig = batchScheduleMapping.find((m) => m.pattern.test(b.name));
@@ -368,14 +463,30 @@ export const timetableService = {
               room_number: matchedConfig.room,
               is_active: true,
             });
-            if (!insRes.error) {
+            if (insRes.error || !insRes.data) {
+              failed++;
+              if (!firstError) firstError = insRes.error || "Insert failed";
+            } else {
               inserted++;
+              existing.push(insRes.data);
             }
           }
         }
       }
 
-      return { success: true, createdCount: inserted };
+      if (failed > 0 && inserted === 0) {
+        return {
+          success: false,
+          createdCount: 0,
+          error: `Auto-sync failed (${failed} slots rejected): ${firstError}`,
+        };
+      }
+
+      return {
+        success: failed === 0,
+        createdCount: inserted,
+        error: failed > 0 ? `${inserted} slots created, ${failed} failed (${firstError}).` : undefined,
+      };
     } catch (err: any) {
       return { success: false, createdCount: inserted, error: err.message };
     }

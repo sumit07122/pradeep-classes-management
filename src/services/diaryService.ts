@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { getLocalIsoDate } from "../utils/dateHelpers";
+import { requireInstituteId } from "../utils/tenantContext";
 import type {
   ClassSession,
   CreateClassDiaryDTO,
@@ -9,8 +10,6 @@ import type {
   StudentPointsRecord,
   StudentCertificate,
 } from "../types/diary";
-
-const DEFAULT_INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
 
 export const diaryService = {
   /**
@@ -30,8 +29,8 @@ export const diaryService = {
           teachers ( full_name ),
           class_diaries ( * )
         `)
-        .gte("session_date", "2026-12-02")
-        .order("session_date", { ascending: false });
+        .order("session_date", { ascending: false })
+        .limit(300);
 
       if (batchId && batchId !== "all") {
         query = query.eq("batch_id", batchId);
@@ -72,7 +71,22 @@ export const diaryService = {
       return { success: false, error: "Database not configured" };
     }
 
+    if (!dto.batch_id || !dto.subject?.trim() || !dto.session_date) {
+      return { success: false, error: "Batch, subject, and session date are required." };
+    }
+    if (!dto.chapter_name?.trim() || !dto.topics_covered?.trim()) {
+      return { success: false, error: "Chapter name and topics covered are required." };
+    }
+    if (dto.start_time && dto.end_time && dto.start_time >= dto.end_time) {
+      return { success: false, error: "End time must be after start time." };
+    }
+    const durationMins = Number(dto.actual_duration_minutes ?? 90);
+    if (!Number.isFinite(durationMins) || durationMins <= 0) {
+      return { success: false, error: "Duration must be a positive number of minutes." };
+    }
+
     try {
+      const instituteId = await requireInstituteId(supabase);
       const { data: userRes } = await supabase.auth.getUser();
       const userId = userRes.user?.id;
 
@@ -82,33 +96,43 @@ export const diaryService = {
         const { data: tData } = await supabase
           .from("teachers")
           .select("id")
+          .eq("institute_id", instituteId)
           .eq("profile_id", userId)
           .maybeSingle();
         teacherId = tData?.id;
       }
 
-      // If still not found, fetch any active teacher
+      // If still not found (e.g. admin/admin logging diary), fetch an active teacher from the same institute
       if (!teacherId) {
         const { data: anyTeacher } = await supabase
           .from("teachers")
           .select("id")
+          .eq("institute_id", instituteId)
+          .eq("is_active", true)
           .limit(1)
           .maybeSingle();
         teacherId = anyTeacher?.id;
+      }
+
+      if (!teacherId) {
+        return {
+          success: false,
+          error: "At least one active teacher profile is required before recording a class diary.",
+        };
       }
 
       // 1. Create class session
       const { data: session, error: sessErr } = await supabase
         .from("class_sessions")
         .insert({
-          institute_id: DEFAULT_INSTITUTE_ID,
+          institute_id: instituteId,
           batch_id: dto.batch_id,
           teacher_id: teacherId,
-          subject: dto.subject,
+          subject: dto.subject.trim(),
           session_date: dto.session_date,
           start_time: dto.start_time,
           end_time: dto.end_time,
-          actual_duration_minutes: dto.actual_duration_minutes || 90,
+          actual_duration_minutes: durationMins,
           status: "conducted",
         })
         .select()
@@ -116,11 +140,11 @@ export const diaryService = {
 
       if (sessErr) throw sessErr;
 
-      // 2. Create class diary entry
+      // 2. Create class diary entry (clean up session if diary fails to prevent orphaned lecture rows)
       const { error: diaryErr } = await supabase
         .from("class_diaries")
         .insert({
-          institute_id: DEFAULT_INSTITUTE_ID,
+          institute_id: instituteId,
           session_id: session.id,
           chapter_name: dto.chapter_name.trim(),
           topics_covered: dto.topics_covered.trim(),
@@ -131,7 +155,10 @@ export const diaryService = {
           created_by: userId,
         });
 
-      if (diaryErr) throw diaryErr;
+      if (diaryErr) {
+        await supabase.from("class_sessions").delete().eq("id", session.id);
+        throw diaryErr;
+      }
 
       return { success: true };
     } catch (err: any) {
@@ -151,6 +178,18 @@ export const diaryService = {
     if (!isSupabaseConfigured || !supabase) {
       return { success: false, error: "Database not configured" };
     }
+    if (!sessionId) {
+      return { success: false, error: "Session ID is required" };
+    }
+    if (dto?.start_time && dto?.end_time && dto.start_time >= dto.end_time) {
+      return { success: false, error: "End time must be after start time." };
+    }
+    if (dto?.actual_duration_minutes !== undefined) {
+      const dur = Number(dto.actual_duration_minutes);
+      if (!Number.isFinite(dur) || dur <= 0) {
+        return { success: false, error: "Duration must be a positive number of minutes." };
+      }
+    }
 
     try {
       if (dto) {
@@ -167,14 +206,13 @@ export const diaryService = {
             .from("class_sessions")
             .update({
               ...(dto.batch_id && { batch_id: dto.batch_id }),
-              ...(dto.subject && { subject: dto.subject }),
+              ...(dto.subject && { subject: dto.subject.trim() }),
               ...(dto.session_date && { session_date: dto.session_date }),
               ...(dto.start_time && { start_time: dto.start_time }),
               ...(dto.end_time && { end_time: dto.end_time }),
               ...(dto.actual_duration_minutes !== undefined && {
-                actual_duration_minutes: dto.actual_duration_minutes,
+                actual_duration_minutes: Number(dto.actual_duration_minutes),
               }),
-              updated_at: new Date().toISOString(),
             })
             .eq("id", sessionId);
 
@@ -203,10 +241,11 @@ export const diaryService = {
 
           if (diaryErr) throw diaryErr;
         } else if (dto.chapter_name || dto.topics_covered) {
+          const instituteId = await requireInstituteId(supabase);
           const { error: diaryErr } = await supabase
             .from("class_diaries")
             .insert({
-              institute_id: DEFAULT_INSTITUTE_ID,
+              institute_id: instituteId,
               session_id: sessionId,
               chapter_name: dto.chapter_name?.trim() || "General Lecture",
               topics_covered: dto.topics_covered?.trim() || "Topics covered",
@@ -267,6 +306,8 @@ export const diaryService = {
       ]);
 
       if (chapRes.error) throw chapRes.error;
+      if (topRes.error) throw topRes.error;
+      if (progRes.error) throw progRes.error;
 
       const progressMap = new Map<string, any>();
       (progRes.data || []).forEach((p: any) => {
@@ -319,13 +360,17 @@ export const diaryService = {
     if (!isSupabaseConfigured || !supabase) {
       return { success: false, error: "Database not configured" };
     }
+    if (!batchId || batchId === "all" || !topicId) {
+      return { success: false, error: "Select a specific batch before updating topic progress." };
+    }
 
     try {
+      const instituteId = await requireInstituteId(supabase);
       const { error } = await supabase
         .from("batch_topic_progress")
         .upsert(
           {
-            institute_id: DEFAULT_INSTITUTE_ID,
+            institute_id: instituteId,
             batch_id: batchId,
             topic_id: topicId,
             status,
@@ -356,14 +401,27 @@ export const diaryService = {
     if (!isSupabaseConfigured || !supabase) {
       return { success: false, error: "Database not configured" };
     }
+    if (!payload.course_name?.trim() || !payload.subject?.trim() || !payload.title?.trim()) {
+      return { success: false, error: "Course, subject, and chapter title are required." };
+    }
+    const chapterNo = Number(payload.chapter_no);
+    const estHours = Number(payload.total_estimated_hours);
+    if (!Number.isFinite(chapterNo) || chapterNo <= 0) {
+      return { success: false, error: "Chapter number must be at least 1." };
+    }
+    if (!Number.isFinite(estHours) || estHours < 0) {
+      return { success: false, error: "Estimated hours must be non-negative." };
+    }
+
     try {
+      const instituteId = await requireInstituteId(supabase);
       const { error } = await supabase.from("syllabus_chapters").insert({
-        institute_id: DEFAULT_INSTITUTE_ID,
+        institute_id: instituteId,
         course_name: payload.course_name.trim(),
         subject: payload.subject.trim(),
-        chapter_no: Number(payload.chapter_no) || 1,
+        chapter_no: chapterNo,
         title: payload.title.trim(),
-        total_estimated_hours: Number(payload.total_estimated_hours) || 10,
+        total_estimated_hours: estHours,
       });
       if (error) throw error;
       return { success: true };
@@ -388,10 +446,26 @@ export const diaryService = {
     if (!isSupabaseConfigured || !supabase) {
       return { success: false, error: "Database not configured" };
     }
+    if (updates.title !== undefined && !updates.title.trim()) {
+      return { success: false, error: "Chapter title cannot be empty." };
+    }
+    if (updates.chapter_no !== undefined && (!Number.isFinite(Number(updates.chapter_no)) || Number(updates.chapter_no) <= 0)) {
+      return { success: false, error: "Chapter number must be at least 1." };
+    }
+    if (updates.total_estimated_hours !== undefined && (!Number.isFinite(Number(updates.total_estimated_hours)) || Number(updates.total_estimated_hours) < 0)) {
+      return { success: false, error: "Estimated hours must be non-negative." };
+    }
     try {
+      const cleanUpdates: Record<string, any> = {};
+      if (updates.course_name !== undefined) cleanUpdates.course_name = updates.course_name.trim();
+      if (updates.subject !== undefined) cleanUpdates.subject = updates.subject.trim();
+      if (updates.chapter_no !== undefined) cleanUpdates.chapter_no = Number(updates.chapter_no);
+      if (updates.title !== undefined) cleanUpdates.title = updates.title.trim();
+      if (updates.total_estimated_hours !== undefined) cleanUpdates.total_estimated_hours = Number(updates.total_estimated_hours);
+
       const { error } = await supabase
         .from("syllabus_chapters")
-        .update(updates)
+        .update(cleanUpdates)
         .eq("id", chapterId);
       if (error) throw error;
       return { success: true };
@@ -408,7 +482,8 @@ export const diaryService = {
       return { success: false, error: "Database not configured" };
     }
     try {
-      await supabase.from("syllabus_topics").delete().eq("chapter_id", chapterId);
+      const { error: topErr } = await supabase.from("syllabus_topics").delete().eq("chapter_id", chapterId);
+      if (topErr) throw topErr;
       const { error } = await supabase.from("syllabus_chapters").delete().eq("id", chapterId);
       if (error) throw error;
       return { success: true };
@@ -429,10 +504,17 @@ export const diaryService = {
     if (!isSupabaseConfigured || !supabase) {
       return { success: false, error: "Database not configured" };
     }
+    if (!payload.chapter_id || !payload.title?.trim()) {
+      return { success: false, error: "Topic title is required." };
+    }
+    const topicNo = Number(payload.topic_no);
+    if (!Number.isFinite(topicNo) || topicNo <= 0) {
+      return { success: false, error: "Topic number must be at least 1." };
+    }
     try {
       const { error } = await supabase.from("syllabus_topics").insert({
         chapter_id: payload.chapter_id,
-        topic_no: Number(payload.topic_no) || 1,
+        topic_no: topicNo,
         title: payload.title.trim(),
         description: payload.description?.trim() || null,
       });

@@ -1,6 +1,14 @@
 import { supabase } from '../lib/supabase';
 
 async function testNameLoginAndDbms() {
+  const adminPassword = process.env.E2E_ADMIN_PASSWORD;
+  const studentPassword = process.env.E2E_STUDENT_PASSWORD;
+  const facultyPassword = process.env.E2E_TEACHER_PASSWORD || process.env.E2E_STUDENT_PASSWORD;
+  if (!adminPassword || !studentPassword || !facultyPassword) {
+    console.log('SKIPPED: Set E2E_ADMIN_PASSWORD, E2E_STUDENT_PASSWORD, and E2E_TEACHER_PASSWORD to run live login & DBMS checks.');
+    return;
+  }
+
   console.log('=================================================================');
   console.log('TEST SUITE: Name-Based & Registration-Number Login & DBMS Verification');
   console.log('=================================================================');
@@ -37,7 +45,7 @@ async function testNameLoginAndDbms() {
   const { data: studentResolved } = await supabase.rpc('resolve_login_identifier', { p_input: 'PC001' });
   const { data: sAuth, error: sErr } = await supabase.auth.signInWithPassword({
     email: studentResolved,
-    password: 'PRADEEPCLASSES',
+    password: studentPassword,
   });
   if (sErr || !sAuth.user) throw new Error(`Student login failed: ${sErr?.message}`);
   console.log(`✓ Student PC001 logged in cleanly as: ${sAuth.user.id}`);
@@ -48,7 +56,7 @@ async function testNameLoginAndDbms() {
   const { data: facultyResolved } = await supabase.rpc('resolve_login_identifier', { p_input: 'Avinash Sir' });
   const { data: fAuth, error: fErr } = await supabase.auth.signInWithPassword({
     email: facultyResolved,
-    password: 'PRADEEPCLASSES',
+    password: facultyPassword,
   });
   if (fErr || !fAuth.user) throw new Error(`Faculty login failed: ${fErr?.message}`);
   console.log(`✓ Faculty "Avinash Sir" logged in cleanly as: ${fAuth.user.id}`);
@@ -59,7 +67,7 @@ async function testNameLoginAndDbms() {
   const { data: keshavResolved } = await supabase.rpc('resolve_login_identifier', { p_input: 'Keshav' });
   const { data: kAuth, error: kErr } = await supabase.auth.signInWithPassword({
     email: keshavResolved,
-    password: 'PRADEEPCLASSES',
+    password: facultyPassword,
   });
   if (kErr || !kAuth.user) throw new Error(`Faculty login failed for Keshav: ${kErr?.message}`);
   console.log(`✓ Faculty "Keshav" logged in cleanly as: ${kAuth.user.id}`);
@@ -70,7 +78,7 @@ async function testNameLoginAndDbms() {
   const { data: adminResolved } = await supabase.rpc('resolve_login_identifier', { p_input: 'admin' });
   const { data: aAuth, error: aErr } = await supabase.auth.signInWithPassword({
     email: adminResolved,
-    password: 'Pradeep@2026',
+    password: adminPassword,
   });
   if (aErr || !aAuth.user) throw new Error(`Admin login failed: ${aErr?.message}`);
   console.log(`✓ Admin logged in cleanly as: ${aAuth.user.id}`);

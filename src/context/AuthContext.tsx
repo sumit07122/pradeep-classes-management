@@ -1,7 +1,9 @@
-import React, { createContext, useEffect, useState, useMemo, useCallback } from "react";
+import React, { createContext, useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { isSupabaseConfigured } from "../lib/env";
 import { authService } from "../services/authService";
 import { settingsService } from "../services/settingsService";
+import { setActiveInstituteId } from "../utils/tenantContext";
+import { invalidateQueryCache } from "../utils/queryCache";
 import type { UserProfile, UserRole } from "../types";
 
 export interface ImpersonationState {
@@ -14,6 +16,7 @@ export interface ImpersonationState {
   targetRole: UserRole;
   startedAt?: string;
   mode?: "edge_session" | "profile_override";
+  /** Held strictly in JS memory — NEVER persisted to sessionStorage/localStorage */
   originalSession?: {
     access_token: string;
     refresh_token: string;
@@ -60,7 +63,13 @@ function readStoredImpersonation(): ImpersonationState | null {
   try {
     if (typeof window === "undefined") return null;
     const raw = window.sessionStorage.getItem(IMPERSONATION_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as ImpersonationState) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ImpersonationState;
+    // Strip any legacy token fields that may exist from older builds
+    if (parsed && "originalSession" in parsed) {
+      delete parsed.originalSession;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -70,9 +79,35 @@ function writeStoredImpersonation(state: ImpersonationState | null): void {
   try {
     if (typeof window === "undefined") return;
     if (state) {
-      window.sessionStorage.setItem(IMPERSONATION_STORAGE_KEY, JSON.stringify(state));
+      // Never persist bearer/refresh tokens to Web Storage
+      const { originalSession: _omitted, ...safeMetadata } = state;
+      window.sessionStorage.setItem(IMPERSONATION_STORAGE_KEY, JSON.stringify(safeMetadata));
     } else {
       window.sessionStorage.removeItem(IMPERSONATION_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearSensitiveLocalDrafts(): void {
+  try {
+    if (typeof window === "undefined") return;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (
+        k &&
+        (k.startsWith("pc_admission_form_draft") ||
+          k.startsWith("pc_student_admission_draft") ||
+          k.startsWith("pc_read_notifications_") ||
+          k.startsWith("pradeep_notifications_read"))
+      ) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      window.localStorage.removeItem(k);
     }
   } catch {
     // Ignore storage errors
@@ -88,60 +123,96 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [impersonation, setImpersonation] = useState<ImpersonationState | null>(() =>
     readStoredImpersonation()
   );
+  // Keep original admin session tokens exclusively in memory (never sessionStorage)
+  const originalSessionRef = useRef<{ access_token: string; refresh_token: string } | null>(null);
 
-  // Fail-closed profile loader that respects active impersonation / role override state
+  // Fail-closed profile loader that server-verifies caller role before honoring any preview metadata
   const loadUserProfile = useCallback(async (sessionUserId: string) => {
     const activeImp = readStoredImpersonation();
-    const effectiveUserId =
-      activeImp?.targetUserId &&
-      (activeImp.mode === "profile_override" || activeImp.adminUserId === sessionUserId)
-        ? activeImp.targetUserId
-        : sessionUserId;
 
-    const res = await authService.getUserProfile(effectiveUserId);
+    // Always verify the real authenticated session user's DB profile first
+    const baseRes = await authService.getUserProfile(sessionUserId);
 
-    // If synthetic role preview (same userId as admin, different targetRole)
+    if (baseRes.notProvisioned) {
+      writeStoredImpersonation(null);
+      setImpersonation(null);
+      setUser(null);
+      setIsAuthenticated(false);
+      setAuthError(
+        "Access denied: No institute profile has been provisioned for this authenticated user. Contact institute admin."
+      );
+      await authService.signOut();
+      return;
+    }
+
+    if (baseRes.error || !baseRes.profile) {
+      writeStoredImpersonation(null);
+      setImpersonation(null);
+      setUser(null);
+      setIsAuthenticated(false);
+      setAuthError(
+        `Database authorization error: ${baseRes.error || "Unable to retrieve profile permissions."}`
+      );
+      await authService.signOut();
+      return;
+    }
+
+    const baseProfile = baseRes.profile;
+    const isRealAdminOrOwner = baseProfile.role === "admin";
+
+    // Only allow profile_override / role preview if the authenticated DB profile is genuinely Owner or Admin
     if (
       activeImp &&
-      activeImp.targetUserId === sessionUserId &&
+      activeImp.mode === "profile_override" &&
       activeImp.adminUserId === sessionUserId &&
-      res.profile
+      isRealAdminOrOwner &&
+      activeImp.targetUserId
     ) {
-      const previewProfile: UserProfile = {
-        ...res.profile,
-        full_name: activeImp.targetName || res.profile.full_name,
-        role: activeImp.targetRole,
-      };
-      setUser(previewProfile);
-      setRole(activeImp.targetRole);
-      setIsAuthenticated(true);
-      setAuthError(null);
-      void settingsService.hydrateWorkspacePreferences();
-      return;
+      if (activeImp.targetUserId === sessionUserId) {
+        const allowedTarget =
+          baseProfile.role === "admin" || activeImp.targetRole !== "admin";
+        if (allowedTarget) {
+          const previewProfile: UserProfile = {
+            ...baseProfile,
+            full_name: activeImp.targetName || baseProfile.full_name,
+            role: activeImp.targetRole,
+          };
+          setActiveInstituteId(baseProfile.institute_id || null);
+          setUser(previewProfile);
+          setRole(activeImp.targetRole);
+          setIsAuthenticated(true);
+          setAuthError(null);
+          void settingsService.hydrateWorkspacePreferences();
+          return;
+        }
+      } else {
+        const targetRes = await authService.getUserProfile(activeImp.targetUserId);
+        if (
+          targetRes.profile &&
+          targetRes.profile.institute_id === baseProfile.institute_id &&
+          (baseProfile.role === "admin" || targetRes.profile.role !== "admin")
+        ) {
+          setActiveInstituteId(targetRes.profile.institute_id || null);
+          setUser(targetRes.profile);
+          setRole(targetRes.profile.role);
+          setIsAuthenticated(true);
+          setAuthError(null);
+          void settingsService.hydrateWorkspacePreferences();
+          return;
+        }
+      }
+      // Invalid or stale override metadata — clear fail-closed
+      writeStoredImpersonation(null);
+      setImpersonation(null);
+    } else if (activeImp && activeImp.mode !== "edge_session") {
+      // Non-admin tampered with sessionStorage — clear immediately
+      writeStoredImpersonation(null);
+      setImpersonation(null);
     }
 
-    if (res.notProvisioned) {
-      setUser(null);
-      setIsAuthenticated(false);
-      setAuthError(
-        "Access denied: No institute profile has been provisioned for this authenticated user. Contact institute owner."
-      );
-      await authService.signOut();
-      return;
-    }
-
-    if (res.error || !res.profile) {
-      setUser(null);
-      setIsAuthenticated(false);
-      setAuthError(
-        `Database authorization error: ${res.error || "Unable to retrieve profile permissions."}`
-      );
-      await authService.signOut();
-      return;
-    }
-
-    setUser(res.profile);
-    setRole(res.profile.role);
+    setActiveInstituteId(baseProfile.institute_id || null);
+    setUser(baseProfile);
+    setRole(baseProfile.role);
     setIsAuthenticated(true);
     setAuthError(null);
     void settingsService.hydrateWorkspacePreferences();
@@ -166,12 +237,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (session && isMounted) {
           await loadUserProfile(session.user.id);
         } else if (isMounted) {
+          originalSessionRef.current = null;
           writeStoredImpersonation(null);
           setImpersonation(null);
           setUser(null);
           setIsAuthenticated(false);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error("Auth initialization error:", err);
         if (isMounted) {
           setUser(null);
@@ -190,6 +262,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (userId) {
         await loadUserProfile(userId);
       } else {
+        setActiveInstituteId(null);
+        originalSessionRef.current = null;
         writeStoredImpersonation(null);
         setUser(null);
         setIsAuthenticated(false);
@@ -205,6 +279,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = useCallback(async (identifier: string, password: string) => {
     setAuthError(null);
+    originalSessionRef.current = null;
     writeStoredImpersonation(null);
     setImpersonation(null);
 
@@ -219,6 +294,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
 
+    setActiveInstituteId(res.user.institute_id || null);
     setUser(res.user);
     setRole(res.user.role);
     setIsAuthenticated(true);
@@ -235,7 +311,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const adminName = impersonation?.adminName || user.full_name;
       const adminRole = impersonation?.adminRole || user.role;
 
-      if (adminRole !== "owner" && adminRole !== "admin") {
+      if (adminRole !== "admin") {
         return {
           success: false,
           error: "Only Owner and Admin accounts can switch user views.",
@@ -247,11 +323,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: false, error: res.error || "Failed to switch account." };
       }
 
-      if (adminRole === "admin" && (res.user.role === "owner" || res.user.role === "admin")) {
+      if (adminRole === "admin" && res.user.role === "admin") {
         return {
           success: false,
-          error: "Admin accounts can only switch into Accountant, Teacher, or Student accounts.",
+          error: "Admin accounts cannot switch into other Admin accounts.",
         };
+      }
+
+      if (!originalSessionRef.current && res.originalSession) {
+        originalSessionRef.current = res.originalSession;
       }
 
       const nextImpersonation: ImpersonationState = {
@@ -264,10 +344,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         targetRole: res.user.role,
         startedAt: new Date().toISOString(),
         mode: res.mode || "profile_override",
-        originalSession: impersonation?.originalSession || res.originalSession,
       };
       writeStoredImpersonation(nextImpersonation);
+      invalidateQueryCache();
       setImpersonation(nextImpersonation);
+      setActiveInstituteId(res.user.institute_id || user.institute_id || null);
       setUser(res.user);
       setRole(res.user.role);
       setIsAuthenticated(true);
@@ -284,20 +365,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const savedImp = impersonation;
+    const savedTokens = originalSessionRef.current || undefined;
+    originalSessionRef.current = null;
     writeStoredImpersonation(null);
+    invalidateQueryCache();
     setImpersonation(null);
 
-    const res = await authService.restoreSession(
-      savedImp.originalSession,
-      savedImp.adminUserId
-    );
+    const res = await authService.restoreSession(savedTokens, savedImp.adminUserId);
     if (res.error || !res.user) {
       setUser(null);
       setIsAuthenticated(false);
       await authService.signOut();
-      return { success: false, error: res.error || "Admin session expired." };
+      return { success: false, error: res.error || "Admin session expired. Please sign in again." };
     }
 
+    setActiveInstituteId(res.user.institute_id || null);
     setUser(res.user);
     setRole(res.user.role);
     setIsAuthenticated(true);
@@ -315,14 +397,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const adminName = impersonation?.adminName || user.full_name;
       const adminRole = impersonation?.adminRole || user.role;
 
-      if (adminRole !== "owner" && adminRole !== "admin") {
+      if (adminRole !== "admin") {
         return {
           success: false,
           error: "Only Owner and Admin accounts can switch workspace roles.",
         };
       }
 
-      // If switching back to original admin/owner role, exit impersonation cleanly
       if (targetRole === adminRole) {
         if (impersonation) {
           const exitRes = await exitImpersonation();
@@ -331,12 +412,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: true, role: adminRole };
       }
 
-      if (adminRole === "admin" && targetRole === "owner") {
-        return {
-          success: false,
-          error: "Admin accounts cannot switch into Owner role.",
-        };
-      }
+
 
       const currentSession = await authService.getSession();
       const targetRes = await authService.findUserForRoleSwitch(
@@ -352,6 +428,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       }
 
+      if (
+        !originalSessionRef.current &&
+        currentSession?.access_token &&
+        currentSession?.refresh_token
+      ) {
+        originalSessionRef.current = {
+          access_token: currentSession.access_token,
+          refresh_token: currentSession.refresh_token,
+        };
+      }
+
       const nextImpersonation: ImpersonationState = {
         isActive: true,
         adminUserId,
@@ -362,18 +449,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         targetRole: targetRes.user.role,
         startedAt: new Date().toISOString(),
         mode: "profile_override",
-        originalSession:
-          impersonation?.originalSession ||
-          (currentSession?.access_token && currentSession?.refresh_token
-            ? {
-                access_token: currentSession.access_token,
-                refresh_token: currentSession.refresh_token,
-              }
-            : undefined),
       };
 
       writeStoredImpersonation(nextImpersonation);
+      invalidateQueryCache();
       setImpersonation(nextImpersonation);
+      setActiveInstituteId(targetRes.user.institute_id || user.institute_id || null);
       setUser(targetRes.user);
       setRole(targetRes.user.role);
       setIsAuthenticated(true);
@@ -385,7 +466,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const signOut = useCallback(async () => {
+    setActiveInstituteId(null);
+    originalSessionRef.current = null;
     writeStoredImpersonation(null);
+    clearSensitiveLocalDrafts();
     setImpersonation(null);
     setUser(null);
     setIsAuthenticated(false);

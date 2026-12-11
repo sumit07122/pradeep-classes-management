@@ -16,8 +16,13 @@ import { SalarySlipModal } from "../components/finance/SalarySlipModal";
 import { getTeacherSalaryConfigs, getTeacherPayrolls, generateMonthlyPayroll, deleteTeacherPayroll } from "../services/financeService";
 import type { TeacherSalaryConfig, TeacherPayroll as TeacherPayrollRecord } from "../types/finance";
 import { getLocalMonthString } from "../utils/dateHelpers";
+import { useAuth } from "../hooks/useAuth";
 
 export const TeacherPayroll: React.FC = () => {
+  const { role } = useAuth();
+  const canManagePayroll =
+    role === "admin" ||
+    role === "accountant";
   const currentMonthStr = getLocalMonthString(); // 'YYYY-MM'
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthStr);
   const [activeTab, setActiveTab] = useState<"payroll" | "configs">("payroll");
@@ -38,6 +43,11 @@ export const TeacherPayroll: React.FC = () => {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const handleGeneratePayroll = async () => {
+    if (!canManagePayroll || isGenerating) return;
+    if (!/^\d{4}-\d{2}$/.test(selectedMonth)) {
+      setError("Please select a valid payroll month (YYYY-MM).");
+      return;
+    }
     try {
       setIsGenerating(true);
       setError(null);
@@ -108,16 +118,18 @@ export const TeacherPayroll: React.FC = () => {
             className="text-xs rounded-lg border border-slate-200 px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#102f50]/20 tabular-nums shadow-sm"
           />
 
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleGeneratePayroll}
-            isLoading={isGenerating}
-            className="text-xs shadow-sm"
-          >
-            <Calculator size={14} className="mr-1.5 opacity-80" />
-            Generate Sheets
-          </Button>
+          {canManagePayroll && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleGeneratePayroll}
+              isLoading={isGenerating}
+              className="text-xs shadow-sm"
+            >
+              <Calculator size={14} className="mr-1.5 opacity-80" />
+              Generate Sheets
+            </Button>
+          )}
 
           <Button
             variant="outline"
@@ -230,19 +242,23 @@ export const TeacherPayroll: React.FC = () => {
                   <div>
                     <h4 className="text-sm font-bold text-slate-900">No Payroll Sheets for {selectedMonth}</h4>
                     <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                      Generate monthly compensation sheets from active faculty salary configurations and logged lectures.
+                      {canManagePayroll
+                        ? "Generate monthly compensation sheets from active faculty salary configurations and logged lectures."
+                        : "Monthly payroll sheets for this period have not been generated yet."}
                     </p>
                   </div>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={handleGeneratePayroll}
-                    isLoading={isGenerating}
-                    className="text-xs mt-1 shadow-sm"
-                  >
-                    <Calculator size={14} className="mr-1.5" />
-                    Generate Payroll Sheets
-                  </Button>
+                  {canManagePayroll && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={handleGeneratePayroll}
+                      isLoading={isGenerating}
+                      className="text-xs mt-1 shadow-sm"
+                    >
+                      <Calculator size={14} className="mr-1.5" />
+                      Generate Payroll Sheets
+                    </Button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -284,13 +300,17 @@ export const TeacherPayroll: React.FC = () => {
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {p.status === "pending" ? (
-                      <Button
-                        size="sm"
-                        onClick={() => setDisbursingPayroll(p)}
-                        className="text-[11px] py-1 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-                      >
-                        Disburse
-                      </Button>
+                      canManagePayroll ? (
+                        <Button
+                          size="sm"
+                          onClick={() => setDisbursingPayroll(p)}
+                          className="text-[11px] py-1 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                        >
+                          Disburse
+                        </Button>
+                      ) : (
+                        <span className="text-[10px] text-amber-700 font-semibold mr-auto">Pending settlement</span>
+                      )
                     ) : (
                       <span className="text-[10px] text-slate-400 font-mono mr-auto">Paid {p.payment_date}</span>
                     )}
@@ -302,14 +322,16 @@ export const TeacherPayroll: React.FC = () => {
                     >
                       <FileText size={12} className="mr-1" /> Slip
                     </Button>
-                    <button
-                      type="button"
-                      onClick={() => setDeletingPayroll(p)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
-                      title="Delete payroll sheet"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    {canManagePayroll && (
+                      <button
+                        type="button"
+                        onClick={() => setDeletingPayroll(p)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
+                        title="Delete payroll sheet"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))
@@ -369,13 +391,17 @@ export const TeacherPayroll: React.FC = () => {
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       <div className="flex items-center justify-center gap-2">
                         {p.status === "pending" ? (
-                          <Button
-                            size="sm"
-                            onClick={() => setDisbursingPayroll(p)}
-                            className="text-[11px] py-1 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-                          >
-                            Disburse
-                          </Button>
+                          canManagePayroll ? (
+                            <Button
+                              size="sm"
+                              onClick={() => setDisbursingPayroll(p)}
+                              className="text-[11px] py-1 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                            >
+                              Disburse
+                            </Button>
+                          ) : (
+                            <span className="text-[10px] text-amber-700 font-semibold">Pending</span>
+                          )
                         ) : (
                           <span className="text-[10px] text-slate-400 font-mono">
                             Paid {p.payment_date}
@@ -392,13 +418,16 @@ export const TeacherPayroll: React.FC = () => {
                           Slip
                         </Button>
 
-                        <button
-                          onClick={() => setDeletingPayroll(p)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
-                          title="Delete payroll sheet"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        {canManagePayroll && (
+                          <button
+                            type="button"
+                            onClick={() => setDeletingPayroll(p)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
+                            title="Delete payroll sheet"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -414,19 +443,23 @@ export const TeacherPayroll: React.FC = () => {
                         <div>
                           <h4 className="text-sm font-bold text-slate-900">No Payroll Sheets for {selectedMonth}</h4>
                           <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                            Generate monthly compensation sheets from active faculty salary configurations and logged lectures.
+                            {canManagePayroll
+                              ? "Generate monthly compensation sheets from active faculty salary configurations and logged lectures."
+                              : "Monthly payroll sheets for this period have not been generated yet."}
                           </p>
                         </div>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={handleGeneratePayroll}
-                          isLoading={isGenerating}
-                          className="text-xs mt-1 shadow-sm"
-                        >
-                          <Calculator size={14} className="mr-1.5" />
-                          Generate Payroll Sheets for {selectedMonth}
-                        </Button>
+                        {canManagePayroll && (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={handleGeneratePayroll}
+                            isLoading={isGenerating}
+                            className="text-xs mt-1 shadow-sm"
+                          >
+                            <Calculator size={14} className="mr-1.5" />
+                            Generate Payroll Sheets for {selectedMonth}
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -483,15 +516,19 @@ export const TeacherPayroll: React.FC = () => {
                       </div>
                     </div>
                     <div className="flex justify-end">
-                      <Button
-                        variant={isUnconfigured ? "primary" : "outline"}
-                        size="sm"
-                        onClick={() => setEditingConfig(cfg)}
-                        className="text-[11px] py-1 px-3 shadow-sm"
-                      >
-                        <Settings size={12} className="mr-1 opacity-70" />
-                        {isUnconfigured ? "Set Salary" : "Edit Rate"}
-                      </Button>
+                      {canManagePayroll ? (
+                        <Button
+                          variant={isUnconfigured ? "primary" : "outline"}
+                          size="sm"
+                          onClick={() => setEditingConfig(cfg)}
+                          className="text-[11px] py-1 px-3 shadow-sm"
+                        >
+                          <Settings size={12} className="mr-1 opacity-70" />
+                          {isUnconfigured ? "Set Salary" : "Edit Rate"}
+                        </Button>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">Read-only</span>
+                      )}
                     </div>
                   </div>
                 );
@@ -536,15 +573,19 @@ export const TeacherPayroll: React.FC = () => {
                         ₹{Number(cfg.per_lecture_rate).toLocaleString("en-IN")}
                       </td>
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        <Button
-                          variant={isUnconfigured ? "primary" : "outline"}
-                          size="sm"
-                          onClick={() => setEditingConfig(cfg)}
-                          className="text-[11px] py-1 px-3 shadow-sm"
-                        >
-                          <Settings size={12} className="mr-1 opacity-70" />
-                          {isUnconfigured ? "Set Salary" : "Edit Rate"}
-                        </Button>
+                        {canManagePayroll ? (
+                          <Button
+                            variant={isUnconfigured ? "primary" : "outline"}
+                            size="sm"
+                            onClick={() => setEditingConfig(cfg)}
+                            className="text-[11px] py-1 px-3 shadow-sm"
+                          >
+                            <Settings size={12} className="mr-1 opacity-70" />
+                            {isUnconfigured ? "Set Salary" : "Edit Rate"}
+                          </Button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">View Only</span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -625,9 +666,15 @@ export const TeacherPayroll: React.FC = () => {
                 className="bg-rose-600 hover:bg-rose-700 text-white"
                 isLoading={isDeletingPayroll}
                 onClick={async () => {
+                  if (isDeletingPayroll) return;
                   try {
                     setIsDeletingPayroll(true);
-                    await deleteTeacherPayroll(deletingPayroll.id);
+                    setError(null);
+                    const res = await deleteTeacherPayroll(deletingPayroll.id);
+                    if (!res.success) {
+                      setError(res.error || "Failed to delete payroll sheet");
+                      return;
+                    }
                     setSuccessMessage(`Payroll record for ${deletingPayroll.teacher_name} deleted.`);
                     setDeletingPayroll(null);
                     await fetchData();

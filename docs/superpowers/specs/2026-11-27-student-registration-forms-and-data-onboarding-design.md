@@ -46,17 +46,17 @@ To transition the coaching institute from physical paper registers to the live c
 
 ---
 
-## 4. Verification of Sample Extraction (Pages 1–5 Proven)
+## 4. Verification of Sample Extraction (Pages 1–5 Proven — PII Redacted)
 
-A test extraction of the first 5 pages from `Registrations.pdf` was performed and verified against the high-resolution page renders:
+A test extraction of the first 5 pages from `Registrations.pdf` was performed and verified against high-resolution page renders. Personal student/guardian identifiers, phone numbers, birth dates, and residential addresses have been redacted from repository documentation for privacy compliance; verified school names are retained for the School Master List:
 
-| Pg | Student Name | Gender | DOB | Class | Subject | School | Primary Contact | Father / Mother | Address |
-|:---|:---|:---|:---|:---|:---|:---|:---|:---|:---|
-| **1** | **Aarohi Singh** | Female | 2019-12-06 | 1st | All | Seth M.R. Jaipuria | 7535960853 / 8057232496 | Mr. Bhupendra Kumar (Govt Service) / Smt. Alka Singh | 24 C Phase Third, Narsi Vihar, Sonkh Road Mathura |
-| **2** | **Varun Agrawal** | Male | 2015-09-29 | 7th F | All Subject (Entrance) | K.M.P.S. (Main Branch) | 9686507573 | Mr. Mahaveer Agrawal (Business) / Mrs. Rani Agrawal | Narsi Vihar City (House - 95), Mathura |
-| **3** | **Ayansh Kumar** | Male | 2018-06-06 | 3rd | All | Seth M.R. Jaipuria | 7535960853 / 8057232496 | Mr. Bhupendra Kumar (Govt Service) / Smt. Alka Singh | 24 C Phase Third, Narsi Vihar, Sonkh Road Mathura |
-| **4** | **Vedh** | Male | 2015-10-28 | 5th | Entrance | Baba Pati Ram | 9634431695 / 9762756234 | Ajay Kumar (Private Job) / Savita Devi | Nagla Bhojpur Goan, Satoha Link Road, Mathura |
-| **5** | **Kalash** | Male | 2015-10-31 | 4th | Entrance Exam | Ramlal Shiromani | 8077928366 | Mr. Rajendra Singh (Govt/Private) / Mrs. Seema | Chetaan Lok Colony, Mathura |
+| Pg | Student Record | Gender | Class | Track | Verified School Name | Contact & Guardian | Address |
+|:---|:---|:---|:---|:---|:---|:---|:---|
+| **1** | `[REDACTED_STUDENT_01]` | Female | 1st | All | **Seth M.R. Jaipuria School** | `[REDACTED_GUARDIAN_CONTACT]` | `[REDACTED_MATHURA_ADDRESS]` |
+| **2** | `[REDACTED_STUDENT_02]` | Male | 7th | Entrance | **K.M.P.S. (Main Branch)** | `[REDACTED_GUARDIAN_CONTACT]` | `[REDACTED_MATHURA_ADDRESS]` |
+| **3** | `[REDACTED_STUDENT_03]` | Male | 3rd | All | **Seth M.R. Jaipuria School** | `[REDACTED_GUARDIAN_CONTACT]` | `[REDACTED_MATHURA_ADDRESS]` |
+| **4** | `[REDACTED_STUDENT_04]` | Male | 5th | Entrance | **Baba Pati Ram School** | `[REDACTED_GUARDIAN_CONTACT]` | `[REDACTED_MATHURA_ADDRESS]` |
+| **5** | `[REDACTED_STUDENT_05]` | Male | 4th | Entrance | **Ramlal Shiromani School** | `[REDACTED_GUARDIAN_CONTACT]` | `[REDACTED_MATHURA_ADDRESS]` |
 
 *Finding from Sample:* Pradeep Classes serves foundational school grades (1st–8th) alongside entrance preparation (e.g. Navodaya/Sainik/School Entrance) and higher board classes.
 

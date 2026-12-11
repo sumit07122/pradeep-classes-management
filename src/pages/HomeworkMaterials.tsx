@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   FolderDown,
   FileText,
@@ -10,12 +10,17 @@ import {
   HelpCircle,
   MessageSquare,
   Send,
+  Gauge,
 } from "lucide-react";
 import { Button, Input, Select, Badge, LoadingSpinner, AlertNotice, Modal } from "../components/common";
 import { getLocalIsoDate } from "../utils/dateHelpers";
 import { materialsService } from "../services/materialsService";
 import { sanitizeSafeUrl } from "../utils/sanitize";
 import { batchesService } from "../services/batchesService";
+import {
+  decisionsService,
+  type DoubtDecisionSummary,
+} from "../services/decisionsService";
 import { useAuth } from "../hooks/useAuth";
 import type { Homework, StudyMaterial, StudentDoubt } from "../types/materials";
 import type { Batch } from "../types";
@@ -45,10 +50,31 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
-  // Doubt response modal
+  // Doubt response modal & triage
   const [activeDoubtToRespond, setActiveDoubtToRespond] = useState<StudentDoubt | null>(null);
   const [responseText, setResponseText] = useState("");
   const [isRespondingDoubt, setIsRespondingDoubt] = useState(false);
+  const [doubtTriageById, setDoubtTriageById] = useState<Record<string, DoubtDecisionSummary>>({});
+  const [triagingDoubtId, setTriagingDoubtId] = useState<string | null>(null);
+
+  const handleTriageDoubt = async (doubt: StudentDoubt) => {
+    if (triagingDoubtId) return;
+    setTriagingDoubtId(doubt.id);
+    setErrorNotice(null);
+    try {
+      const res = await decisionsService.evaluateDoubt(doubt);
+      if (!res.data) {
+        setErrorNotice(res.error || "Unable to triage student doubt right now.");
+        return;
+      }
+      setDoubtTriageById((prev) => ({ ...prev, [doubt.id]: res.data! }));
+      setSuccessNotice(
+        `Triaged doubt: ${res.data.subject_category.label} · ${res.data.urgency_level.label}`
+      );
+    } finally {
+      setTriagingDoubtId(null);
+    }
+  };
 
   // Form states
   const [materialForm, setMaterialForm] = useState({
@@ -56,9 +82,10 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
     title: "",
     subject: "",
     description: "",
-    category: "notes",
+    course_name: "",
     file_url: "",
   });
+  const [materialFile, setMaterialFile] = useState<File | null>(null);
 
   const [homeworkForm, setHomeworkForm] = useState({
     batch_id: "",
@@ -66,16 +93,19 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
     subject: "Physics",
     description: "",
     due_date: getLocalIsoDate(new Date(Date.now() + 86400000 * 3)),
-    max_marks: 20,
+    attachment_url: "",
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     loadData();
   }, [selectedBatchId]);
 
   const loadData = async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
       const bFilter = selectedBatchId === "all" ? undefined : selectedBatchId;
@@ -86,6 +116,11 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
         materialsService.getStudentDoubts(undefined, bFilter),
       ]);
 
+      if (reqId !== requestSeqRef.current) return;
+      const errors = [matRes.error, hwRes.error, batchRes.error, doubtsRes.error].filter(Boolean);
+      if (errors.length > 0) {
+        setErrorNotice(errors[0]!);
+      }
       setMaterials(matRes.data);
       setHomeworkList(hwRes.data);
       setBatches(batchRes.data);
@@ -96,16 +131,51 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
         setHomeworkForm((prev) => ({ ...prev, batch_id: batchRes.data[0].id }));
       }
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       setErrorNotice(err.message || "Failed to load materials");
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
+  };
+
+  const resetMaterialForm = () => {
+    setMaterialForm({
+      batch_id: batches[0]?.id || "",
+      title: "",
+      subject: "",
+      description: "",
+      course_name: "",
+      file_url: "",
+    });
+    setMaterialFile(null);
+  };
+
+  const resetHomeworkForm = () => {
+    setHomeworkForm({
+      batch_id: batches[0]?.id || "",
+      title: "",
+      subject: "Physics",
+      description: "",
+      due_date: getLocalIsoDate(new Date(Date.now() + 86400000 * 3)),
+      attachment_url: "",
+    });
   };
 
   const handleCreateMaterial = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!materialForm.title || !materialForm.subject) {
+    if (isSubmitting) return;
+    if (!materialForm.title.trim() || !materialForm.subject.trim()) {
       setErrorNotice("Title and Subject are required.");
+      return;
+    }
+    if (!materialFile && !materialForm.file_url.trim()) {
+      setErrorNotice("Please select a document file to upload or provide a resource URL.");
+      return;
+    }
+    if (materialForm.file_url.trim() && sanitizeSafeUrl(materialForm.file_url.trim()) === "#") {
+      setErrorNotice("Resource URL must start with http:// or https://.");
       return;
     }
 
@@ -113,15 +183,31 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
     setErrorNotice(null);
 
     try {
+      let resolvedUrl = materialForm.file_url.trim();
+      let resolvedName = `${materialForm.title.trim().toLowerCase().replace(/\s+/g, "-")}.pdf`;
+      let resolvedSizeKb: number | null = null;
+
+      if (materialFile) {
+        const upRes = await materialsService.uploadFile(materialFile);
+        if (upRes.error || !upRes.url) {
+          setErrorNotice(upRes.error || "Failed to upload document file.");
+          return;
+        }
+        resolvedUrl = upRes.url;
+        resolvedName = materialFile.name;
+        resolvedSizeKb = upRes.fileSizeKb ?? Math.max(1, Math.round(materialFile.size / 1024));
+      }
+
+      const selectedBatch = batches.find((b) => b.id === materialForm.batch_id);
       const res = await materialsService.createStudyMaterial({
         batch_id: materialForm.batch_id || null,
-        title: materialForm.title,
-        subject: materialForm.subject,
-        description: materialForm.description || null,
-        category: materialForm.category,
-        file_url: materialForm.file_url || "https://pradeepclasses.in/resources/sample-notes.pdf",
-        file_name: `${materialForm.title.toLowerCase().replace(/\s+/g, "-")}.pdf`,
-        file_size_bytes: 1048576, // 1MB mock
+        course_name: materialForm.course_name.trim() || selectedBatch?.course_name || "General",
+        title: materialForm.title.trim(),
+        subject: materialForm.subject.trim(),
+        description: materialForm.description.trim() || null,
+        file_url: resolvedUrl,
+        file_name: resolvedName,
+        file_size_kb: resolvedSizeKb,
       });
 
       if (res.error) {
@@ -129,6 +215,7 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
       } else {
         setSuccessNotice("Study material published successfully.");
         setIsMaterialModalOpen(false);
+        resetMaterialForm();
         loadData();
       }
     } catch (err: any) {
@@ -140,8 +227,13 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
 
   const handleCreateHomework = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!homeworkForm.batch_id || !homeworkForm.title || !homeworkForm.due_date) {
+    if (isSubmitting) return;
+    if (!homeworkForm.batch_id || !homeworkForm.title.trim() || !homeworkForm.due_date) {
       setErrorNotice("Please fill in batch, title and due date.");
+      return;
+    }
+    if (homeworkForm.attachment_url.trim() && sanitizeSafeUrl(homeworkForm.attachment_url.trim()) === "#") {
+      setErrorNotice("Attachment URL must start with http:// or https://.");
       return;
     }
 
@@ -151,11 +243,11 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
     try {
       const res = await materialsService.createHomework({
         batch_id: homeworkForm.batch_id,
-        title: homeworkForm.title,
-        subject: homeworkForm.subject || "General",
-        description: homeworkForm.description || null,
+        title: homeworkForm.title.trim(),
+        subject: homeworkForm.subject.trim() || "General",
+        description: homeworkForm.description.trim() || null,
         due_date: homeworkForm.due_date,
-        max_marks: Number(homeworkForm.max_marks) || null,
+        attachment_url: homeworkForm.attachment_url.trim() || null,
       });
 
       if (res.error) {
@@ -163,6 +255,7 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
       } else {
         setSuccessNotice("Homework assignment published.");
         setIsHomeworkModalOpen(false);
+        resetHomeworkForm();
         loadData();
       }
     } catch (err: any) {
@@ -174,9 +267,10 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
 
   const handleRespondDoubt = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeDoubtToRespond || !responseText.trim()) return;
+    if (!activeDoubtToRespond || !responseText.trim() || isRespondingDoubt) return;
 
     setIsRespondingDoubt(true);
+    setErrorNotice(null);
     try {
       const res = await materialsService.respondToDoubt(activeDoubtToRespond.id, responseText.trim());
 
@@ -195,7 +289,7 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
     }
   };
 
-  const canManage = role === "owner" || role === "admin" || role === "teacher";
+  const canManage = role === "admin" || role === "teacher";
 
   return (
     <div className="space-y-6">
@@ -221,13 +315,16 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
             />
           </div>
 
-          {canManage && (
+          {canManage && activeTab !== "doubts" && (
             <div className="flex gap-2">
               {activeTab === "materials" ? (
                 <Button
                   variant="primary"
                   icon={<Plus size={16} />}
-                  onClick={() => setIsMaterialModalOpen(true)}
+                  onClick={() => {
+                    resetMaterialForm();
+                    setIsMaterialModalOpen(true);
+                  }}
                 >
                   Upload Notes
                 </Button>
@@ -235,7 +332,10 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
                 <Button
                   variant="primary"
                   icon={<Plus size={16} />}
-                  onClick={() => setIsHomeworkModalOpen(true)}
+                  onClick={() => {
+                    resetHomeworkForm();
+                    setIsHomeworkModalOpen(true);
+                  }}
                 >
                   Assign Homework
                 </Button>
@@ -328,7 +428,7 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
                       {m.subject}
                     </Badge>
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      {m.category}
+                      {m.course_name || "General"}
                     </span>
                   </div>
 
@@ -344,7 +444,10 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
                     <span className="font-medium text-slate-700">
                       {m.batch_name || "All Batches"}
                     </span>
-                    <span>{new Date(m.created_at).toLocaleDateString()}</span>
+                    <span>
+                      {m.file_size_kb ? `${m.file_size_kb} KB · ` : ""}
+                      {new Date(m.created_at).toLocaleDateString()}
+                    </span>
                   </div>
                 </div>
 
@@ -408,7 +511,19 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
                       <span className="font-semibold text-slate-800">
                         {hw.batch_name || "Assigned Batch"}
                       </span>
-                      <span>Assigned: {new Date(hw.created_at).toLocaleDateString()}</span>
+                      <div className="flex items-center gap-3">
+                        {hw.attachment_url && (
+                          <a
+                            href={sanitizeSafeUrl(hw.attachment_url)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-bold text-[#16466f] hover:underline"
+                          >
+                            <Download size={12} /> Worksheet
+                          </a>
+                        )}
+                        <span>Assigned: {new Date(hw.created_at).toLocaleDateString()}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -474,6 +589,34 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
 
                     <p className="text-xs text-slate-900 font-medium leading-relaxed">{d.question}</p>
 
+                    {doubtTriageById[d.id] && (
+                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-[11px]">
+                        <span className="font-bold text-[#102f50]">
+                          Domain: {doubtTriageById[d.id].subject_category.label}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-bold tabular-nums">
+                          {doubtTriageById[d.id].urgency_level.label} (
+                          {doubtTriageById[d.id].urgency_level.score.toFixed(1)}/
+                          {doubtTriageById[d.id].urgency_level.max_score})
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded border font-bold tabular-nums ${
+                            doubtTriageById[d.id].needs_faculty_call.recommended
+                              ? "bg-rose-50 border-rose-200 text-rose-800"
+                              : "bg-emerald-50 border-emerald-200 text-emerald-800"
+                          }`}
+                        >
+                          {doubtTriageById[d.id].needs_faculty_call.recommended
+                            ? `1-on-1 Call Recommended (${Math.round(
+                                doubtTriageById[d.id].needs_faculty_call.probability * 100
+                              )}%)`
+                            : `Text Reply Sufficient (${Math.round(
+                                (1 - doubtTriageById[d.id].needs_faculty_call.probability) * 100
+                              )}%)`}
+                        </span>
+                      </div>
+                    )}
+
                     {d.response ? (
                       <div className="mt-2 p-3 bg-emerald-50 rounded-lg border border-emerald-200 text-xs text-emerald-900">
                         <span className="font-bold block text-[10px] uppercase text-emerald-700">
@@ -483,7 +626,16 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
                       </div>
                     ) : (
                       canManage && (
-                        <div className="pt-2 flex justify-end">
+                        <div className="pt-2 flex flex-wrap justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            icon={<Gauge size={13} />}
+                            isLoading={triagingDoubtId === d.id}
+                            onClick={() => handleTriageDoubt(d)}
+                          >
+                            Triage Priority
+                          </Button>
                           <Button
                             variant="secondary"
                             size="sm"
@@ -582,17 +734,11 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
                 onChange={(e) => setMaterialForm({ ...materialForm, subject: e.target.value })}
               />
 
-              <Select
-                label="Category"
-                options={[
-                  { value: "notes", label: "Chapter Notes" },
-                  { value: "formula_sheet", label: "Formula Sheet" },
-                  { value: "pyq", label: "Previous Years Questions (PYQs)" },
-                  { value: "assignment", label: "Practice Paper" },
-                  { value: "other", label: "General Reference" },
-                ]}
-                value={materialForm.category}
-                onChange={(e) => setMaterialForm({ ...materialForm, category: e.target.value })}
+              <Input
+                label="Course / Track"
+                placeholder="e.g. Class 10 / JEE Foundation"
+                value={materialForm.course_name}
+                onChange={(e) => setMaterialForm({ ...materialForm, course_name: e.target.value })}
               />
             </div>
 
@@ -606,8 +752,25 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
               onChange={(e) => setMaterialForm({ ...materialForm, batch_id: e.target.value })}
             />
 
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 block">
+                Upload Document File (PDF, Doc, PPT, Image · Max 10 MB)
+              </label>
+              <input
+                type="file"
+                accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.jpg,.jpeg,.png,.webp"
+                onChange={(e) => setMaterialFile(e.target.files?.[0] || null)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-[#16466f] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-white"
+              />
+              {materialFile && (
+                <div className="text-[11px] text-emerald-700 font-medium">
+                  Selected: {materialFile.name} ({Math.max(1, Math.round(materialFile.size / 1024))} KB)
+                </div>
+              )}
+            </div>
+
             <Input
-              label="Resource Document URL (or storage link)"
+              label="Or Resource Document URL (if hosted externally)"
               placeholder="https://example.com/drive/physics-notes.pdf"
               value={materialForm.file_url}
               onChange={(e) => setMaterialForm({ ...materialForm, file_url: e.target.value })}
@@ -689,10 +852,10 @@ export const HomeworkMaterials: React.FC<HomeworkMaterialsProps> = ({
               />
 
               <Input
-                label="Maximum Score / Marks"
-                type="number"
-                value={homeworkForm.max_marks}
-                onChange={(e) => setHomeworkForm({ ...homeworkForm, max_marks: Number(e.target.value) })}
+                label="Worksheet Link (Optional)"
+                placeholder="https://..."
+                value={homeworkForm.attachment_url}
+                onChange={(e) => setHomeworkForm({ ...homeworkForm, attachment_url: e.target.value })}
               />
             </div>
 

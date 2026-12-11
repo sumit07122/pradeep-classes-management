@@ -1,4 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { sanitizeCsvCell } from '../utils/sanitize';
+import { invalidateQueryCache } from '../utils/queryCache';
+import { resolveInstituteId } from '../utils/tenantContext';
 import type {
   AttendanceSession,
   RollCallStudent,
@@ -155,6 +158,15 @@ export const attendanceService = {
     if (!supabase) {
       throw new Error('Supabase client is not initialized');
     }
+    if (!payload.batch_id) {
+      throw new Error('Please select a batch before saving attendance.');
+    }
+    if (!payload.session_date || !/^\d{4}-\d{2}-\d{2}$/.test(payload.session_date)) {
+      throw new Error('Invalid session date format.');
+    }
+    if (!payload.records || payload.records.length === 0) {
+      throw new Error('No student attendance records to submit.');
+    }
 
     const { data, error } = await supabase.rpc('submit_batch_attendance', {
       p_batch_id: payload.batch_id,
@@ -167,6 +179,7 @@ export const attendanceService = {
       throw error;
     }
 
+    invalidateQueryCache();
     return data as any;
   },
 
@@ -258,16 +271,7 @@ export const attendanceService = {
    */
   async getAttendanceDefaulters(threshold = 75.0): Promise<AttendanceDefaulter[]> {
     if (!isSupabaseConfigured || !supabase) {
-      return [
-        {
-          student_id: 'demo-s3',
-          student_name: 'Rohan Singh',
-          admission_no: 'PC-2026-0003',
-          batch_name: 'Foundation 10th',
-          percentage: 68.5,
-          is_defaulter: true,
-        },
-      ];
+      return [];
     }
 
     try {
@@ -298,20 +302,23 @@ export const attendanceService = {
   exportAttendanceToCsv(batchName: string, sessionDate: string, students: RollCallStudent[]): void {
     const headers = ['Admission No', 'Student Name', 'Roll No', 'Attendance Status', 'Notes'];
     const rows = students.map((s) => [
-      `"${s.admission_no}"`,
-      `"${s.full_name}"`,
-      `"${s.roll_no || ''}"`,
-      `"${s.status.toUpperCase()}"`,
-      `"${(s.note || '').replace(/"/g, '""')}"`,
+      sanitizeCsvCell(s.admission_no),
+      sanitizeCsvCell(s.full_name),
+      sanitizeCsvCell(s.roll_no || ''),
+      sanitizeCsvCell(s.status.toUpperCase()),
+      sanitizeCsvCell(s.note || ''),
     ]);
 
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Attendance_${batchName.replace(/\s+/g, '_')}_${sessionDate}.csv`;
+    const safeBatch = batchName.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Batch';
+    link.download = `Attendance_${safeBatch}_${sessionDate}.csv`;
+    document.body.appendChild(link);
     link.click();
+    document.body.removeChild(link);
     URL.revokeObjectURL(url);
   },
 
@@ -345,27 +352,20 @@ export const attendanceService = {
     if (tErr) throw tErr;
     const teachersList = teachersData || [];
 
-    let recordsMap: Record<string, any> = {};
-    try {
-      const { data: recData } = await supabase
-        .from('teacher_attendance_records')
-        .select('*')
-        .eq('attendance_date', date);
+    const recordsMap: Record<string, any> = {};
+    const { data: recData, error: recErr } = await supabase
+      .from('teacher_attendance_records')
+      .select('*')
+      .eq('attendance_date', date);
 
-      if (recData && Array.isArray(recData)) {
-        recData.forEach((r: any) => {
-          recordsMap[r.teacher_id] = r;
-        });
-      }
-    } catch {}
+    if (recErr) {
+      throw new Error(`Failed to load teacher attendance: ${recErr.message}`);
+    }
 
-    if (Object.keys(recordsMap).length === 0) {
-      try {
-        const local = localStorage.getItem(`pradeep_teacher_attendance_${date}`);
-        if (local) {
-          recordsMap = JSON.parse(local);
-        }
-      } catch {}
+    if (recData && Array.isArray(recData)) {
+      recData.forEach((r: any) => {
+        recordsMap[r.teacher_id] = r;
+      });
     }
 
     const merged = teachersList.map((t: any) => {
@@ -381,14 +381,19 @@ export const attendanceService = {
     });
 
     const presentCount = merged.filter((m: any) => m.status === 'present' || m.status === 'late').length;
-    const rate = merged.length > 0 ? Math.round((presentCount / merged.length) * 100) : 100;
+    const halfDayCount = merged.filter((m: any) => m.status === 'half_day').length;
+    const absentCount = merged.filter((m: any) => m.status === 'absent' || m.status === 'on_leave').length;
+    const rate =
+      merged.length > 0
+        ? Math.round(((presentCount + halfDayCount * 0.5) / merged.length) * 100)
+        : 100;
 
     return {
       teachers: merged,
       summary: {
         total: merged.length,
         present: presentCount,
-        absent: merged.length - presentCount,
+        absent: absentCount,
         rate,
       },
     };
@@ -399,13 +404,21 @@ export const attendanceService = {
     records: Array<{ teacher_id: string; status: string; remarks?: string }>
   ): Promise<{ success: boolean; error?: string }> {
     if (!supabase) return { success: false, error: 'Database service is not configured.' };
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return { success: false, error: 'Invalid attendance date.' };
+    }
+    if (!records || records.length === 0) {
+      return { success: false, error: 'No faculty records available to save.' };
+    }
 
     try {
+      const instituteId = await resolveInstituteId(supabase);
       const payload = records.map((r) => ({
+        ...(instituteId ? { institute_id: instituteId } : {}),
         teacher_id: r.teacher_id,
         attendance_date: date,
         status: r.status,
-        remarks: r.remarks || null,
+        remarks: r.remarks?.trim() || null,
       }));
 
       const { error: upsertErr } = await supabase
@@ -415,12 +428,7 @@ export const attendanceService = {
         return { success: false, error: upsertErr.message };
       }
 
-      const localMap: Record<string, any> = {};
-      records.forEach((r) => {
-        localMap[r.teacher_id] = r;
-      });
-      localStorage.setItem(`pradeep_teacher_attendance_${date}`, JSON.stringify(localMap));
-
+      invalidateQueryCache();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err.message || 'Failed to save teacher attendance' };

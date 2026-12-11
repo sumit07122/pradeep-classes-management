@@ -9,14 +9,15 @@ function assert(condition: any, message: string) {
 }
 
 async function verifyIngestedStudents() {
-  if (supabase) {
-    const { error: authError } = await supabase.auth.signInWithPassword({
-      email: "admin@pradeepclasses.in",
-      password: "Pradeep@2026",
-    });
-    if (authError) {
-      throw new Error(`Admin authentication failed: ${authError.message}`);
-    }
+  const email = process.env.E2E_ADMIN_EMAIL || "";
+  const password = process.env.E2E_ADMIN_PASSWORD || "";
+  if (!supabase || !email || !password) {
+    console.log("SKIPPED: Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run live ingestion verification.");
+    return;
+  }
+  const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
+  if (authError) {
+    throw new Error(`Admin authentication failed: ${authError.message}`);
   }
 
   const res = await studentsService.getStudents();

@@ -33,15 +33,22 @@ export const BatchTransferModal: React.FC<BatchTransferModalProps> = ({
 
   const loadBatches = async () => {
     setLoading(true);
-    const list = await studentsService.getLiveBatches();
-    // Exclude student's current batch
-    const candidateBatches = list.filter((b) => b.id !== student?.batch_id);
-    setBatches(candidateBatches);
-    if (candidateBatches.length > 0) {
-      const available = candidateBatches.find((b) => b.is_available) || candidateBatches[0];
-      setTargetBatchId(available.id);
+    try {
+      const list = await studentsService.getLiveBatches();
+      // Exclude student's current batch
+      const candidateBatches = list.filter((b) => b.id !== student?.batch_id);
+      setBatches(candidateBatches);
+      if (candidateBatches.length > 0) {
+        const available = candidateBatches.find((b) => b.is_available) || candidateBatches[0];
+        setTargetBatchId(available.id);
+      } else {
+        setTargetBatchId("");
+      }
+    } catch (err: any) {
+      setError(err?.message || "Failed to load available batches.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   if (!student) return null;
@@ -57,22 +64,25 @@ export const BatchTransferModal: React.FC<BatchTransferModalProps> = ({
 
     setIsSubmitting(true);
     setError(null);
+    try {
+      const res = await studentsService.transferBatch(
+        student.id,
+        targetBatchId,
+        reason.trim() || undefined
+      );
 
-    const res = await studentsService.transferBatch(
-      student.id,
-      targetBatchId,
-      reason.trim() || undefined
-    );
+      if (!res.success) {
+        setError(res.error || "Batch transfer failed. The target batch might be full.");
+        return;
+      }
 
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      setError(res.error || "Batch transfer failed. The target batch might be full.");
-      return;
+      onSuccess();
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || "Batch transfer failed.");
+    } finally {
+      setIsSubmitting(false);
     }
-
-    onSuccess();
-    onClose();
   };
 
   return (

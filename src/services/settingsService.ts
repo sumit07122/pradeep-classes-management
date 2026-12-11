@@ -1,6 +1,8 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import type { InstituteSettings, WhatsAppSettings } from "../types/settings";
 import { sanitizePhone, sanitizeSafeUrl, sanitizeText } from "../utils/sanitize";
+import { requireInstituteId } from "../utils/tenantContext";
+import { withQueryCache, invalidateQueryCache } from "../utils/queryCache";
 import {
   getAdminSettings,
   getFinanceSettings,
@@ -8,65 +10,73 @@ import {
   saveFinanceSettings,
 } from "../utils/roleCapabilities";
 
-const DEFAULT_INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
-
 export const settingsService = {
   /**
-   * Fetch institute profile & configuration
+   * Fetch institute profile & configuration (cached + in-flight deduplicated)
    */
-  async getInstituteSettings(): Promise<{ data: InstituteSettings | null; error?: string }> {
+  async getInstituteSettings(forceRefresh = false): Promise<{ data: InstituteSettings | null; error?: string }> {
     if (!isSupabaseConfigured || !supabase) {
       return { data: null, error: "Database service is not configured." };
     }
 
-    try {
-      const { data, error } = await supabase
-        .from("institute_settings")
-        .select("*")
-        .maybeSingle();
+    return withQueryCache(
+      "settings:institute",
+      async () => {
+        try {
+          const { data, error } = await supabase!
+            .from("institute_settings")
+            .select("*")
+            .maybeSingle();
 
-      if (error) throw error;
-      if (!data) return { data: null };
+          if (error) throw error;
+          if (!data) return { data: null };
 
-      const formatted: InstituteSettings = {
-        id: data.id,
-        institute_id: data.institute_id,
-        institute_name: data.institute_name || "Pradeep Classes",
-        tagline: data.tagline || "",
-        phone: data.phone || "",
-        email: data.email || "",
-        address: data.address || "",
-        city: data.city || "",
-        state: data.state || "",
-        pincode: data.pincode || "",
-        website: data.website || "",
-        logo_url: data.logo_url || null,
-        academic_year: data.academic_year || data.current_academic_year || "2026-2027",
-        default_pass_percentage: Number(data.default_pass_percentage || data.attendance_threshold || 40),
-        fee_late_fine_daily: Number(data.fee_late_fine_daily || 50),
-        currency_symbol: data.currency_symbol || "₹",
-        receipt_prefix: data.receipt_prefix || "REC",
-        invoice_prefix: data.invoice_prefix || "INV",
-        terms_and_conditions: data.terms_and_conditions || "",
-        timezone: data.timezone || "Asia/Kolkata",
-        sunday_holiday: data.sunday_holiday ?? true,
-        timetable_slots: Array.isArray(data.timetable_slots)
-          ? data.timetable_slots
-          : [
-              { start: "09:00", end: "10:30", label: "09:00 AM - 10:30 AM" },
-              { start: "11:00", end: "12:30", label: "11:00 AM - 12:30 PM" },
-              { start: "14:00", end: "15:30", label: "02:00 PM - 03:30 PM" },
-              { start: "16:00", end: "17:30", label: "04:00 PM - 05:30 PM" },
-              { start: "18:00", end: "19:30", label: "06:00 PM - 07:30 PM" },
-            ],
-        created_at: data.created_at,
-        updated_at: data.updated_at,
-      };
+          const formatted: InstituteSettings = {
+            id: data.id,
+            institute_id: data.institute_id,
+            institute_name: data.institute_name || "Pradeep Classes",
+            tagline: data.tagline || "",
+            phone: data.phone || "",
+            email: data.email || "",
+            address: data.address || "",
+            city: data.city || "",
+            state: data.state || "",
+            pincode: data.pincode || "",
+            website: data.website || "",
+            logo_url: data.logo_url || null,
+            academic_year: data.academic_year || data.current_academic_year || "2026-2027",
+            default_pass_percentage: Number(data.default_pass_percentage || data.attendance_threshold || 40),
+            fee_late_fine_daily: Number(data.fee_late_fine_daily || 50),
+            currency_symbol: data.currency_symbol || "₹",
+            receipt_prefix: data.receipt_prefix || "REC",
+            invoice_prefix: data.invoice_prefix || "INV",
+            terms_and_conditions: data.terms_and_conditions || "",
+            timezone: data.timezone || "Asia/Kolkata",
+            sunday_holiday: data.sunday_holiday ?? true,
+            timetable_slots: Array.isArray(data.timetable_slots)
+              ? data.timetable_slots
+              : [
+                  { start: "09:00", end: "10:30", label: "09:00 AM - 10:30 AM" },
+                  { start: "11:00", end: "12:30", label: "11:00 AM - 12:30 PM" },
+                  { start: "14:00", end: "15:30", label: "02:00 PM - 03:30 PM" },
+                  { start: "16:00", end: "17:30", label: "04:00 PM - 05:30 PM" },
+                  { start: "18:00", end: "19:30", label: "06:00 PM - 07:30 PM" },
+                ],
+            created_at: data.created_at,
+            updated_at: data.updated_at,
+          };
 
-      return { data: formatted };
-    } catch (err: any) {
-      return { data: null, error: err.message };
-    }
+          return { data: formatted };
+        } catch (err: any) {
+          return { data: null, error: err.message };
+        }
+      },
+      {
+        ttlMs: 120_000,
+        forceRefresh,
+        shouldCache: (res) => !res.error,
+      }
+    );
   },
 
   /**
@@ -116,14 +126,17 @@ export const settingsService = {
       if (updates.sunday_holiday !== undefined) payload.sunday_holiday = Boolean(updates.sunday_holiday);
       if (updates.timetable_slots !== undefined) payload.timetable_slots = updates.timetable_slots;
 
+      const instituteId = await requireInstituteId(supabase);
+
       const { data, error } = await supabase
         .from("institute_settings")
         .update(payload)
-        .eq("institute_id", DEFAULT_INSTITUTE_ID)
+        .eq("institute_id", instituteId)
         .select()
         .single();
 
       if (error) throw error;
+      invalidateQueryCache("settings:");
 
       return {
         data: {
@@ -229,7 +242,9 @@ export const settingsService = {
         .select("institute_id, has_api_token, token_last4")
         .maybeSingle();
 
-      const targetInstituteId = instRow?.institute_id || DEFAULT_INSTITUTE_ID;
+      const targetInstituteId = await requireInstituteId(supabase, {
+        explicitInstituteId: instRow?.institute_id,
+      });
       let hasToken = Boolean(instRow?.has_api_token);
       let tokenLast4 = instRow?.token_last4 || null;
 

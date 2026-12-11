@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { X, Users, AlertCircle, Check } from "lucide-react";
 import { Button, Input, LoadingSpinner } from "../common";
 import { batchesService } from "../../services/batchesService";
@@ -36,9 +36,21 @@ export const BatchInvoiceModal: React.FC<BatchInvoiceModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
+      setSuccessNotice(null);
+      setErrorNotice(null);
       loadData();
     }
   }, [isOpen]);
@@ -51,16 +63,24 @@ export const BatchInvoiceModal: React.FC<BatchInvoiceModalProps> = ({
         batchesService.getBatches(),
         feesService.getFeeStructures(),
       ]);
-      setBatches(batchRes.data || []);
+      if (batchRes.error) {
+        throw new Error(batchRes.error);
+      }
+      const activeBatches = (batchRes.data || []).filter((b) => b.status === "active");
+      setBatches(activeBatches);
       setFeeStructures(structData || []);
 
-      if (batchRes.data && batchRes.data.length > 0) {
-        setSelectedBatchId(batchRes.data[0].id);
-        // Find matching fee structure
-        const matching = (structData || []).find((s) => s.course_name === batchRes.data[0].name);
+      if (activeBatches.length > 0) {
+        const firstBatch = activeBatches[0];
+        setSelectedBatchId(firstBatch.id);
+        const matching = (structData || []).find(
+          (s) => s.course_name === firstBatch.course_name || s.course_name === firstBatch.name
+        );
         if (matching) {
           setSelectedStructureId(matching.id);
           setAmount(matching.total_fee);
+        } else {
+          setSelectedStructureId("");
         }
       }
     } catch (err: any) {
@@ -74,10 +94,14 @@ export const BatchInvoiceModal: React.FC<BatchInvoiceModalProps> = ({
     setSelectedBatchId(batchId);
     const b = batches.find((x) => x.id === batchId);
     if (b) {
-      const matching = feeStructures.find((s) => s.course_name === b.name);
+      const matching = feeStructures.find(
+        (s) => s.course_name === b.course_name || s.course_name === b.name
+      );
       if (matching) {
         setSelectedStructureId(matching.id);
         setAmount(matching.total_fee);
+      } else {
+        setSelectedStructureId("");
       }
     }
   };
@@ -130,10 +154,11 @@ export const BatchInvoiceModal: React.FC<BatchInvoiceModalProps> = ({
       if (res.error) throw new Error(res.error);
 
       setSuccessNotice(`Successfully issued ${res.count} fee invoices for ${selectedBatch?.name || "batch"}!`);
-      setTimeout(() => {
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = window.setTimeout(() => {
         onInvoicesGenerated?.();
         onClose();
-      }, 1500);
+      }, 1000);
     } catch (err: any) {
       setErrorNotice(err.message || "Failed to generate batch invoices.");
     } finally {
@@ -162,7 +187,9 @@ export const BatchInvoiceModal: React.FC<BatchInvoiceModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close batch billing modal"
             className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
           >
             <X size={18} />

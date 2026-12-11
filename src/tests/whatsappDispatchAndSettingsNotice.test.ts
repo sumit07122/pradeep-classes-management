@@ -10,10 +10,13 @@ async function runTests() {
 
   // Step 1: Authenticate as admin
   console.log('--- Test 1: Admin Authentication ---');
-  const { error: authErr } = await supabase.auth.signInWithPassword({
-    email: 'admin@pradeepclasses.in',
-    password: 'Pradeep@2026',
-  });
+  const email = process.env.E2E_ADMIN_EMAIL || '';
+  const password = process.env.E2E_ADMIN_PASSWORD || '';
+  if (!supabase || !email || !password) {
+    console.log('SKIPPED: Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run WhatsApp dispatch test.');
+    return;
+  }
+  const { error: authErr } = await supabase.auth.signInWithPassword({ email, password });
   if (authErr) {
     throw new Error(`Admin authentication failed: ${authErr.message}`);
   }

@@ -147,7 +147,7 @@ describe("App-Hub Components, QueryCache, Role Capabilities & Remembered Login",
     invalidateQueryCache("dashboard:");
     expect(getQueryCache("dashboard:today")).toBeNull();
 
-    const allRoles = ["owner", "admin", "accountant", "teacher", "student"] as const;
+    const allRoles = ["admin", "admin", "accountant", "teacher", "student"] as const;
     for (const r of allRoles) {
       const spec = getRoleSpecification(r);
       expect(spec.role).toBe(r);
@@ -181,7 +181,7 @@ describe("App-Hub Components, QueryCache, Role Capabilities & Remembered Login",
     expect(getRememberedLogin()).toEqual({ identifier: "", rememberMe: false });
 
     const sampleUsers = [
-      { id: "1", full_name: "Pradeep Owner", email: "owner@pradeepclasses.in", role: "owner" as const, is_active: true, created_at: "" },
+      { id: "1", full_name: "Pradeep Owner", email: "admin@pradeepclasses.in", role: "admin" as const, is_active: true, created_at: "" },
       { id: "2", full_name: "Campus Admin", email: "admin@pradeepclasses.in", role: "admin" as const, is_active: true, created_at: "" },
     ];
     expect(filterUsers(sampleUsers, "all", "").length).toBe(2);

@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { GraduationCap, CheckCircle2, Save } from "lucide-react";
-import { Button, AlertNotice, LoadingSpinner } from "../common";
+import { Button, AlertNotice, LoadingSpinner, EmptyState } from "../common";
 import { attendanceService } from "../../services/attendanceService";
 
 interface TeacherAttendanceTableProps {
@@ -12,21 +12,27 @@ export const TeacherAttendanceTable: React.FC<TeacherAttendanceTableProps> = ({ 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const reqSeqRef = useRef(0);
 
   useEffect(() => {
     loadTeacherRollCall();
   }, [sessionDate]);
 
   const loadTeacherRollCall = async () => {
+    const reqId = ++reqSeqRef.current;
     setLoading(true);
     setNotice(null);
     try {
       const res = await attendanceService.getTeacherAttendance(sessionDate);
+      if (reqId !== reqSeqRef.current) return;
       setTeachers(res.teachers);
     } catch (err: any) {
+      if (reqId !== reqSeqRef.current) return;
       setNotice({ type: "error", message: err.message || "Failed to load faculty roll call" });
     } finally {
-      setLoading(false);
+      if (reqId === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -47,31 +53,65 @@ export const TeacherAttendanceTable: React.FC<TeacherAttendanceTableProps> = ({ 
   };
 
   const handleSave = async () => {
+    if (teachers.length === 0 || saving) return;
     setSaving(true);
     setNotice(null);
-    const res = await attendanceService.saveTeacherAttendance(
-      sessionDate,
-      teachers.map((t) => ({
-        teacher_id: t.id,
-        status: t.status,
-        remarks: t.remarks,
-      }))
-    );
-    setSaving(false);
+    try {
+      const res = await attendanceService.saveTeacherAttendance(
+        sessionDate,
+        teachers.map((t) => ({
+          teacher_id: t.id,
+          status: t.status,
+          remarks: t.remarks,
+        }))
+      );
 
-    if (res.error) {
-      setNotice({ type: "error", message: res.error });
-    } else {
-      setNotice({ type: "success", message: "Faculty attendance saved successfully for " + sessionDate });
+      if (res.error) {
+        setNotice({ type: "error", message: res.error });
+      } else {
+        setNotice({ type: "success", message: "Faculty attendance saved successfully for " + sessionDate });
+      }
+    } catch (err: any) {
+      setNotice({ type: "error", message: err?.message || "Failed to save faculty attendance." });
+    } finally {
+      setSaving(false);
     }
   };
 
   const presentCount = teachers.filter((t) => t.status === "present" || t.status === "late").length;
-  const absentCount = teachers.length - presentCount;
-  const rate = teachers.length > 0 ? Math.round((presentCount / teachers.length) * 100) : 100;
+  const halfDayCount = teachers.filter((t) => t.status === "half_day").length;
+  const absentCount = teachers.filter((t) => t.status === "absent" || t.status === "on_leave").length;
+  const rate =
+    teachers.length > 0
+      ? Math.round(((presentCount + halfDayCount * 0.5) / teachers.length) * 100)
+      : 100;
 
   if (loading) {
     return <LoadingSpinner label="Loading faculty roll call..." />;
+  }
+
+  if (teachers.length === 0) {
+    return (
+      <div className="space-y-4">
+        {notice && (
+          <AlertNotice
+            type={notice.type}
+            message={notice.message}
+            onDismiss={() => setNotice(null)}
+          />
+        )}
+        <EmptyState
+          title={notice?.type === "error" ? "Could Not Load Faculty Attendance" : "No Active Faculty Found"}
+          description={
+            notice?.type === "error"
+              ? "Verify that the database connection and teacher attendance schema are available, then try again."
+              : "Add active teachers in the Teachers module to record daily faculty and staff attendance."
+          }
+          actionLabel={notice?.type === "error" ? "Retry" : undefined}
+          onAction={notice?.type === "error" ? loadTeacherRollCall : undefined}
+        />
+      </div>
+    );
   }
 
   return (
@@ -122,6 +162,7 @@ export const TeacherAttendanceTable: React.FC<TeacherAttendanceTableProps> = ({ 
           size="sm"
           onClick={handleSave}
           isLoading={saving}
+          disabled={saving || teachers.length === 0}
           icon={<Save size={14} />}
         >
           Save Staff Attendance

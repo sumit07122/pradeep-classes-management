@@ -2,6 +2,7 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { createIncome, createExpense } from "./financeService";
 import { invalidateFinanceCache } from "../utils/queryCache";
 import { getLocalIsoDate } from "../utils/dateHelpers";
+import { requireInstituteId } from "../utils/tenantContext";
 import type {
   InstituteStockItem,
   InstituteStockMovement,
@@ -9,8 +10,6 @@ import type {
   StockCategory,
   StockMovementType,
 } from "../types/finance";
-
-const INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
 
 let mockStockClient: any = null;
 const inFlightMovements = new Set<string>();
@@ -25,15 +24,26 @@ function getClient(): any {
   return supabase;
 }
 
+async function resolveStockInstituteId(
+  client: any,
+  explicitInstituteId?: string | null
+): Promise<string> {
+  return requireInstituteId(client, {
+    explicitInstituteId,
+    allowMockFallback: Boolean(mockStockClient || !isSupabaseConfigured),
+  });
+}
+
 export const stockService = {
   async listStockItems(): Promise<{ data: InstituteStockItem[]; error?: string }> {
     const client = getClient();
     if (!client) return { data: [] };
     try {
+      const instituteId = await resolveStockInstituteId(client);
       const { data, error } = await client
         .from("institute_stock_items")
         .select("*")
-        .eq("institute_id", INSTITUTE_ID)
+        .eq("institute_id", instituteId)
         .eq("is_active", true)
         .order("item_name", { ascending: true });
 
@@ -70,20 +80,42 @@ export const stockService = {
       return { data: null, error: "Database unavailable." };
     }
     try {
+      const cleanName = payload.item_name?.trim();
+      if (!cleanName) {
+        return { data: null, error: "Item name is required." };
+      }
+      const rawQty = Number(payload.quantity_in_stock);
+      const rawMin = Number(payload.min_stock_alert);
+      const rawCost = Number(payload.unit_cost);
+      const rawPrice = Number(payload.selling_price);
+      if (
+        !Number.isFinite(rawQty) ||
+        rawQty < 0 ||
+        !Number.isFinite(rawMin) ||
+        rawMin < 0 ||
+        !Number.isFinite(rawCost) ||
+        rawCost < 0 ||
+        !Number.isFinite(rawPrice) ||
+        rawPrice < 0
+      ) {
+        return { data: null, error: "Quantities and prices must be valid non-negative numbers." };
+      }
+
+      const instituteId = await resolveStockInstituteId(client);
       const { data: userRes } = await client.auth.getUser();
-      const qty = Math.max(0, Math.round(payload.quantity_in_stock));
+      const qty = Math.max(0, Math.round(rawQty));
       const { data, error } = await client
         .from("institute_stock_items")
         .insert({
-          institute_id: INSTITUTE_ID,
-          item_name: payload.item_name.trim(),
+          institute_id: instituteId,
+          item_name: cleanName,
           sku_code: payload.sku_code?.trim() || null,
           category: payload.category,
           unit_label: payload.unit_label.trim() || "pcs",
           quantity_in_stock: qty,
-          min_stock_alert: Math.max(0, Math.round(payload.min_stock_alert)),
-          unit_cost: Math.max(0, Number(payload.unit_cost) || 0),
-          selling_price: Math.max(0, Number(payload.selling_price) || 0),
+          min_stock_alert: Math.max(0, Math.round(rawMin)),
+          unit_cost: rawCost,
+          selling_price: rawPrice,
           location_room: payload.location_room?.trim() || null,
           vendor_name: payload.vendor_name?.trim() || null,
           notes: payload.notes?.trim() || null,
@@ -96,12 +128,12 @@ export const stockService = {
 
       if (qty > 0 && data) {
         const { error: movErr } = await client.from("institute_stock_movements").insert({
-          institute_id: INSTITUTE_ID,
+          institute_id: instituteId,
           stock_item_id: data.id,
           movement_type: "restock",
           quantity_delta: qty,
-          unit_price: Number(payload.unit_cost) || 0,
-          total_value: qty * (Number(payload.unit_cost) || 0),
+          unit_price: rawCost,
+          total_value: qty * rawCost,
           reference_note: "Initial opening stock",
           performed_by: userRes?.user?.id || null,
           movement_date: getLocalIsoDate(),
@@ -134,6 +166,15 @@ export const stockService = {
       return { success: false, error: "Database unavailable." };
     }
 
+    const rawQty = Number(payload.quantity);
+    const rawUnitPrice = Number(payload.unitPrice);
+    if (!Number.isFinite(rawQty) || Math.round(rawQty) <= 0) {
+      return { success: false, error: "Quantity must be a positive whole number." };
+    }
+    if (!Number.isFinite(rawUnitPrice) || rawUnitPrice < 0) {
+      return { success: false, error: "Unit price must be a valid non-negative number." };
+    }
+
     const itemId = payload.item.id;
     if (inFlightMovements.has(itemId)) {
       return {
@@ -144,7 +185,7 @@ export const stockService = {
 
     inFlightMovements.add(itemId);
     try {
-      const qty = Math.max(1, Math.round(payload.quantity));
+      const qty = Math.max(1, Math.round(rawQty));
       const isOutbound =
         payload.movementType === "issue_internal" || payload.movementType === "student_sale";
       const delta = isOutbound ? -qty : qty;
@@ -168,7 +209,7 @@ export const stockService = {
 
       const { data: userRes } = await client.auth.getUser();
       const todayStr = getLocalIsoDate();
-      const totalVal = Math.max(0, qty * (Number(payload.unitPrice) || 0));
+      const totalVal = Math.max(0, qty * rawUnitPrice);
 
       // Step 1: Optimistically update stock balance
       const { data: updatedRows, error: updErr } = await client
@@ -193,11 +234,12 @@ export const stockService = {
       let committed = false;
 
       try {
+        const instituteId = await resolveStockInstituteId(client, payload.item.institute_id);
         // Step 2: Insert immutable stock movement log
         const { data: movRow, error: movErr } = await client
           .from("institute_stock_movements")
           .insert({
-            institute_id: INSTITUTE_ID,
+            institute_id: instituteId,
             stock_item_id: itemId,
             movement_type: payload.movementType,
             quantity_delta: delta,
@@ -280,10 +322,11 @@ export const stockService = {
     const client = getClient();
     if (!client) return { data: [] };
     try {
+      const instituteId = await resolveStockInstituteId(client);
       const { data, error } = await client
         .from("institute_stock_movements")
         .select("*, institute_stock_items(item_name, unit_label)")
-        .eq("institute_id", INSTITUTE_ID)
+        .eq("institute_id", instituteId)
         .order("movement_date", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(limit);

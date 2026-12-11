@@ -6,7 +6,8 @@ import fs from "fs";
 import path from "path";
 import { supabase } from "../src/lib/supabase";
 
-const INSTITUTE_ID = "11111111-2222-3333-4444-555555555555";
+const INSTITUTE_ID = process.env.INSTITUTE_ID || "";
+if (!INSTITUTE_ID) throw new Error("INSTITUTE_ID environment variable is required.");
 
 function parseCsv(content: string): Record<string, string>[] {
   const lines = content.split(/\r?\n/).filter((l) => l.trim().length > 0);

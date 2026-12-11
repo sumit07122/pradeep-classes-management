@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Modal, Button, Input } from "../common";
 import { AlertTriangle, Trash2, UserX, ShieldAlert } from "lucide-react";
 import type { Teacher } from "../../types";
@@ -18,13 +18,22 @@ export const TeacherDeleteModal: React.FC<TeacherDeleteModalProps> = ({
   teacher,
   onSuccess,
 }) => {
-  if (!teacher) return null;
-
   const [mode, setMode] = useState<"choose" | "relieve" | "force_delete">("choose");
   const [relieveReason, setRelieveReason] = useState("Relieved from active faculty duties");
   const [confirmText, setConfirmText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && teacher) {
+      setMode("choose");
+      setRelieveReason("Relieved from active faculty duties");
+      setConfirmText("");
+      setError(null);
+    }
+  }, [isOpen, teacher?.id]);
+
+  if (!teacher) return null;
 
   const handleRelieve = async () => {
     setIsSubmitting(true);

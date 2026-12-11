@@ -109,7 +109,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "How can existing students or teachers log in to their portal?",
-    a: "Click 'Portal Login' in the top bar (or visit /login). Students sign in using their Admission ID (e.g. PC-2025-0001) or registered mobile number.",
+    a: "Click 'Portal Login' in the top bar (or visit /login). Students sign in using their Admission ID (e.g. PC-2026-0001) or registered mobile number.",
   },
 ];
 
@@ -321,6 +321,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
               alt="Pradeep Classes"
               width={36}
               height={36}
+              decoding="async"
               referrerPolicy="no-referrer"
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-contain border border-slate-200 dark:border-slate-700 bg-white p-0.5 shrink-0"
             />
@@ -469,7 +470,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
               <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 pt-0.5">
                 <a
                   href="#enquire"
-                  className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#102f50] text-sm font-extrabold shadow-sm active:scale-[0.98] transition whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#102f50] dark:text-[#102f50] text-sm font-extrabold shadow-sm active:scale-[0.98] transition whitespace-nowrap"
                 >
                   <span>Book a Free Demo Class</span>
                   <ArrowRight size={16} />
@@ -481,7 +482,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
                   <Phone size={15} />
                   <span>Call {showcase.institute.phone}</span>
                 </a>
-                <PWAInstallPrompt className="!h-12 !px-5 !text-sm !bg-white/15 hover:!bg-white/25 !text-white !border-white/30" />
+                <PWAInstallPrompt className="sm:hidden !h-12 !px-5 !text-sm !bg-white/15 hover:!bg-white/25 !text-white !border-white/30" />
               </div>
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-slate-300">
@@ -499,6 +500,10 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
                 <img
                   src={heroClassroomImg}
                   alt="Teacher mentoring high-school students on geometry concepts in a bright classroom at Pradeep Classes"
+                  width={1200}
+                  height={900}
+                  loading="eager"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
@@ -686,6 +691,10 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
                 <img
                   src={parentPortalImg}
                   alt="Parent and student reviewing weekly academic progress together at home"
+                  width={960}
+                  height={720}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
@@ -884,6 +893,10 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
               <img
                 src={entrancePrepImg}
                 alt="Structured mathematics notebooks, geometry tools, and reference textbooks prepared for board and entrance coaching"
+                width={960}
+                height={720}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
@@ -1165,6 +1178,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
                 width={34}
                 height={34}
                 loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-8 h-8 rounded-lg bg-white p-0.5 object-contain"
               />
@@ -1249,7 +1263,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ initialSection = "home" 
           </a>
           <a
             href="#enquire"
-            className="h-11 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#102f50] text-xs font-extrabold inline-flex items-center justify-center gap-1 shadow-sm active:scale-95 transition whitespace-nowrap"
+            className="h-11 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#102f50] dark:text-[#102f50] text-xs font-extrabold inline-flex items-center justify-center gap-1 shadow-sm active:scale-95 transition whitespace-nowrap"
           >
             <span>Free Demo</span>
             <ArrowRight size={14} />

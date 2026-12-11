@@ -57,6 +57,10 @@ export const IncomeModal: React.FC<IncomeModalProps> = ({
       setError("Please enter a valid revenue amount greater than ₹0");
       return;
     }
+    if (!incomeDate) {
+      setError("Please select a receipt date");
+      return;
+    }
     if (!description.trim()) {
       setError("Please provide a description or payer context for this income");
       return;
@@ -112,7 +116,9 @@ export const IncomeModal: React.FC<IncomeModalProps> = ({
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close income modal"
             className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
           >
             <X size={18} />

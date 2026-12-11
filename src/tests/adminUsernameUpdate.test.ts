@@ -19,10 +19,17 @@ async function runTests() {
   console.log('✓ Rejected blank username as expected.');
 
   // Step 2: Admin Sign-in
+  const adminEmail = process.env.E2E_ADMIN_EMAIL;
+  const adminPassword = process.env.E2E_ADMIN_PASSWORD;
+  if (!adminEmail || !adminPassword) {
+    console.log('\nSKIPPED live tests: Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run admin username E2E flow.');
+    return;
+  }
+
   console.log('\n--- Test 2: Admin Authentication ---');
   const { error: adminAuthErr } = await supabase.auth.signInWithPassword({
-    email: 'admin@pradeepclasses.in',
-    password: 'Pradeep@2026',
+    email: adminEmail,
+    password: adminPassword,
   });
   if (adminAuthErr) {
     throw new Error(`Admin authentication failed: ${adminAuthErr.message}`);
@@ -33,10 +40,11 @@ async function runTests() {
   console.log('\n--- Test 3: Provision temporary user for username modification ---');
   const initialUsername = `testuser_${Date.now()}`;
   const initialEmail = `${initialUsername}@pradeepclasses.in`;
+  const tempPassword = `Tmp#${Date.now().toString(36)}Aa9!`;
   const createRes = await userService.createInstituteUser({
     full_name: 'Test Changeable User',
     email: initialEmail,
-    password: 'PRADEEPCLASSES',
+    password: tempPassword,
     role: 'teacher',
   });
 

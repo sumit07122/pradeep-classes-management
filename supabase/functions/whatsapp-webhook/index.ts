@@ -1,7 +1,17 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
+import { constantTimeEqual } from "../_shared/cors.ts";
+
 const ALLOWED_WEBHOOK_STATUSES = new Set(["sent", "delivered", "read", "failed"]);
+const STATUS_RANK: Record<string, number> = {
+  pending: 0,
+  processing: 0,
+  sent: 1,
+  delivered: 2,
+  read: 3,
+  failed: 4,
+};
 
 async function verifyMetaSignature(
   rawBody: string,
@@ -29,12 +39,7 @@ async function verifyMetaSignature(
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 
-  if (expectedHex.length !== providedHex.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expectedHex.length; i++) {
-    diff |= expectedHex.charCodeAt(i) ^ providedHex.charCodeAt(i);
-  }
-  return diff === 0;
+  return constantTimeEqual(expectedHex, providedHex);
 }
 
 Deno.serve(async (req: Request) => {
@@ -51,7 +56,7 @@ Deno.serve(async (req: Request) => {
       return new Response("Webhook verify token not configured", { status: 503 });
     }
 
-    if (mode === "subscribe" && token && token === expectedToken) {
+    if (mode === "subscribe" && token && constantTimeEqual(token, expectedToken)) {
       return new Response(challenge.replace(/[<>]/g, ""), {
         status: 200,
         headers: { "Content-Type": "text/plain; charset=utf-8" },
@@ -63,7 +68,22 @@ Deno.serve(async (req: Request) => {
   // 2. Meta Webhook Status Updates (POST)
   if (req.method === "POST") {
     try {
+      const contentLen = Number(req.headers.get("content-length") || "0");
+      if (Number.isFinite(contentLen) && contentLen > 262_144) {
+        return new Response(JSON.stringify({ error: "Payload too large" }), {
+          status: 413,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
       const rawBody = await req.text();
+      if (new TextEncoder().encode(rawBody).length > 262_144) {
+        return new Response(JSON.stringify({ error: "Payload too large" }), {
+          status: 413,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
       const appSecret = (Deno.env.get("WHATSAPP_APP_SECRET") || "").trim();
 
       if (!appSecret) {
@@ -111,7 +131,20 @@ Deno.serve(async (req: Request) => {
               /^[a-zA-Z0-9._:=-]+$/.test(wamid) &&
               ALLOWED_WEBHOOK_STATUSES.has(newStatus)
             ) {
-              await supabase
+              // Enforce monotonic progression: never regress 'read' -> 'delivered' or 'sent'
+              const { data: existing } = await supabase
+                .from("whatsapp_message_queue")
+                .select("id, status")
+                .eq("provider_response_id", wamid)
+                .maybeSingle();
+
+              const currentRank = STATUS_RANK[String(existing?.status || "pending")] ?? 0;
+              const nextRank = STATUS_RANK[newStatus] ?? 0;
+              if (existing && nextRank < currentRank) {
+                continue;
+              }
+
+              const { error: updateError } = await supabase
                 .from("whatsapp_message_queue")
                 .update({
                   status: newStatus,
@@ -120,6 +153,10 @@ Deno.serve(async (req: Request) => {
                     : null,
                 })
                 .eq("provider_response_id", wamid);
+
+              if (updateError) {
+                console.error("whatsapp-webhook DB update error:", updateError.message);
+              }
             }
           }
         }

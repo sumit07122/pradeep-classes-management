@@ -115,8 +115,8 @@ describe("financeHelpers & role workspace isolation", () => {
     expect(resolveWorkspacePath("teacher", "/finance")).toBe("/dashboard");
     expect(resolveWorkspacePath("teacher", "/attendance")).toBe("/attendance");
 
-    expect(resolveWorkspacePath("owner")).toBe("/dashboard");
-    expect(resolveWorkspacePath("owner", "/finance")).toBe("/finance");
+    expect(resolveWorkspacePath("admin")).toBe("/dashboard");
+    expect(resolveWorkspacePath("admin", "/finance")).toBe("/finance");
     expect(resolveWorkspacePath("admin", "/portal")).toBe("/dashboard");
     expect(resolveWorkspacePath(undefined)).toBe("/unauthorized");
     expect(resolveWorkspacePath("super_admin")).toBe("/unauthorized");
@@ -124,7 +124,7 @@ describe("financeHelpers & role workspace isolation", () => {
 
   it("immediately invalidates 60s queryCache on finance mutations instead of serving stale entries", async () => {
     setQueryCache("finance:2026-12-02:open", { summary: { total_fees_collected: 10000 } });
-    setQueryCache("dashboard:owner:launch", { metrics: { revenue: 10000 } });
+    setQueryCache("dashboard:admin:launch", { metrics: { revenue: 10000 } });
     setQueryCache("fees:all", [{ id: "f-1" }]);
     setQueryCache("portal:stu-1:student", { studentInfo: { id: "stu-1" } });
 
@@ -157,7 +157,7 @@ describe("financeHelpers & role workspace isolation", () => {
 
     // Finance, dashboard, and fees caches are purged immediately while unrelated portal cache remains intact
     expect(getQueryCache("finance:2026-12-02:open")).toBeNull();
-    expect(getQueryCache("dashboard:owner:launch")).toBeNull();
+    expect(getQueryCache("dashboard:admin:launch")).toBeNull();
     expect(getQueryCache("fees:all")).toBeNull();
     expect(getQueryCache("portal:stu-1:student")?.isFresh).toBe(true);
 

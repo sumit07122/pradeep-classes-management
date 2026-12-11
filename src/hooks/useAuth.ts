@@ -26,10 +26,10 @@ export function useAuth(): AuthContextType & {
   return {
     ...context,
     hasRole,
-    isOwner: role === "owner",
+    isOwner: role === "admin",
     isAdmin: role === "admin",
     isTeacher: role === "teacher",
     isStudent: role === "student",
-    isStaff: role === "owner" || role === "admin" || role === "teacher",
+    isStaff: role === "admin" || role === "teacher",
   };
 }

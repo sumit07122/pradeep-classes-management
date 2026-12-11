@@ -18,12 +18,15 @@ import { Button, Input, Badge, LoadingSpinner, AlertNotice } from "../components
 import { settingsService } from "../services/settingsService";
 import { useAuth } from "../hooks/useAuth";
 import { supabase } from "../lib/supabase";
-import type { WhatsAppSettings } from "../types/settings";
+import type { InstituteSettings, WhatsAppSettings } from "../types/settings";
 import { UserManagementTab } from "../components/users/UserManagementTab";
 import { BackupAndRecoveryTab } from "../components/settings/BackupAndRecoveryTab";
 import { OwnerActivityLogTab } from "../components/settings/OwnerActivityLogTab";
+import { SchoolMasterTab } from "../components/settings/SchoolMasterTab";
+import { InstituteOnboardingWizard } from "../components/onboarding/InstituteOnboardingWizard";
 import {
   getRoleSpecification,
+  canUseRolePreviewFallback,
   getAdminSettings,
   saveAdminSettings,
   getFinanceSettings,
@@ -38,7 +41,7 @@ import {
   type StudentPortalSettings,
 } from "../utils/roleCapabilities";
 
-const HARDCODED_INSTITUTE = {
+const DEFAULT_INSTITUTE_FALLBACK = {
   name: "Pradeep Classes",
   tagline: "Excellence in Coaching for Entrance Exams & Board Preparations",
   session: "2026-2027",
@@ -48,30 +51,71 @@ const HARDCODED_INSTITUTE = {
   website: "https://pradeepclasses.in",
 };
 
+const EMPTY_WHATSAPP_SETTINGS: WhatsAppSettings = {
+  id: "",
+  institute_id: "",
+  is_enabled: false,
+  phone_number_id: "",
+  waba_id: "",
+  business_account_id: "",
+  access_token: "",
+  has_api_token: false,
+  token_last4: null,
+  test_mode: true,
+  verified_number: "",
+  sender_phone_number: "",
+  send_present_alert: true,
+  notify_on_present: true,
+  send_absent_alert: true,
+  notify_on_absent: true,
+  send_late_alert: true,
+  notify_on_late: true,
+  send_leave_alert: true,
+  notify_on_leave: true,
+  send_fee_receipt_alert: true,
+  send_exam_result_alert: true,
+  created_at: "",
+  updated_at: "",
+};
+
 export interface SettingsProps {
   initialLoading?: boolean;
-  initialTab?: "my-profile" | "whatsapp" | "users" | "activity" | "backup";
+  initialTab?: "my-profile" | "setup" | "whatsapp" | "users" | "activity" | "backup";
 }
 
 export const Settings: React.FC<SettingsProps> = ({
   initialLoading = true,
   initialTab = "my-profile",
 }) => {
-  const { role, user, isOwner, isAdmin } = useAuth();
+  const { role, user, isOwner, isAdmin, impersonation } = useAuth();
   const isManagement = Boolean(
     isOwner ||
     isAdmin ||
-    ["owner", "admin"].includes(role || "")
+    ["admin"].includes(role || "")
   );
 
   const [activeTab, setActiveTab] = useState<
-    "my-profile" | "whatsapp" | "users" | "activity" | "backup"
+    "my-profile" | "setup" | "whatsapp" | "users" | "activity" | "backup"
   >(initialTab);
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
 
+  const [instituteProfile, setInstituteProfile] = useState<InstituteSettings | null>(null);
+  const [editingInstitute, setEditingInstitute] = useState(false);
+  const [instForm, setInstForm] = useState({
+    institute_name: DEFAULT_INSTITUTE_FALLBACK.name,
+    tagline: DEFAULT_INSTITUTE_FALLBACK.tagline,
+    academic_year: DEFAULT_INSTITUTE_FALLBACK.session,
+    phone: DEFAULT_INSTITUTE_FALLBACK.phone,
+    email: DEFAULT_INSTITUTE_FALLBACK.email,
+    address: DEFAULT_INSTITUTE_FALLBACK.address,
+    city: "Mathura",
+    state: "Uttar Pradesh",
+    pincode: "281001",
+    website: DEFAULT_INSTITUTE_FALLBACK.website,
+  });
   const [whatsappSettings, setWhatsappSettings] = useState<WhatsAppSettings | null>(null);
   const [linkedDetails, setLinkedDetails] = useState<any | null>(null);
 
@@ -111,20 +155,21 @@ export const Settings: React.FC<SettingsProps> = ({
 
   useEffect(() => {
     loadSettings();
-  }, [user?.id, user?.role]);
+  }, [user?.id, user?.role, impersonation?.isActive]);
 
   const loadSettings = async () => {
     const reqId = ++settingsSeqRef.current;
     setLoading(true);
     try {
       if (user) {
+        const allowPreviewFallback = canUseRolePreviewFallback(impersonation);
         if (role === "student" && supabase) {
           let { data: sData } = await supabase
             .from("students")
             .select("*, batches(name, course_name)")
             .eq("profile_id", user.id)
             .maybeSingle();
-          if (!sData) {
+          if (!sData && allowPreviewFallback) {
             const { data: fallbackStudent } = await supabase
               .from("students")
               .select("*, batches(name, course_name)")
@@ -142,7 +187,7 @@ export const Settings: React.FC<SettingsProps> = ({
             .select("*")
             .eq("profile_id", user.id)
             .maybeSingle();
-          if (!tData) {
+          if (!tData && allowPreviewFallback) {
             const { data: fallbackTeacher } = await supabase
               .from("teachers")
               .select("*")
@@ -160,10 +205,34 @@ export const Settings: React.FC<SettingsProps> = ({
         }
       }
 
+      const instRes = await settingsService.getInstituteSettings();
+      if (reqId !== settingsSeqRef.current) return;
+      if (instRes.error) {
+        setErrorNotice(instRes.error);
+      } else if (instRes.data) {
+        setInstituteProfile(instRes.data);
+        setInstForm({
+          institute_name: instRes.data.institute_name || DEFAULT_INSTITUTE_FALLBACK.name,
+          tagline: instRes.data.tagline || DEFAULT_INSTITUTE_FALLBACK.tagline,
+          academic_year: instRes.data.academic_year || DEFAULT_INSTITUTE_FALLBACK.session,
+          phone: instRes.data.phone || DEFAULT_INSTITUTE_FALLBACK.phone,
+          email: instRes.data.email || DEFAULT_INSTITUTE_FALLBACK.email,
+          address: instRes.data.address || DEFAULT_INSTITUTE_FALLBACK.address,
+          city: instRes.data.city || "Mathura",
+          state: instRes.data.state || "Uttar Pradesh",
+          pincode: instRes.data.pincode || "281001",
+          website: instRes.data.website || DEFAULT_INSTITUTE_FALLBACK.website,
+        });
+      }
+
       if (isManagement) {
         const waRes = await settingsService.getWhatsAppSettings();
         if (reqId !== settingsSeqRef.current) return;
-        setWhatsappSettings(waRes.data);
+        if (waRes.error) {
+          setErrorNotice((prev) => prev || waRes.error || "Failed to load WhatsApp configuration.");
+        } else {
+          setWhatsappSettings(waRes.data ?? { ...EMPTY_WHATSAPP_SETTINGS });
+        }
       }
     } catch (err: any) {
       if (reqId !== settingsSeqRef.current) return;
@@ -215,6 +284,17 @@ export const Settings: React.FC<SettingsProps> = ({
     e.preventDefault();
     if (!whatsappSettings || isSaving) return;
 
+    if (whatsappSettings.is_enabled) {
+      if (!whatsappSettings.phone_number_id?.trim()) {
+        setErrorNotice("WhatsApp Phone Number ID is required to activate notifications.");
+        return;
+      }
+      if (!whatsappSettings.has_api_token && !whatsappSettings.access_token?.trim()) {
+        setErrorNotice("Permanent System User Access Token is required to activate WhatsApp notifications.");
+        return;
+      }
+    }
+
     setIsSaving(true);
     setErrorNotice(null);
     setSuccessNotice(null);
@@ -239,10 +319,47 @@ export const Settings: React.FC<SettingsProps> = ({
         setErrorNotice(res.error);
       } else {
         setSuccessNotice("WhatsApp Cloud API configuration saved.");
-        setWhatsappSettings(res.data);
+        setWhatsappSettings(res.data ?? { ...EMPTY_WHATSAPP_SETTINGS });
       }
     } catch (err: any) {
       setErrorNotice(err?.message || "Failed to save WhatsApp settings.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSaveInstituteProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isManagement || isSaving) return;
+    if (!instForm.institute_name.trim()) {
+      setErrorNotice("Institute name cannot be empty.");
+      return;
+    }
+    setIsSaving(true);
+    setErrorNotice(null);
+    setSuccessNotice(null);
+    try {
+      const res = await settingsService.updateInstituteSettings({
+        institute_name: instForm.institute_name,
+        tagline: instForm.tagline,
+        academic_year: instForm.academic_year,
+        phone: instForm.phone,
+        email: instForm.email,
+        address: instForm.address,
+        city: instForm.city,
+        state: instForm.state,
+        pincode: instForm.pincode,
+        website: instForm.website,
+      });
+      if (res.error || !res.data) {
+        setErrorNotice(res.error || "Failed to update institute profile.");
+        return;
+      }
+      setInstituteProfile(res.data);
+      setEditingInstitute(false);
+      setSuccessNotice("Institute profile updated in database.");
+    } catch (err: any) {
+      setErrorNotice(err?.message || "Failed to update institute profile.");
     } finally {
       setIsSaving(false);
     }
@@ -286,6 +403,17 @@ export const Settings: React.FC<SettingsProps> = ({
         {isManagement && (
           <>
             <button
+              onClick={() => setActiveTab("setup")}
+              className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                activeTab === "setup"
+                  ? "border-[#16466f] text-[#16466f]"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Building2 size={16} />
+              Setup &amp; Schools
+            </button>
+            <button
               onClick={() => setActiveTab("users")}
               className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                 activeTab === "users"
@@ -318,7 +446,7 @@ export const Settings: React.FC<SettingsProps> = ({
               <Activity size={16} />
               Activity &amp; Audit Log
             </button>
-            {role === "owner" && (
+            {role === "admin" && (
               <button
                 onClick={() => setActiveTab("backup")}
                 className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
@@ -366,15 +494,15 @@ export const Settings: React.FC<SettingsProps> = ({
                 </div>
                 <Badge
                   variant={
-                    role === "owner"
-                      ? "amber"
-                      : role === "admin"
-                      ? "info"
-                      : role === "accountant"
-                      ? "success"
-                      : role === "teacher"
-                      ? "warning"
-                      : "neutral"
+                  role === "admin"
+                    ? "amber"
+                    : role === "manager"
+                    ? "info"
+                    : role === "accountant"
+                    ? "success"
+                    : role === "teacher"
+                    ? "warning"
+                    : "neutral"
                   }
                   size="md"
                 >
@@ -399,11 +527,15 @@ export const Settings: React.FC<SettingsProps> = ({
                 </div>
                 <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">Contact Phone</span>
-                  <b className="text-slate-900 mt-0.5 block truncate">{user?.phone || HARDCODED_INSTITUTE.phone}</b>
+                  <b className="text-slate-900 mt-0.5 block truncate">
+                    {user?.phone || instituteProfile?.phone || DEFAULT_INSTITUTE_FALLBACK.phone}
+                  </b>
                 </div>
                 <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">Campus</span>
-                  <b className="text-slate-900 mt-0.5 block truncate">Mathura Main</b>
+                  <b className="text-slate-900 mt-0.5 block truncate">
+                    {instituteProfile?.city || "Mathura Main"}
+                  </b>
                 </div>
               </div>
 
@@ -464,26 +596,104 @@ export const Settings: React.FC<SettingsProps> = ({
               )}
             </div>
 
-            {/* Hardcoded Pradeep Classes Official Card */}
+            {/* Live Database-Backed Official Institute Profile Card */}
             <div className="lg:col-span-5 bg-gradient-to-br from-[#102f50] to-[#1d5284] rounded-2xl p-5 text-white shadow-sm flex flex-col justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
-                  <Building2 size={20} className="text-amber-300" />
-                </div>
-                <div>
-                  <div className="text-[10px] font-extrabold uppercase tracking-widest text-amber-300">
-                    Official Institute Profile
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                    <Building2 size={20} className="text-amber-300" />
                   </div>
-                  <h3 className="text-lg font-extrabold leading-tight">{HARDCODED_INSTITUTE.name}</h3>
+                  <div>
+                    <div className="text-[10px] font-extrabold uppercase tracking-widest text-amber-300">
+                      Official Institute Profile
+                    </div>
+                    <h3 className="text-lg font-extrabold leading-tight">
+                      {instituteProfile?.institute_name || instForm.institute_name}
+                    </h3>
+                  </div>
                 </div>
+                {isManagement && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingInstitute((v) => !v)}
+                    className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold text-white transition cursor-pointer"
+                  >
+                    {editingInstitute ? "Close" : "Edit"}
+                  </button>
+                )}
               </div>
-              <p className="text-xs text-slate-200 leading-relaxed">{HARDCODED_INSTITUTE.tagline}</p>
-              <div className="space-y-1 text-xs text-slate-200 border-t border-white/15 pt-3">
-                <div><b className="text-white">Session:</b> {HARDCODED_INSTITUTE.session}</div>
-                <div><b className="text-white">Phone:</b> {HARDCODED_INSTITUTE.phone}</div>
-                <div><b className="text-white">Email:</b> {HARDCODED_INSTITUTE.email}</div>
-                <div><b className="text-white">Campus:</b> {HARDCODED_INSTITUTE.address}</div>
-              </div>
+
+              {editingInstitute && isManagement ? (
+                <form onSubmit={handleSaveInstituteProfile} className="space-y-2 text-xs text-slate-900 bg-white/95 rounded-xl p-3">
+                  <input
+                    value={instForm.institute_name}
+                    onChange={(e) => setInstForm({ ...instForm, institute_name: e.target.value })}
+                    placeholder="Institute Name"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs font-semibold"
+                  />
+                  <input
+                    value={instForm.tagline}
+                    onChange={(e) => setInstForm({ ...instForm, tagline: e.target.value })}
+                    placeholder="Tagline"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      value={instForm.academic_year}
+                      onChange={(e) => setInstForm({ ...instForm, academic_year: e.target.value })}
+                      placeholder="Academic Session"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs"
+                    />
+                    <input
+                      value={instForm.phone}
+                      onChange={(e) => setInstForm({ ...instForm, phone: e.target.value })}
+                      placeholder="Phone"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <input
+                    value={instForm.email}
+                    onChange={(e) => setInstForm({ ...instForm, email: e.target.value })}
+                    placeholder="Email"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs"
+                  />
+                  <input
+                    value={instForm.address}
+                    onChange={(e) => setInstForm({ ...instForm, address: e.target.value })}
+                    placeholder="Campus Address"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs"
+                  />
+                  <div className="flex justify-end gap-2 pt-1">
+                    <Button type="submit" variant="primary" size="sm" isLoading={isSaving} icon={<Save size={12} />}>
+                      Save Profile
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <p className="text-xs text-slate-200 leading-relaxed">
+                    {instituteProfile?.tagline || instForm.tagline}
+                  </p>
+                  <div className="space-y-1 text-xs text-slate-200 border-t border-white/15 pt-3">
+                    <div>
+                      <b className="text-white">Session:</b>{" "}
+                      {instituteProfile?.academic_year || instForm.academic_year}
+                    </div>
+                    <div>
+                      <b className="text-white">Phone:</b>{" "}
+                      {instituteProfile?.phone || instForm.phone}
+                    </div>
+                    <div>
+                      <b className="text-white">Email:</b>{" "}
+                      {instituteProfile?.email || instForm.email}
+                    </div>
+                    <div>
+                      <b className="text-white">Campus:</b>{" "}
+                      {instituteProfile?.address || instForm.address}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
@@ -944,6 +1154,14 @@ export const Settings: React.FC<SettingsProps> = ({
         </form>
       )}
 
+      {/* TAB 2: Institute Onboarding & School Master List */}
+      {isManagement && activeTab === "setup" && (
+        <div className="space-y-6">
+          <InstituteOnboardingWizard mode="settings" canManage={role === "admin"} />
+          <SchoolMasterTab />
+        </div>
+      )}
+
       {/* TAB 4: User Accounts & Logins (Admin, Owner, Super Admin) */}
       {isManagement && activeTab === "users" && (
         <UserManagementTab />
@@ -955,7 +1173,7 @@ export const Settings: React.FC<SettingsProps> = ({
       )}
 
       {/* TAB 6: Backup, Crisis Recovery & Clean Handover (Owner Only) */}
-      {role === "owner" && isManagement && activeTab === "backup" && (
+      {role === "admin" && isManagement && activeTab === "backup" && (
         <BackupAndRecoveryTab />
       )}
     </div>

@@ -25,6 +25,7 @@ import {
   Modal,
   StatCard,
 } from "../components/common";
+import { confirmAction } from "../components/common/ConfirmDialog";
 import { diaryService } from "../services/diaryService";
 import { batchesService } from "../services/batchesService";
 import { useAuth } from "../hooks/useAuth";
@@ -79,9 +80,10 @@ export const ClassDiary: React.FC = () => {
   const [topicDescription, setTopicDescription] = useState("");
 
   const [notice, setNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [updatingTopicId, setUpdatingTopicId] = useState<string | null>(null);
 
-  const isStaff = ["owner", "admin", "teacher"].includes(role);
-  const canDelete = ["owner", "admin"].includes(role);
+  const isStaff = ["admin", "admin", "teacher"].includes(role);
+  const canDelete = ["admin"].includes(role);
 
   const requestSeqRef = useRef(0);
 
@@ -94,14 +96,16 @@ export const ClassDiary: React.FC = () => {
     setLoading(true);
     try {
       if (role === "student" && user?.id && supabase) {
-        const { data: stData } = await supabase
+        const { data: stData, error: stErr } = await supabase
           .from("students")
           .select("batch_id, batches(id, name, course_name)")
           .eq("profile_id", user.id)
           .maybeSingle();
 
         if (reqId !== requestSeqRef.current) return;
-        if (stData?.batch_id) {
+        if (stErr) {
+          setNotice({ type: "error", message: stErr.message || "Failed to load student batch." });
+        } else if (stData?.batch_id) {
           const studentBatchId = stData.batch_id;
           setSelectedBatchId(studentBatchId);
           const [sessRes, sylRes] = await Promise.all([
@@ -109,6 +113,12 @@ export const ClassDiary: React.FC = () => {
             diaryService.getSyllabusWithProgress(studentBatchId),
           ]);
           if (reqId !== requestSeqRef.current) return;
+          if (sessRes.error || sylRes.error) {
+            setNotice({
+              type: "error",
+              message: sessRes.error || sylRes.error || "Failed to load class diary.",
+            });
+          }
           setSessions(sessRes.data);
           setSyllabus(sylRes.data);
           if (stData.batches) setBatches([stData.batches as any]);
@@ -123,6 +133,10 @@ export const ClassDiary: React.FC = () => {
       ]);
 
       if (reqId !== requestSeqRef.current) return;
+      const errors = [bRes.error, sessRes.error, sylRes.error].filter(Boolean);
+      if (errors.length > 0) {
+        setNotice({ type: "error", message: errors[0]! });
+      }
       const bList = [...(bRes.data || [])].sort((a, b) =>
         a.name.localeCompare(b.name, "en", { numeric: true })
       );
@@ -237,8 +251,18 @@ export const ClassDiary: React.FC = () => {
 
   const handleSaveDiary = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formBatchId || !formChapter.trim() || !formTopics.trim()) {
-      setNotice({ type: "error", message: "Batch, Chapter, and Topics covered are mandatory." });
+    if (isSubmitting) return;
+    if (!formBatchId || !formSubject.trim() || !formChapter.trim() || !formTopics.trim()) {
+      setNotice({ type: "error", message: "Batch, Subject, Chapter, and Topics covered are mandatory." });
+      return;
+    }
+    if (formStartTime && formEndTime && formStartTime >= formEndTime) {
+      setNotice({ type: "error", message: "End time must be after start time." });
+      return;
+    }
+    const parsedDuration = Number(formDuration);
+    if (!Number.isFinite(parsedDuration) || parsedDuration <= 0) {
+      setNotice({ type: "error", message: "Duration must be a positive number of minutes." });
       return;
     }
 
@@ -248,16 +272,16 @@ export const ClassDiary: React.FC = () => {
     try {
       const dto: CreateClassDiaryDTO = {
         batch_id: formBatchId,
-        subject: formSubject,
+        subject: formSubject.trim(),
         session_date: formDate,
         start_time: formStartTime,
         end_time: formEndTime,
-        actual_duration_minutes: Number(formDuration),
-        chapter_name: formChapter,
-        topics_covered: formTopics,
-        teaching_remarks: formRemarks,
-        homework_notes: formHomework,
-        next_planned_topic: formNextTopic,
+        actual_duration_minutes: parsedDuration,
+        chapter_name: formChapter.trim(),
+        topics_covered: formTopics.trim(),
+        teaching_remarks: formRemarks.trim(),
+        homework_notes: formHomework.trim(),
+        next_planned_topic: formNextTopic.trim(),
       };
 
       const res = editingSession
@@ -285,7 +309,7 @@ export const ClassDiary: React.FC = () => {
   };
 
   const handleDeleteDiary = async () => {
-    if (!deletingSession) return;
+    if (!deletingSession || isSubmitting) return;
     setIsSubmitting(true);
     setNotice(null);
 
@@ -308,14 +332,23 @@ export const ClassDiary: React.FC = () => {
 
   // Cycle 3-state progress: not_started -> in_progress -> completed -> not_started
   const handleSetTopicStatus = async (topicId: string, nextStatus: "not_started" | "in_progress" | "completed") => {
-    if (!isStaff || selectedBatchId === "all") return;
-    const res = await diaryService.updateTopicProgress(selectedBatchId, topicId, nextStatus);
-    if (!res.success) {
-      setNotice({ type: "error", message: res.error || "Failed to update topic progress." });
-      return;
+    if (!isStaff || selectedBatchId === "all" || updatingTopicId === topicId) return;
+    setUpdatingTopicId(topicId);
+    try {
+      const res = await diaryService.updateTopicProgress(selectedBatchId, topicId, nextStatus);
+      if (!res.success) {
+        setNotice({ type: "error", message: res.error || "Failed to update topic progress." });
+        return;
+      }
+      const updatedSyl = await diaryService.getSyllabusWithProgress(selectedBatchId);
+      if (updatedSyl.error) {
+        setNotice({ type: "error", message: updatedSyl.error });
+        return;
+      }
+      setSyllabus(updatedSyl.data);
+    } finally {
+      setUpdatingTopicId(null);
     }
-    const updatedSyl = await diaryService.getSyllabusWithProgress(selectedBatchId);
-    setSyllabus(updatedSyl.data);
   };
 
   const handleOpenCreateChapter = () => {
@@ -341,7 +374,19 @@ export const ClassDiary: React.FC = () => {
 
   const handleSaveChapter = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chTitle.trim()) return;
+    if (isSubmitting) return;
+    if (!chTitle.trim() || !chSubject.trim() || !chCourseName.trim()) {
+      setNotice({ type: "error", message: "Course, subject, and chapter title are required." });
+      return;
+    }
+    if (!Number.isFinite(Number(chNumber)) || Number(chNumber) <= 0) {
+      setNotice({ type: "error", message: "Chapter number must be at least 1." });
+      return;
+    }
+    if (!Number.isFinite(Number(chHours)) || Number(chHours) < 0) {
+      setNotice({ type: "error", message: "Estimated hours must be zero or greater." });
+      return;
+    }
     setIsSubmitting(true);
     try {
       const res = editingChapter
@@ -379,7 +424,13 @@ export const ClassDiary: React.FC = () => {
   };
 
   const handleDeleteChapter = async (ch: SyllabusChapter) => {
-    if (!window.confirm(`Delete chapter "${ch.title}" and all its topics?`)) return;
+    const ok = await confirmAction({
+      title: "Delete Syllabus Chapter",
+      message: `Delete chapter "${ch.title}" and all its topics?`,
+      confirmLabel: "Delete Chapter",
+      variant: "danger",
+    });
+    if (!ok) return;
     const res = await diaryService.deleteSyllabusChapter(ch.id);
     if (res.success) {
       setNotice({ type: "success", message: `Chapter "${ch.title}" deleted.` });
@@ -391,7 +442,15 @@ export const ClassDiary: React.FC = () => {
 
   const handleSaveTopic = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!topicModalChapter || !topicTitle.trim()) return;
+    if (isSubmitting) return;
+    if (!topicModalChapter || !topicTitle.trim()) {
+      setNotice({ type: "error", message: "Topic title is required." });
+      return;
+    }
+    if (!Number.isFinite(Number(topicNumber)) || Number(topicNumber) <= 0) {
+      setNotice({ type: "error", message: "Topic number must be at least 1." });
+      return;
+    }
     setIsSubmitting(true);
     try {
       const res = await diaryService.createSyllabusTopic({
@@ -417,7 +476,13 @@ export const ClassDiary: React.FC = () => {
   };
 
   const handleDeleteTopic = async (topicId: string) => {
-    if (!window.confirm("Remove this topic from the chapter?")) return;
+    const ok = await confirmAction({
+      title: "Remove Syllabus Topic",
+      message: "Remove this topic from the chapter?",
+      confirmLabel: "Remove",
+      variant: "danger",
+    });
+    if (!ok) return;
     const res = await diaryService.deleteSyllabusTopic(topicId);
     if (res.success) {
       loadBatchesAndData();
@@ -1066,6 +1131,8 @@ export const ClassDiary: React.FC = () => {
             <Input
               label="Duration (Mins)"
               type="number"
+              min={5}
+              max={600}
               value={formDuration}
               onChange={(e) => setFormDuration(Number(e.target.value))}
               required
@@ -1206,6 +1273,8 @@ export const ClassDiary: React.FC = () => {
             <Input
               label="Chapter No *"
               type="number"
+              min={1}
+              max={999}
               required
               value={chNumber}
               onChange={(e) => setChNumber(Number(e.target.value))}
@@ -1214,6 +1283,8 @@ export const ClassDiary: React.FC = () => {
               <Input
                 label="Estimated Hours"
                 type="number"
+                min={0}
+                max={500}
                 required
                 value={chHours}
                 onChange={(e) => setChHours(Number(e.target.value))}
@@ -1257,6 +1328,8 @@ export const ClassDiary: React.FC = () => {
             <Input
               label="Topic #"
               type="number"
+              min={1}
+              max={999}
               required
               value={topicNumber}
               onChange={(e) => setTopicNumber(Number(e.target.value))}

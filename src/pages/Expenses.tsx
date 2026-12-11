@@ -51,7 +51,6 @@ const INCOME_CATEGORIES: Record<string, string> = {
 export const Expenses: React.FC = () => {
   const { role } = useAuth();
   const canManage =
-    role === "owner" ||
     role === "admin" ||
     role === "accountant";
 
@@ -364,7 +363,11 @@ export const Expenses: React.FC = () => {
                 <input
                   type="date"
                   value={filterStartDate}
-                  onChange={(e) => setFilterStartDate(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFilterStartDate(val);
+                    if (val && filterEndDate && val > filterEndDate) setFilterEndDate(val);
+                  }}
                   className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-none cursor-pointer"
                   title="Filter expenses from date"
                 />
@@ -386,7 +389,11 @@ export const Expenses: React.FC = () => {
                 <input
                   type="date"
                   value={filterEndDate}
-                  onChange={(e) => setFilterEndDate(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFilterEndDate(val);
+                    if (val && filterStartDate && val < filterStartDate) setFilterStartDate(val);
+                  }}
                   className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-none cursor-pointer"
                   title="Filter expenses to date"
                 />
@@ -702,7 +709,11 @@ export const Expenses: React.FC = () => {
                 <input
                   type="date"
                   value={filterStartDate}
-                  onChange={(e) => setFilterStartDate(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFilterStartDate(val);
+                    if (val && filterEndDate && val > filterEndDate) setFilterEndDate(val);
+                  }}
                   className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-none cursor-pointer"
                   title="Filter incomes from date"
                 />
@@ -724,7 +735,11 @@ export const Expenses: React.FC = () => {
                 <input
                   type="date"
                   value={filterEndDate}
-                  onChange={(e) => setFilterEndDate(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFilterEndDate(val);
+                    if (val && filterStartDate && val < filterStartDate) setFilterStartDate(val);
+                  }}
                   className="text-xs font-semibold text-slate-800 bg-transparent border-0 focus:outline-none cursor-pointer"
                   title="Filter incomes to date"
                 />
@@ -1011,6 +1026,7 @@ export const Expenses: React.FC = () => {
               <Button
                 type="button"
                 variant="outline"
+                disabled={isActionSubmitting}
                 onClick={() => setDeletingExpense(null)}
               >
                 Cancel
@@ -1055,6 +1071,7 @@ export const Expenses: React.FC = () => {
               <Button
                 type="button"
                 variant="outline"
+                disabled={isActionSubmitting}
                 onClick={() => setDeletingIncome(null)}
               >
                 Cancel

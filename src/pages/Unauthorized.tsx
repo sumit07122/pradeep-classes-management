@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { ShieldX, ArrowLeft, LogOut, BookOpen, Clock, FolderDown, Users } from "lucide-react";
 import { Button } from "../components/common";
+import { SeoHead } from "../components/common/SeoHead";
 import { resolveWorkspacePath } from "../utils/financeHelpers";
 
 export const Unauthorized: React.FC = () => {
@@ -24,6 +25,11 @@ export const Unauthorized: React.FC = () => {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#f5f7fb] p-4">
+      <SeoHead
+        title="Access Denied | Pradeep Classes"
+        description="Restricted workspace module"
+        robots="noindex, nofollow"
+      />
       <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-xl p-8 text-center">
         <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-100 text-rose-600 mx-auto flex items-center justify-center mb-5">
           <ShieldX size={34} />
@@ -115,7 +121,7 @@ export const Unauthorized: React.FC = () => {
         </div>
 
         <div className="mt-6 pt-4 border-t border-slate-100 text-[11px] text-slate-400">
-          If you believe this is an error, please contact the institute owner or administrator.
+          If you believe this is an error, please contact the institute admin or administrator.
         </div>
       </div>
     </div>

@@ -116,7 +116,7 @@ async function main() {
           room_number: b.room_number,
           status: b.status,
           is_active: b.is_active,
-          institute_id: "11111111-2222-3333-4444-555555555555",
+          institute_id: process.env.INSTITUTE_ID || (() => { throw new Error("INSTITUTE_ID env var is required"); })(),
         },
         { onConflict: "id" }
       );

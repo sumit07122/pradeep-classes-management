@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Search,
   Plus,
@@ -20,6 +21,9 @@ import {
   FolderKanban,
   ArrowUpDown,
   X,
+  CopyCheck,
+  Download,
+  Upload,
 } from "lucide-react";
 import { studentsService, type LiveBatchOption } from "../services/studentsService";
 import {
@@ -35,7 +39,12 @@ import { BatchTransferModal } from "../components/students/BatchTransferModal";
 import { StudentEditModal } from "../components/students/StudentEditModal";
 import { StudentStatusModal } from "../components/students/StudentStatusModal";
 import { StudentDeleteModal } from "../components/students/StudentDeleteModal";
+import { DuplicateStudentsModal } from "../components/students/DuplicateStudentsModal";
+import { StudentBulkImportModal } from "../components/students/StudentBulkImportModal";
+import { findDuplicateStudentGroups } from "../utils/studentDeduplication";
 import { printHtmlViaHiddenFrame } from "../utils/domHelpers";
+import { buildStudentCredentialsRosterHtml } from "../utils/studentRosterPdf";
+import { exportStudentsToCSV } from "../utils/csvExport";
 import type { Student, StudentStatus } from "../types";
 
 const STATUSES = [
@@ -106,35 +115,61 @@ function getStatusBadgeProps(status?: string) {
   }
 }
 
+function formatAdmitDate(dateStr?: string): string {
+  if (!dateStr) return "—";
+  const d = new Date(dateStr.includes("T") ? dateStr : `${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
 export const Students: React.FC = () => {
   const [allStudents, setAllStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<{ message: string; type: "success" | "error" } | null>(null);
+  const [notice, setNotice] = useState<{
+    message: string;
+    type: "success" | "warning" | "error";
+  } | null>(null);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialQuery = searchParams.get("q") || "";
 
   // Filters, Sorting & View Mode
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [selectedBatchId, setSelectedBatchId] = useState("All");
   const [selectedClass, setSelectedClass] = useState("All");
+  const [selectedSchool, setSelectedSchool] = useState("All");
   const [selectedStatus, setSelectedStatus] = useState<StudentStatus | "All">("All");
   const [missingPhoneOnly, setMissingPhoneOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>("admission_asc");
   const [viewMode, setViewMode] = useState<ViewMode>("table");
   const [collapsedBatches, setCollapsedBatches] = useState<Record<string, boolean>>({});
 
+  useEffect(() => {
+    const urlQ = searchParams.get("q") || "";
+    if (urlQ && urlQ !== query) {
+      setQuery(urlQ);
+      setPage(1);
+    }
+  }, [searchParams]);
+
   // Pagination (Table View)
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<number>(25);
+  const [pageSize, setPageSize] = useState<number>(50);
 
   // Batches for filter
   const [batches, setBatches] = useState<LiveBatchOption[]>([]);
 
   // Modals & Drawers
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showBulkImportModal, setShowBulkImportModal] = useState(false);
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const [selectedStudentForDrawer, setSelectedStudentForDrawer] = useState<Student | null>(null);
   const [selectedStudentForTransfer, setSelectedStudentForTransfer] = useState<Student | null>(null);
   const [selectedStudentForEdit, setSelectedStudentForEdit] = useState<Student | null>(null);
   const [selectedStudentForStatus, setSelectedStudentForStatus] = useState<Student | null>(null);
   const [selectedStudentForDelete, setSelectedStudentForDelete] = useState<Student | null>(null);
+
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     async function fetchBatches() {
@@ -145,17 +180,22 @@ export const Students: React.FC = () => {
   }, []);
 
   const loadStudents = async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
-      const res = await studentsService.getStudents({});
+      const res = await studentsService.getAllStudentsPaginated({});
+      if (reqId !== requestSeqRef.current) return;
       if (res.error) {
         setNotice({ message: res.error, type: "error" });
       }
       setAllStudents(res.data);
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       setNotice({ message: err?.message || "Failed to load students.", type: "error" });
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -163,12 +203,29 @@ export const Students: React.FC = () => {
     loadStudents();
   }, []);
 
+  // Keep open drawer synchronized after edits, batch transfers, or status changes
+  const activeDrawerStudent = useMemo(() => {
+    if (!selectedStudentForDrawer) return null;
+    return (
+      allStudents.find((s) => s.id === selectedStudentForDrawer.id) ||
+      selectedStudentForDrawer
+    );
+  }, [allStudents, selectedStudentForDrawer]);
+
+  const duplicateStats = useMemo(() => {
+    const activeRoster = allStudents.filter((s) => normalizeStatus(s.status) !== "archived");
+    const groups = findDuplicateStudentGroups(activeRoster);
+    const extraRecords = groups.reduce((sum, g) => sum + Math.max(0, g.students.length - 1), 0);
+    return { groupCount: groups.length, extraRecords };
+  }, [allStudents]);
+
   // Derived stats & dynamic class list
   const stats = useMemo(() => {
     const statusCounts: Record<string, number> = { All: allStudents.length };
     let missingPhoneCount = 0;
     const batchSet = new Set<string>();
     const classSet = new Set<string>();
+    const schoolSet = new Set<string>();
 
     allStudents.forEach((s) => {
       const norm = normalizeStatus(s.status);
@@ -178,12 +235,14 @@ export const Students: React.FC = () => {
       }
       if (s.batch_id) batchSet.add(s.batch_id);
       if (s.class_name?.trim()) classSet.add(s.class_name.trim());
+      if (s.school_name?.trim()) schoolSet.add(s.school_name.trim());
     });
 
     const dynamicClasses = Array.from(classSet).sort((a, b) => {
       const diff = getClassRank(a) - getClassRank(b);
       return diff !== 0 ? diff : a.localeCompare(b);
     });
+    const dynamicSchools = Array.from(schoolSet).sort((a, b) => a.localeCompare(b));
 
     return {
       statusCounts,
@@ -191,6 +250,7 @@ export const Students: React.FC = () => {
       missingPhoneCount,
       batchesCovered: batchSet.size,
       dynamicClasses,
+      dynamicSchools,
     };
   }, [allStudents]);
 
@@ -207,11 +267,14 @@ export const Students: React.FC = () => {
       if (selectedClass !== "All" && (s.class_name || "").trim() !== selectedClass) {
         return false;
       }
+      if (selectedSchool !== "All" && (s.school_name || "").trim() !== selectedSchool) {
+        return false;
+      }
       if (missingPhoneOnly && (s.phone?.trim() || s.parent_phone?.trim())) {
         return false;
       }
       if (q) {
-        const hay = `${s.full_name} ${s.admission_no} ${s.phone || ""} ${s.parent_name || ""} ${s.batch_name || ""} ${s.class_name || ""}`.toLowerCase();
+        const hay = `${s.full_name} ${s.admission_no} ${s.phone || ""} ${s.parent_phone || ""} ${s.father_phone || ""} ${s.mother_phone || ""} ${s.alternate_phone || ""} ${s.father_name || ""} ${s.mother_name || ""} ${s.parent_name || ""} ${s.batch_name || ""} ${s.class_name || ""} ${s.school_name || ""} ${s.previous_school_name || ""} ${s.city || ""} ${s.email || ""} ${s.notes || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -238,7 +301,7 @@ export const Students: React.FC = () => {
           return (b.created_at || "").localeCompare(a.created_at || "");
       }
     });
-  }, [allStudents, query, selectedBatchId, selectedClass, selectedStatus, missingPhoneOnly, sortBy]);
+  }, [allStudents, query, selectedBatchId, selectedClass, selectedSchool, selectedStatus, missingPhoneOnly, sortBy]);
 
   // Paginated slice (Table View)
   const effectivePageSize = pageSize === -1 ? Math.max(1, filteredStudents.length) : pageSize;
@@ -266,6 +329,7 @@ export const Students: React.FC = () => {
     Boolean(query.trim()) ||
     selectedBatchId !== "All" ||
     selectedClass !== "All" ||
+    selectedSchool !== "All" ||
     selectedStatus !== "All" ||
     missingPhoneOnly;
 
@@ -273,6 +337,7 @@ export const Students: React.FC = () => {
     setQuery("");
     setSelectedBatchId("All");
     setSelectedClass("All");
+    setSelectedSchool("All");
     setSelectedStatus("All");
     setMissingPhoneOnly(false);
     setPage(1);
@@ -280,15 +345,22 @@ export const Students: React.FC = () => {
 
   const handleStudentAdded = (
     newStudent: Student,
-    options?: { credentialsProvisioned?: boolean }
+    options?: { credentialsProvisioned?: boolean; warning?: string }
   ) => {
-    const credsText = options?.credentialsProvisioned
-      ? " Portal login credentials created and ready for dispatch."
-      : "";
-    setNotice({
-      message: `Student ${newStudent.full_name} enrolled successfully with Admission ID ${newStudent.admission_no}.${credsText}`,
-      type: "success",
-    });
+    if (options?.warning) {
+      setNotice({
+        message: options.warning,
+        type: "warning",
+      });
+    } else {
+      const credsText = options?.credentialsProvisioned
+        ? " Portal login credentials created and ready for dispatch."
+        : "";
+      setNotice({
+        message: `Student ${newStudent.full_name} enrolled successfully with Admission ID ${newStudent.admission_no}.${credsText}`,
+        type: "success",
+      });
+    }
     setPage(1);
     loadStudents();
   };
@@ -318,61 +390,10 @@ export const Students: React.FC = () => {
   };
 
   const handlePrintCredentialsRoster = () => {
-    const esc = (v?: string | null) =>
-      String(v || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-
-    const grouped: Record<string, Student[]> = {};
-    [...allStudents]
-      .sort((a, b) => (a.admission_no || "").localeCompare(b.admission_no || ""))
-      .forEach((s) => {
-        const key = s.batch_name || "Unassigned Batch";
-        if (!grouped[key]) grouped[key] = [];
-        grouped[key].push(s);
-      });
-
-    const sections = Object.entries(grouped)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(
-        ([batch, list]) => `
-        <div class="batch-block">
-          <h3>${esc(batch)} (${list.length} Students)</h3>
-          <table>
-            <thead>
-              <tr><th>#</th><th>Admission ID</th><th>Student Name</th><th>Class</th><th>Portal Status</th><th>Mobile</th></tr>
-            </thead>
-            <tbody>
-              ${list
-                .map(
-                  (s, i) =>
-                    `<tr><td>${i + 1}</td><td class="mono">${esc(s.admission_no)}</td><td><b>${esc(s.full_name)}</b></td><td>${esc(s.class_name || "—")}</td><td class="mono">${s.profile_id ? "Provisioned" : "Pending Setup"}</td><td class="mono">${esc(s.phone || s.parent_phone || "—")}</td></tr>`
-                )
-                .join("")}
-            </tbody>
-          </table>
-        </div>`
-      )
-      .join("");
-
-    const html = `<!doctype html><html><head><title>Pradeep Classes — Student Credentials Roster</title>
-      <style>
-        body{font-family:system-ui,-apple-system,sans-serif;color:#1e293b;padding:24px;font-size:12px}
-        h1{margin:0;color:#102f50;font-size:20px} .sub{color:#64748b;margin:4px 0 18px}
-        .batch-block{margin-bottom:24px;page-break-inside:avoid}
-        h3{background:#102f50;color:#fff;padding:8px 12px;border-radius:6px 6px 0 0;margin:0;font-size:13px}
-        table{width:100%;border-collapse:collapse;border:1px solid #cbd5e1}
-        th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:left}
-        th{background:#f8fafc;font-size:11px;text-transform:uppercase;color:#475569}
-        .mono{font-family:ui-monospace,monospace}
-        @media print{.no-print{display:none}}
-      </style></head><body>
-      <h1>Pradeep Classes — Official Student Portal Credentials Roster</h1>
-      <div class="sub">Total Students: ${allStudents.length} · Portal: ${esc(window.location.origin)}/login · Generated: ${new Date().toLocaleDateString("en-IN")}</div>
-      ${sections}
-      </body></html>`;
+    const html = buildStudentCredentialsRosterHtml(
+      allStudents,
+      typeof window !== "undefined" ? window.location.origin : "https://app.pradeepclasses.in"
+    );
 
     const ok = printHtmlViaHiddenFrame(html);
     if (!ok) {
@@ -396,20 +417,37 @@ export const Students: React.FC = () => {
             className="student-cell cursor-pointer"
             onClick={() => setSelectedStudentForDrawer(s)}
           >
-            <div className="student-avatar">
-              {s.full_name
-                .split(" ")
-                .filter(Boolean)
-                .map((x) => x[0])
-                .slice(0, 2)
-                .join("")
-                .toUpperCase()}
-            </div>
+            {s.photo_url ? (
+              <img
+                src={s.photo_url}
+                alt={s.full_name}
+                width={36}
+                height={36}
+                loading="lazy"
+                decoding="async"
+                className="student-avatar object-cover"
+              />
+            ) : (
+              <div className="student-avatar">
+                {s.full_name
+                  .split(" ")
+                  .filter(Boolean)
+                  .map((x) => x[0])
+                  .slice(0, 2)
+                  .join("")
+                  .toUpperCase()}
+              </div>
+            )}
             <div>
               <b className="hover:text-[#16466f] transition-colors">{s.full_name}</b>
-              {s.parent_name && (
+              {s.school_name && (
+                <small className="block text-[10px] text-slate-500 truncate max-w-[220px]">
+                  School: {s.school_name}
+                </small>
+              )}
+              {(s.parent_name || s.father_name) && (
                 <small className="block text-[10px] text-slate-400">
-                  Guardian: {s.parent_name}
+                  Guardian: {s.parent_name || s.father_name}
                 </small>
               )}
             </div>
@@ -417,7 +455,12 @@ export const Students: React.FC = () => {
         </td>
 
         <td className="font-mono text-xs font-semibold text-slate-700">
-          {s.admission_no}
+          <div>{s.admission_no}</div>
+          {s.joined_on && (
+            <small className="block font-sans font-normal text-[10px] text-slate-400 tabular-nums">
+              Admit: {formatAdmitDate(s.joined_on)}
+            </small>
+          )}
         </td>
 
         <td>
@@ -466,30 +509,38 @@ export const Students: React.FC = () => {
         <td>
           <div className="flex items-center gap-1">
             <button
+              type="button"
               onClick={() => setSelectedStudentForDrawer(s)}
               className="p-1.5 text-slate-400 hover:text-[#16466f] hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
               title="View Profile"
+              aria-label={`View profile for ${s.full_name}`}
             >
               <Eye size={15} />
             </button>
             <button
+              type="button"
               onClick={() => setSelectedStudentForTransfer(s)}
               className="p-1.5 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-md transition-colors cursor-pointer"
               title="Transfer Batch"
+              aria-label={`Transfer batch for ${s.full_name}`}
             >
               <ArrowRightLeft size={15} />
             </button>
             <button
+              type="button"
               onClick={() => setSelectedStudentForEdit(s)}
               className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
               title="Edit Student"
+              aria-label={`Edit ${s.full_name}`}
             >
               <Edit2 size={15} />
             </button>
             <button
+              type="button"
               onClick={() => setSelectedStudentForDelete(s)}
               className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
               title="Archive or Delete Student"
+              aria-label={`Delete ${s.full_name}`}
             >
               <Trash2 size={15} />
             </button>
@@ -522,17 +573,51 @@ export const Students: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
+            onClick={() => setShowDuplicateModal(true)}
+            icon={<CopyCheck size={15} className={duplicateStats.extraRecords > 0 ? "text-amber-600" : "text-slate-500"} />}
+            className={
+              duplicateStats.extraRecords > 0
+                ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                : ""
+            }
+          >
+            {duplicateStats.extraRecords > 0
+              ? `Remove Duplicates (${duplicateStats.extraRecords})`
+              : "Check Duplicates"}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (filteredStudents.length === 0) {
+                setNotice({ message: "No students match current filters to export.", type: "warning" });
+                return;
+              }
+              exportStudentsToCSV(filteredStudents);
+            }}
+            icon={<Download size={15} className="text-[#16466f]" />}
+          >
+            Export CSV ({filteredStudents.length})
+          </Button>
+          <Button
+            variant="outline"
             onClick={handlePrintCredentialsRoster}
             icon={<FileText size={15} className="text-[#16466f]" />}
           >
-            Credentials PDF ({allStudents.length} Students)
+            Credentials PDF ({allStudents.length})
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setShowBulkImportModal(true)}
+            icon={<Upload size={15} className="text-[#16466f]" />}
+          >
+            Bulk Import
           </Button>
           <Button
             variant="primary"
             onClick={() => setShowAddModal(true)}
             icon={<Plus size={16} />}
           >
-            New Admission
+            Admit New Student
           </Button>
         </div>
       </div>
@@ -617,16 +702,16 @@ export const Students: React.FC = () => {
               }}
               className={`pb-2.5 transition border-b-2 cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 isActive
-                  ? "border-[#16466f] text-[#16466f] font-bold"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
+                  ? "border-[#16466f] dark:border-blue-400 text-[#16466f] dark:text-blue-300 font-bold"
+                  : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
               }`}
             >
               <span>{st.label}</span>
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums ${
                   isActive
-                    ? "bg-[#16466f] text-white"
-                    : "bg-slate-100 text-slate-600"
+                    ? "bg-[#16466f] dark:bg-blue-600 text-white"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
                 }`}
               >
                 {cnt}
@@ -647,8 +732,9 @@ export const Students: React.FC = () => {
               onChange={(e) => {
                 setQuery(e.target.value);
                 setPage(1);
+                if (searchParams.get("q")) setSearchParams({});
               }}
-              placeholder="Search by student name, admission ID, mobile, or guardian..."
+              placeholder="Search by student name, school, admission ID, mobile, or guardian..."
             />
           </div>
 
@@ -661,7 +747,7 @@ export const Students: React.FC = () => {
                 setSelectedBatchId(e.target.value);
                 setPage(1);
               }}
-              className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-100 bg-white dark:bg-[#0f1a2c] outline-none focus:border-[#16466f]"
+              className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-100 bg-white dark:bg-[#0f1a2c] outline-none focus:border-[#16466f]"
               aria-label="Filter by Batch"
             >
               <option value="All">All Batches ({batches.length})</option>
@@ -686,6 +772,24 @@ export const Students: React.FC = () => {
               {stats.dynamicClasses.map((c) => (
                 <option key={c} value={c}>
                   {c}
+                </option>
+              ))}
+            </select>
+
+            {/* Dynamic School Filter */}
+            <select
+              value={selectedSchool}
+              onChange={(e) => {
+                setSelectedSchool(e.target.value);
+                setPage(1);
+              }}
+              className="h-9 px-3 max-w-[190px] rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-100 bg-white dark:bg-[#0f1a2c] outline-none focus:border-[#16466f]"
+              aria-label="Filter by School"
+            >
+              <option value="All">All Schools ({stats.dynamicSchools.length})</option>
+              {stats.dynamicSchools.map((sch) => (
+                <option key={sch} value={sch}>
+                  {sch}
                 </option>
               ))}
             </select>
@@ -742,8 +846,11 @@ export const Students: React.FC = () => {
             {hasActiveFilters && (
               <button
                 type="button"
-                onClick={clearAllFilters}
-                className="inline-flex items-center gap-1 h-9 px-2.5 rounded-lg text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 transition cursor-pointer"
+                onClick={() => {
+                  clearAllFilters();
+                  if (searchParams.get("q")) setSearchParams({});
+                }}
+                className="inline-flex items-center gap-1 h-9 px-2.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-950/80 transition cursor-pointer"
               >
                 <X size={13} />
                 Reset
@@ -784,7 +891,7 @@ export const Students: React.FC = () => {
                       <span className="font-bold text-sm text-[#16466f] dark:text-blue-400">
                         {group.batchName}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#16466f]/10 dark:bg-blue-950/60 text-[#16466f] dark:text-blue-300 tabular-nums">
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#16466f]/10 dark:bg-blue-950/60 text-[#16466f] dark:text-blue-300 tabular-nums">
                         {group.students.length} Students
                       </span>
                     </div>
@@ -812,18 +919,37 @@ export const Students: React.FC = () => {
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                                   {s.admission_no} • {s.class_name || "Class"}
                                 </div>
+                                {s.school_name && (
+                                  <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                                    School: {s.school_name}
+                                  </div>
+                                )}
                                 {phoneVal && (
                                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">{phoneVal}</div>
                                 )}
                               </div>
-                              <Badge variant={bp.variant} size="sm" showDot>
-                                {bp.label}
-                              </Badge>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <Badge variant={bp.variant} size="sm" showDot>
+                                  {bp.label}
+                                </Badge>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedStudentForDelete(s);
+                                  }}
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
+                                  aria-label={`Delete ${s.full_name}`}
+                                  title="Archive or Delete Student"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </div>
                             </div>
                           );
                         })}
                       </div>
-                      <div className="table-wrap hidden md:block max-h-[60vh] overflow-auto">
+                      <div className="table-wrap hidden md:block max-h-[78vh] w-full max-w-full overflow-x-auto overflow-y-auto">
                       <table className="data-table">
                         <thead>
                           <tr>
@@ -866,19 +992,38 @@ export const Students: React.FC = () => {
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                         {s.admission_no} • {s.batch_name || "Unassigned"}
                       </div>
+                      {s.school_name && (
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                          School: {s.school_name}
+                        </div>
+                      )}
                       {phoneVal && (
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">{phoneVal}</div>
                       )}
                     </div>
-                    <Badge variant={bp.variant} size="sm" showDot>
-                      {bp.label}
-                    </Badge>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge variant={bp.variant} size="sm" showDot>
+                        {bp.label}
+                      </Badge>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedStudentForDelete(s);
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
+                        aria-label={`Delete ${s.full_name}`}
+                        title="Archive or Delete Student"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
                 );
               })}
             </div>
 
-            <div className="table-wrap hidden md:block max-h-[65vh] overflow-auto">
+            <div className="table-wrap hidden md:block max-h-[78vh] min-h-[60vh] w-full max-w-full overflow-x-auto overflow-y-auto">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -901,7 +1046,7 @@ export const Students: React.FC = () => {
             </div>
 
             {/* Pagination Bar */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               <div className="flex items-center gap-3">
                 <span>
                   Showing {(safePage - 1) * effectivePageSize + 1} to{" "}
@@ -914,7 +1059,7 @@ export const Students: React.FC = () => {
                     setPageSize(Number(e.target.value));
                     setPage(1);
                   }}
-                  className="h-7 px-2 rounded border border-slate-200 bg-white text-xs text-slate-700 outline-none"
+                  className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1a2c] text-xs text-slate-700 dark:text-slate-200 outline-none"
                   aria-label="Rows per page"
                 >
                   <option value={15}>15 / page</option>
@@ -934,7 +1079,7 @@ export const Students: React.FC = () => {
                 >
                   Previous
                 </Button>
-                <span className="font-semibold text-slate-700">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
                   Page {safePage} of {totalPages}
                 </span>
                 <Button
@@ -957,16 +1102,49 @@ export const Students: React.FC = () => {
         isOpen={showAddModal}
         onClose={() => setShowAddModal(false)}
         onSuccess={handleStudentAdded}
+        existingStudents={allStudents}
+      />
+
+      {/* Find & Remove Duplicate Students Modal */}
+      <DuplicateStudentsModal
+        isOpen={showDuplicateModal}
+        onClose={() => setShowDuplicateModal(false)}
+        students={allStudents}
+        onSuccess={(msg) => {
+          setNotice({ message: msg, type: "success" });
+          loadStudents();
+        }}
+      />
+
+      {/* Bulk Admission Forms Importer */}
+      <StudentBulkImportModal
+        isOpen={showBulkImportModal}
+        onClose={() => setShowBulkImportModal(false)}
+        existingStudents={allStudents}
+        batches={batches}
+        onImported={(msg) => {
+          setNotice({ message: msg, type: "success" });
+          setPage(1);
+          loadStudents();
+        }}
       />
 
       {/* Student Detail Drawer */}
       <StudentDetailDrawer
-        isOpen={Boolean(selectedStudentForDrawer)}
+        isOpen={Boolean(activeDrawerStudent)}
         onClose={() => setSelectedStudentForDrawer(null)}
-        student={selectedStudentForDrawer}
+        student={activeDrawerStudent}
         onEdit={(st) => setSelectedStudentForEdit(st)}
         onTransfer={(st) => setSelectedStudentForTransfer(st)}
-        onArchived={loadStudents}
+        onArchived={() => {
+          setNotice({
+            message: "Student archived successfully. Academic and fee records remain preserved.",
+            type: "success",
+          });
+          loadStudents();
+        }}
+        onPhotoUpdated={loadStudents}
+        onDelete={(st) => setSelectedStudentForDelete(st)}
       />
 
       {/* Batch Transfer Modal */}

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Modal, Button, Input } from "../common";
 import {
   UserCheck,
@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { Student, StudentStatus } from "../../types";
 import { studentsService } from "../../services/studentsService";
+import { getLocalIsoDate } from "../../utils/dateHelpers";
 
 export interface StudentStatusModalProps {
   isOpen: boolean;
@@ -19,28 +20,36 @@ export interface StudentStatusModalProps {
   onSuccess: (message: string) => void;
 }
 
+const VALID_STATUSES = ["active", "on_hold", "alumni", "rusticated", "dropped_out", "archived"];
+
 export const StudentStatusModal: React.FC<StudentStatusModalProps> = ({
   isOpen,
   onClose,
   student,
   onSuccess,
 }) => {
-  if (!student) return null;
+  const normalizeStatus = (st: string): string => {
+    const raw = st.toLowerCase().replace(/\s+/g, "_");
+    return raw === "inactive" ? "archived" : raw;
+  };
 
-  const normalizeStatus = (st: string): string => st.toLowerCase().replace(/\s+/g, "_");
-  const current = normalizeStatus(student.status || "active");
-
-  const [status, setStatus] = useState<string>(
-    ["active", "on_hold", "alumni", "rusticated", "dropped_out", "archived"].includes(current)
-      ? current
-      : "active"
-  );
-  const [reason, setReason] = useState(student.status_reason || "");
-  const [exitDate, setExitDate] = useState(
-    student.exit_date || new Date().toISOString().split("T")[0]
-  );
+  const [status, setStatus] = useState<string>("active");
+  const [reason, setReason] = useState("");
+  const [exitDate, setExitDate] = useState(() => getLocalIsoDate());
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && student) {
+      const current = normalizeStatus(student.status || "active");
+      setStatus(VALID_STATUSES.includes(current) ? current : "active");
+      setReason(student.status_reason || "");
+      setExitDate(student.exit_date || getLocalIsoDate());
+      setError(null);
+    }
+  }, [isOpen, student?.id]);
+
+  if (!student) return null;
 
   const isExitStatus = ["alumni", "rusticated", "dropped_out", "archived"].includes(status);
 
@@ -48,29 +57,32 @@ export const StudentStatusModal: React.FC<StudentStatusModalProps> = ({
     e.preventDefault();
     setIsSubmitting(true);
     setError(null);
+    try {
+      const res = await studentsService.updateStudentStatus(
+        student.id,
+        status as StudentStatus,
+        reason.trim(),
+        isExitStatus ? exitDate : undefined
+      );
 
-    const res = await studentsService.updateStudentStatus(
-      student.id,
-      status as StudentStatus,
-      reason.trim(),
-      isExitStatus ? exitDate : undefined
-    );
-
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      setError(res.error || "Failed to update student status.");
-    } else {
-      const labels: Record<string, string> = {
-        active: "Active",
-        on_hold: "On Hold",
-        alumni: "Alumni / Passed Out",
-        rusticated: "Rusticated / Suspended",
-        dropped_out: "Dropped Out",
-        archived: "Archived",
-      };
-      onSuccess(`Student ${student.full_name} status updated to ${labels[status] || status}.`);
-      onClose();
+      if (!res.success) {
+        setError(res.error || "Failed to update student status.");
+      } else {
+        const labels: Record<string, string> = {
+          active: "Active",
+          on_hold: "On Hold",
+          alumni: "Alumni / Passed Out",
+          rusticated: "Rusticated / Suspended",
+          dropped_out: "Dropped Out",
+          archived: "Archived",
+        };
+        onSuccess(`Student ${student.full_name} status updated to ${labels[status] || status}.`);
+        onClose();
+      }
+    } catch (err: any) {
+      setError(err?.message || "Failed to update student status.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

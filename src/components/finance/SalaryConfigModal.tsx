@@ -36,11 +36,12 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const base = parseFloat(baseAmount) || 0;
-    const rate = parseFloat(perLectureRate) || 0;
+    if (isSubmitting) return;
+    const base = baseAmount.trim() === "" ? 0 : Number(baseAmount);
+    const rate = perLectureRate.trim() === "" ? 0 : Number(perLectureRate);
 
-    if (base < 0 || rate < 0) {
-      setError("Salary amounts cannot be negative");
+    if (!Number.isFinite(base) || !Number.isFinite(rate) || base < 0 || rate < 0) {
+      setError("Salary amounts must be valid non-negative numbers.");
       return;
     }
 
@@ -66,7 +67,7 @@ export const SalaryConfigModal: React.FC<SalaryConfigModalProps> = ({
             <h3 className="text-sm font-bold font-display">Configure Faculty Compensation</h3>
             <p className="text-[11px] text-slate-300">{config.teacher_name}</p>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10">
+          <button type="button" onClick={onClose} aria-label="Close salary configuration modal" className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10">
             <X size={18} />
           </button>
         </div>

@@ -18,15 +18,19 @@ import {
   EmptyState,
   LoadingSpinner,
   AlertNotice,
+  confirmAction,
 } from "../components/common";
 import { BatchModal } from "../components/batches/BatchModal";
 import { BatchDeleteModal } from "../components/batches/BatchDeleteModal";
 import { TeacherAssignModal } from "../components/batches/TeacherAssignModal";
 import { BatchRosterDrawer } from "../components/batches/BatchRosterDrawer";
 import { CourseManagerModal } from "../components/batches/CourseManagerModal";
+import { useAuth } from "../hooks/useAuth";
 import type { Batch, BatchStatus } from "../types";
 
 export const Batches: React.FC = () => {
+  const { role } = useAuth();
+  const canManageBatches = role === "admin";
   const [batches, setBatches] = useState<Batch[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ message: string; type: "success" | "error" } | null>(null);
@@ -41,9 +45,18 @@ export const Batches: React.FC = () => {
   const [courses, setCourses] = useState<string[]>([]);
   const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
   const [deletingBatch, setDeletingBatch] = useState<Batch | null>(null);
-  const [assigningFacultyBatch, setAssigningFacultyBatch] = useState<Batch | null>(null);
-  const [rosterBatch, setRosterBatch] = useState<Batch | null>(null);
+  const [assigningFacultyBatchId, setAssigningFacultyBatchId] = useState<string | null>(null);
+  const [rosterBatchId, setRosterBatchId] = useState<string | null>(null);
   const [archivingBatchId, setArchivingBatchId] = useState<string | null>(null);
+
+  const assigningFacultyBatch = useMemo(
+    () => batches.find((b) => b.id === assigningFacultyBatchId) || null,
+    [batches, assigningFacultyBatchId]
+  );
+  const rosterBatch = useMemo(
+    () => batches.find((b) => b.id === rosterBatchId) || null,
+    [batches, rosterBatchId]
+  );
 
   const requestSeqRef = useRef(0);
 
@@ -56,8 +69,8 @@ export const Batches: React.FC = () => {
         batchesService.getCourses(),
       ]);
       if (reqId !== requestSeqRef.current) return;
-      if (res.error) {
-        setNotice({ message: res.error, type: "error" });
+      if (res.error || coursesRes.error) {
+        setNotice({ message: res.error || coursesRes.error || "Failed to load batches.", type: "error" });
       }
       setBatches(res.data);
       setCourses(coursesRes.data);
@@ -87,11 +100,10 @@ export const Batches: React.FC = () => {
     });
   }, [batches, searchQuery, statusFilter]);
 
-  const handleCreateBatch = async (batchData: Partial<Batch>): Promise<boolean> => {
+  const handleCreateBatch = async (batchData: Partial<Batch>): Promise<{ ok: boolean; error?: string }> => {
     const res = await batchesService.createBatch(batchData as any);
     if (res.error || !res.data) {
-      setNotice({ message: res.error || "Could not create batch.", type: "error" });
-      return false;
+      return { ok: false, error: res.error || "Could not create batch." };
     }
 
     setNotice({
@@ -100,15 +112,14 @@ export const Batches: React.FC = () => {
     });
     setShowCreateModal(false);
     await loadBatches();
-    return true;
+    return { ok: true };
   };
 
-  const handleUpdateBatch = async (batchData: Partial<Batch>): Promise<boolean> => {
-    if (!editingBatch) return false;
+  const handleUpdateBatch = async (batchData: Partial<Batch>): Promise<{ ok: boolean; error?: string }> => {
+    if (!editingBatch) return { ok: false, error: "No batch selected for editing." };
     const res = await batchesService.updateBatch(editingBatch.id, batchData);
     if (res.error || !res.data) {
-      setNotice({ message: res.error || "Could not update batch.", type: "error" });
-      return false;
+      return { ok: false, error: res.error || "Could not update batch." };
     }
 
     setNotice({
@@ -117,12 +128,18 @@ export const Batches: React.FC = () => {
     });
     setEditingBatch(null);
     await loadBatches();
-    return true;
+    return { ok: true };
   };
 
   const handleArchiveBatch = async (batch: Batch) => {
-    if (archivingBatchId === batch.id) return;
-    if (!confirm(`Are you sure you want to archive batch "${batch.name}"? Active students will need to be reallocated.`)) {
+    if (!canManageBatches || archivingBatchId === batch.id) return;
+    const confirmed = await confirmAction({
+      title: "Archive Batch",
+      message: `Are you sure you want to archive batch "${batch.name}"? Active students will need to be reallocated.`,
+      confirmLabel: "Archive Batch",
+      variant: "warning",
+    });
+    if (!confirmed) {
       return;
     }
 
@@ -157,22 +174,24 @@ export const Batches: React.FC = () => {
           <h1>Courses & Batches</h1>
           <p>Organize students, curriculum pacing, classroom capacity, and faculty assignments.</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => setShowCourseModal(true)}
-            icon={<BookOpen size={15} />}
-          >
-            Manage Courses & Fees
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => setShowCreateModal(true)}
-            icon={<Plus size={16} />}
-          >
-            Create batch
-          </Button>
-        </div>
+        {canManageBatches && (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => setShowCourseModal(true)}
+              icon={<BookOpen size={15} />}
+            >
+              Manage Courses & Fees
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => setShowCreateModal(true)}
+              icon={<Plus size={16} />}
+            >
+              Create batch
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Toolbar & Filters */}
@@ -191,10 +210,10 @@ export const Batches: React.FC = () => {
             <button
               key={st}
               onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all ${
                 statusFilter === st
-                  ? "bg-[#16466f] text-white shadow-sm"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  ? "bg-[#16466f] dark:bg-blue-600 text-white shadow-sm"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
               }`}
             >
               {st}
@@ -215,8 +234,8 @@ export const Batches: React.FC = () => {
                 ? "No batches found matching the selected search or status filters."
                 : "Create your first learning batch to start enrolling students and assigning faculty."
             }
-            actionLabel="Create batch"
-            onAction={() => setShowCreateModal(true)}
+            actionLabel={canManageBatches ? "Create batch" : undefined}
+            onAction={canManageBatches ? () => setShowCreateModal(true) : undefined}
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -228,13 +247,13 @@ export const Batches: React.FC = () => {
               return (
                 <div
                   key={b.id}
-                  className="bg-white rounded-xl border border-slate-200 hover:border-slate-300 transition-all duration-200 ease-out hover:scale-[1.02] hover:shadow-md p-5 shadow-sm flex flex-col justify-between"
+                  className="bg-white dark:bg-[#111c2e] rounded-2xl border border-slate-200/80 dark:border-slate-800 hover:border-[#16466f]/40 dark:hover:border-slate-700 transition-all duration-200 hover:shadow-md p-5 shadow-sm flex flex-col justify-between"
                 >
                   <div>
                     {/* Top row */}
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#16466f] bg-[#16466f]/10 px-2 py-0.5 rounded">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#16466f] dark:text-blue-300 bg-[#16466f]/10 dark:bg-blue-950/60 px-2 py-0.5 rounded-md">
                           {b.course_name}
                         </span>
                         <Badge
@@ -252,46 +271,56 @@ export const Batches: React.FC = () => {
                         </Badge>
                       </div>
 
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => setEditingBatch(b)}
-                          className="p-1 text-slate-400 hover:text-slate-600 rounded hover:bg-slate-100 transition-colors"
-                          title="Edit batch"
-                        >
-                          <Edit2 size={14} />
-                        </button>
-                        {b.status === "active" && (
+                      {canManageBatches && (
+                        <div className="flex items-center gap-1">
                           <button
-                            onClick={() => handleArchiveBatch(b)}
-                            className="p-1 text-slate-400 hover:text-red-600 rounded hover:bg-red-50 transition-colors"
-                            title="Archive batch"
+                            type="button"
+                            onClick={() => setEditingBatch(b)}
+                            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                            title="Edit batch"
+                            aria-label={`Edit batch ${b.name}`}
                           >
-                            <Archive size={14} />
+                            <Edit2 size={14} />
                           </button>
-                        )}
-                        <button
-                          onClick={() => setDeletingBatch(b)}
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors"
-                          title="Delete batch"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
+                          {b.status === "active" && (
+                            <button
+                              type="button"
+                              onClick={() => handleArchiveBatch(b)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
+                              title="Archive batch"
+                              aria-label={`Archive batch ${b.name}`}
+                            >
+                              <Archive size={14} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setDeletingBatch(b)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
+                            title="Delete batch"
+                            aria-label={`Delete batch ${b.name}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     {/* Batch Name & Academic Year */}
-                    <h3 className="text-base font-bold text-slate-800 mb-1">{b.name}</h3>
-                    <p className="text-xs text-slate-400 font-medium mb-3">
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 mb-1 font-['Manrope']">
+                      {b.name}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mb-3">
                       Academic Year: {b.academic_year || "2026-2027"}
                     </p>
 
                     {/* Timing & Room */}
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mb-4 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300 mb-4 bg-slate-50 dark:bg-slate-900/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
                       <span className="flex items-center gap-1">
                         <Clock size={13} className="text-slate-400" />
                         {b.timing || "Timing TBD"}
                       </span>
-                      <span>•</span>
+                      <span className="text-slate-300 dark:text-slate-700">•</span>
                       <span className="flex items-center gap-1">
                         <MapPin size={13} className="text-slate-400" />
                         {b.room_number || "Room TBD"}
@@ -300,13 +329,13 @@ export const Batches: React.FC = () => {
 
                     {/* Capacity Progress Bar */}
                     <div className="mb-4">
-                      <div className="flex justify-between items-center text-xs font-semibold text-slate-700 mb-1">
+                      <div className="flex justify-between items-center text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
                         <span>Enrollment Capacity</span>
-                        <span className="font-mono text-slate-600">
+                        <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                           {enrolled} / {maxCap} Seats ({capacityPct}%)
                         </span>
                       </div>
-                      <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                      <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${
                             capacityPct >= 95
@@ -322,29 +351,32 @@ export const Batches: React.FC = () => {
 
                     {/* Assigned Faculty */}
                     <div className="mb-4">
-                      <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                      <div className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 flex items-center justify-between">
                         <span>Assigned Faculty</span>
-                        <button
-                          onClick={() => setAssigningFacultyBatch(b)}
-                          className="text-[#16466f] hover:underline flex items-center gap-1 text-[11px]"
-                        >
-                          <UserPlus size={11} /> Manage
-                        </button>
+                        {canManageBatches && (
+                          <button
+                            type="button"
+                            onClick={() => setAssigningFacultyBatchId(b.id)}
+                            className="text-[#16466f] dark:text-blue-400 hover:underline flex items-center gap-1 text-[11px]"
+                          >
+                            <UserPlus size={11} /> Manage
+                          </button>
+                        )}
                       </div>
 
                       {b.assigned_teachers && b.assigned_teachers.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1.5">
                           {b.assigned_teachers.map((t: string, idx: number) => (
                             <span
                               key={idx}
-                              className="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-medium"
+                              className="text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded-md font-medium"
                             >
                               {t}
                             </span>
                           ))}
                         </div>
                       ) : (
-                        <span className="text-[11px] text-slate-400 italic">
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500 italic">
                           No faculty assigned yet
                         </span>
                       )}
@@ -352,24 +384,26 @@ export const Batches: React.FC = () => {
                   </div>
 
                   {/* Card Actions */}
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                     <Button
                       variant="secondary"
                       size="sm"
                       icon={<Users size={14} />}
-                      onClick={() => setRosterBatch(b)}
+                      onClick={() => setRosterBatchId(b.id)}
                     >
                       Enrolled Roster ({enrolled})
                     </Button>
 
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={<Edit2 size={13} />}
-                      onClick={() => setEditingBatch(b)}
-                    >
-                      Edit
-                    </Button>
+                    {canManageBatches && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<Edit2 size={13} />}
+                        onClick={() => setEditingBatch(b)}
+                      >
+                        Edit
+                      </Button>
+                    )}
                   </div>
                 </div>
               );
@@ -396,7 +430,7 @@ export const Batches: React.FC = () => {
       {/* Teacher Assignment Modal */}
       <TeacherAssignModal
         isOpen={Boolean(assigningFacultyBatch)}
-        onClose={() => setAssigningFacultyBatch(null)}
+        onClose={() => setAssigningFacultyBatchId(null)}
         batch={assigningFacultyBatch}
         onUpdated={loadBatches}
       />
@@ -404,7 +438,7 @@ export const Batches: React.FC = () => {
       {/* Batch Roster Drawer */}
       <BatchRosterDrawer
         isOpen={Boolean(rosterBatch)}
-        onClose={() => setRosterBatch(null)}
+        onClose={() => setRosterBatchId(null)}
         batch={rosterBatch}
       />
 
