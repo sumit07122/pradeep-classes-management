@@ -68,7 +68,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: LayoutDashboard,
         iconBg: "bg-blue-50 dark:bg-blue-950/60",
         iconColor: "text-blue-700 dark:text-blue-300",
-        roles: ["admin", "teacher"],
+        roles: ["admin", "manager", "teacher"],
       },
       {
         label: "Students Directory",
@@ -77,7 +77,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Users,
         iconBg: "bg-sky-50 dark:bg-sky-950/60",
         iconColor: "text-sky-700 dark:text-sky-300",
-        roles: ["admin"],
+        roles: ["admin", "manager"],
       },
       {
         label: "Admission Enquiries",
@@ -86,7 +86,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: UserPlus,
         iconBg: "bg-indigo-50 dark:bg-indigo-950/60",
         iconColor: "text-indigo-700 dark:text-indigo-300",
-        roles: ["admin"],
+        roles: ["admin", "manager"],
       },
       {
         label: "Teachers & Faculty",
@@ -95,7 +95,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: GraduationCap,
         iconBg: "bg-violet-50 dark:bg-violet-950/60",
         iconColor: "text-violet-700 dark:text-violet-300",
-        roles: ["admin"],
+        roles: ["admin", "manager"],
       },
       {
         label: "Batches & Courses",
@@ -104,7 +104,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: BookOpen,
         iconBg: "bg-amber-50 dark:bg-amber-950/60",
         iconColor: "text-amber-700 dark:text-amber-300",
-        roles: ["admin", "teacher"],
+        roles: ["admin", "manager", "teacher"],
       },
       {
         label: "Attendance Register",
@@ -113,7 +113,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: ClipboardCheck,
         iconBg: "bg-emerald-50 dark:bg-emerald-950/60",
         iconColor: "text-emerald-700 dark:text-emerald-300",
-        roles: ["admin", "teacher"],
+        roles: ["admin", "manager", "teacher"],
       },
       {
         label: "Announcements & Alerts",
@@ -122,7 +122,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Bell,
         iconBg: "bg-rose-50 dark:bg-rose-950/60",
         iconColor: "text-rose-700 dark:text-rose-300",
-        roles: ["admin", "teacher", "student"],
+        roles: ["admin", "manager", "teacher", "student"],
       },
       {
         label: "Finance & Accounts Dashboard",
@@ -132,7 +132,7 @@ const MENU_GROUPS: MenuGroup[] = [
         iconBg: "bg-emerald-50 dark:bg-emerald-950/60",
         iconColor: "text-emerald-700 dark:text-emerald-300",
         badge: "FINANCE DESK",
-        roles: ["admin"],
+        roles: ["admin", "accountant"],
       },
     ],
   },
@@ -148,7 +148,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: CalendarDays,
         iconBg: "bg-purple-50 dark:bg-purple-950/60",
         iconColor: "text-purple-700 dark:text-purple-300",
-        roles: ["admin", "teacher"],
+        roles: ["admin", "manager", "teacher"],
       },
       {
         label: "Class Diary & Syllabus",
@@ -157,7 +157,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: BookOpen,
         iconBg: "bg-sky-50 dark:bg-sky-950/60",
         iconColor: "text-sky-700 dark:text-sky-300",
-        roles: ["admin", "teacher", "student"],
+        roles: ["admin", "manager", "teacher", "student"],
       },
       {
         label: "Class Timetable",
@@ -166,7 +166,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Clock,
         iconBg: "bg-blue-50 dark:bg-blue-950/60",
         iconColor: "text-blue-700 dark:text-blue-300",
-        roles: ["admin", "teacher", "student"],
+        roles: ["admin", "manager", "teacher", "student"],
       },
       {
         label: "Study Materials & Notes",
@@ -175,7 +175,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: FolderDown,
         iconBg: "bg-indigo-50 dark:bg-indigo-950/60",
         iconColor: "text-indigo-700 dark:text-indigo-300",
-        roles: ["admin", "teacher", "student"],
+        roles: ["admin", "manager", "teacher", "student"],
       },
       {
         label: "Homework & Assignments",
@@ -184,7 +184,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: FileText,
         iconBg: "bg-amber-50 dark:bg-amber-950/60",
         iconColor: "text-amber-700 dark:text-amber-300",
-        roles: ["admin", "teacher", "student"],
+        roles: ["admin", "manager", "teacher", "student"],
       },
       {
         label: "Student Doubt Desk",
@@ -193,7 +193,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: HelpCircle,
         iconBg: "bg-teal-50 dark:bg-teal-950/60",
         iconColor: "text-teal-700 dark:text-teal-300",
-        roles: ["admin", "teacher", "student"],
+        roles: ["admin", "manager", "teacher", "student"],
       },
     ],
   },
@@ -218,7 +218,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Wallet,
         iconBg: "bg-indigo-50 dark:bg-indigo-950/60",
         iconColor: "text-indigo-700 dark:text-indigo-300",
-        roles: ["accountant"],
+        roles: ["admin", "accountant"],
       },
       {
         label: "Sales & Leads CRM",
@@ -227,7 +227,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Users,
         iconBg: "bg-sky-50 dark:bg-sky-950/60",
         iconColor: "text-sky-700 dark:text-sky-300",
-        roles: ["accountant"],
+        roles: ["admin", "accountant"],
       },
       {
         label: "Stock & Campus Ops",
@@ -236,7 +236,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Layers,
         iconBg: "bg-purple-50 dark:bg-purple-950/60",
         iconColor: "text-purple-700 dark:text-purple-300",
-        roles: ["accountant"],
+        roles: ["admin", "accountant"],
       },
       {
         label: "Fee Records & Collections",
@@ -245,7 +245,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: IndianRupee,
         iconBg: "bg-green-50 dark:bg-green-950/60",
         iconColor: "text-green-700 dark:text-green-300",
-        roles: ["accountant"],
+        roles: ["admin", "accountant"],
       },
       {
         label: "Expense & Income Ledger",
@@ -254,7 +254,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Receipt,
         iconBg: "bg-rose-50 dark:bg-rose-950/60",
         iconColor: "text-rose-700 dark:text-rose-300",
-        roles: ["accountant"],
+        roles: ["admin", "accountant"],
       },
       {
         label: "Teacher Payroll",
@@ -263,7 +263,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Briefcase,
         iconBg: "bg-teal-50 dark:bg-teal-950/60",
         iconColor: "text-teal-700 dark:text-teal-300",
-        roles: ["accountant"],
+        roles: ["admin", "accountant"],
       },
       {
         label: "Export & Data Hub",
@@ -273,7 +273,7 @@ const MENU_GROUPS: MenuGroup[] = [
         iconBg: "bg-amber-50 dark:bg-amber-950/60",
         iconColor: "text-amber-700 dark:text-amber-300",
         badge: "ALL EXPORTS",
-        roles: ["accountant"],
+        roles: ["admin", "accountant"],
       },
     ],
   },
@@ -395,7 +395,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Settings,
         iconBg: "bg-slate-100 dark:bg-slate-800",
         iconColor: "text-slate-700 dark:text-slate-200",
-        roles: ["admin", "accountant", "teacher", "student"],
+        roles: ["admin", "manager", "accountant", "teacher", "student"],
       },
       {
         label: "User Accounts & Logins",
@@ -404,7 +404,7 @@ const MENU_GROUPS: MenuGroup[] = [
         icon: Users,
         iconBg: "bg-blue-50 dark:bg-blue-950/60",
         iconColor: "text-blue-700 dark:text-blue-300",
-        roles: ["admin"],
+        roles: ["admin", "manager"],
       },
       {
         label: "WhatsApp Cloud API",
@@ -453,7 +453,7 @@ export const MenuPage: React.FC = () => {
   const q = searchQuery.trim().toLowerCase();
   const roleSpec = getRoleSpecification(role);
 
-  const canExport = ["admin", "admin", "accountant"].includes(role);
+  const canExport = ["admin", "manager", "accountant"].includes(role);
 
   const visibleGroups = MENU_GROUPS.map((g) => ({
     ...g,

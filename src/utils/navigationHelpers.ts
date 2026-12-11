@@ -94,7 +94,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Live KPIs, daily classes & priorities",
     path: "/dashboard",
     section: "Workspace",
-    roles: ["admin", "teacher"],
+    roles: ["admin", "manager", "teacher"],
     keywords: ["home", "overview", "kpi", "dashboard"],
   },
   {
@@ -103,7 +103,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Admissions, profiles & batch transfers",
     path: "/students",
     section: "Workspace",
-    roles: ["admin"],
+    roles: ["admin", "manager"],
     keywords: ["admission", "roll", "learner", "directory", "profile"],
   },
   {
@@ -112,7 +112,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Walk-in, demo & website leads",
     path: "/enquiries",
     section: "Workspace",
-    roles: ["admin"],
+    roles: ["admin", "manager"],
     keywords: ["lead", "crm", "followup", "demo", "enquiry"],
   },
   {
@@ -121,7 +121,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Faculty directory, subjects & assignments",
     path: "/teachers",
     section: "Workspace",
-    roles: ["admin"],
+    roles: ["admin", "manager"],
     keywords: ["faculty", "staff", "mentor", "instructor"],
   },
   {
@@ -130,7 +130,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Sections, rooms, capacity & rosters",
     path: "/batches",
     section: "Academics",
-    roles: ["admin", "teacher"],
+    roles: ["admin", "manager", "teacher"],
     keywords: ["class", "course", "roster", "room", "section"],
   },
   {
@@ -139,7 +139,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Daily roll call & defaulter alerts",
     path: "/attendance",
     section: "Academics",
-    roles: ["admin", "teacher"],
+    roles: ["admin", "manager", "teacher"],
     keywords: ["roll call", "present", "absent", "defaulter"],
   },
   {
@@ -148,7 +148,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Tests, marks entry & rank cards",
     path: "/academics",
     section: "Academics",
-    roles: ["admin", "teacher"],
+    roles: ["admin", "manager", "teacher"],
     keywords: ["exam", "test", "marks", "scorecard", "result"],
   },
   {
@@ -157,7 +157,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Daily lecture topics & syllabus logs",
     path: "/diary",
     section: "Academics",
-    roles: ["admin", "teacher", "student"],
+    roles: ["admin", "manager", "teacher", "student"],
     keywords: ["lesson", "topic", "syllabus", "lecture"],
   },
   {
@@ -166,7 +166,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Weekly schedule, slots & rooms",
     path: "/timetable",
     section: "Academics",
-    roles: ["admin", "teacher", "student"],
+    roles: ["admin", "manager", "teacher", "student"],
     keywords: ["schedule", "slots", "timing", "weekly"],
   },
   {
@@ -175,7 +175,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Chapter PDFs, PYQs & formula sheets",
     path: "/materials",
     section: "Academics",
-    roles: ["admin", "teacher", "student"],
+    roles: ["admin", "manager", "teacher", "student"],
     keywords: ["pdf", "notes", "pyq", "resources"],
   },
   {
@@ -184,7 +184,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Daily exercises & due dates",
     path: "/materials/homework",
     section: "Academics",
-    roles: ["admin", "teacher", "student"],
+    roles: ["admin", "manager", "teacher", "student"],
     keywords: ["assignment", "homework", "exercise", "due"],
   },
   {
@@ -193,7 +193,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Subject questions & faculty answers",
     path: "/materials/doubts",
     section: "Academics",
-    roles: ["admin", "teacher", "student"],
+    roles: ["admin", "manager", "teacher", "student"],
     keywords: ["question", "doubt", "query", "mentor"],
   },
   {
@@ -202,7 +202,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Campus circulars & broadcasts",
     path: "/announcements",
     section: "Academics",
-    roles: ["admin", "teacher", "student"],
+    roles: ["admin", "manager", "teacher", "student"],
     keywords: ["notice", "broadcast", "alert", "circular"],
   },
   {
@@ -310,7 +310,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Account preferences & password",
     path: "/settings",
     section: "Administration",
-    roles: ["admin", "accountant", "teacher", "student"],
+    roles: ["admin", "manager", "accountant", "teacher", "student"],
     keywords: ["profile", "password", "theme", "preferences"],
   },
   {
@@ -319,7 +319,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Student & staff credentials",
     path: "/settings/users",
     section: "Administration",
-    roles: ["admin"],
+    roles: ["admin", "manager"],
     keywords: ["login", "credentials", "access", "users"],
   },
   {
@@ -364,7 +364,7 @@ export const QUICK_JUMP_MODULES: QuickJumpModule[] = [
     subtitle: "Browse every module available to your role",
     path: "/menu",
     section: "Workspace",
-    roles: ["admin", "accountant", "teacher", "student"],
+    roles: ["admin", "manager", "accountant", "teacher", "student"],
     keywords: ["all", "menu", "directory", "modules"],
   },
 ];

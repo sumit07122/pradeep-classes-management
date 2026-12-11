@@ -165,6 +165,23 @@ const ACCOUNTANT_ALLOWED_PREFIXES = [
   "/menu",
 ];
 
+const MANAGER_ALLOWED_PREFIXES = [
+  "/dashboard",
+  "/students",
+  "/enquiries",
+  "/teachers",
+  "/batches",
+  "/attendance",
+  "/academics",
+  "/diary",
+  "/timetable",
+  "/materials",
+  "/announcements",
+  "/reports",
+  "/settings",
+  "/menu",
+];
+
 export function resolveWorkspacePath(
   role: string | null | undefined,
   from?: string
@@ -192,6 +209,12 @@ export function resolveWorkspacePath(
 
   if (role === "teacher") {
     return safeFrom && TEACHER_ALLOWED_PREFIXES.some((p) => safeFrom.startsWith(p))
+      ? safeFrom
+      : "/dashboard";
+  }
+
+  if (role === "manager") {
+    return safeFrom && MANAGER_ALLOWED_PREFIXES.some((p) => safeFrom.startsWith(p))
       ? safeFrom
       : "/dashboard";
   }

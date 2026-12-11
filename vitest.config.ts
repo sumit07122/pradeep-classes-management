@@ -31,6 +31,7 @@ export default defineConfig({
       "src/tests/schoolsOnboardingAndImport.test.ts",
       "src/tests/studentModulePhase1AuditFixes.test.ts",
       "src/tests/enquiryHelpersAndSources.test.ts",
+      "src/tests/managerRoleAndProvisioning.test.ts",
     ],
   },
 });

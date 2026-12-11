@@ -61,7 +61,7 @@ export function getMobileNavItemsForRole(role: UserRole): MobileNavItem[] {
         { id: "reports", label: "Reports", path: "/reports", icon: FileSpreadsheet },
       ];
     case "admin":
-    case "admin":
+    case "manager":
     default:
       return [
         { id: "home", label: "Home", path: "/dashboard", icon: Home },
@@ -156,7 +156,7 @@ export function getMobileQuickActionsForRole(role: UserRole): MobileQuickAction[
         },
       ];
     case "admin":
-    case "admin":
+    case "manager":
     default:
       return [
         {
